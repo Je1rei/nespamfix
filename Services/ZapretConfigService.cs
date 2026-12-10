@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using NetFix.Models;
+using NetFix.Services.Vpn;
 
 namespace NetFix.Services;
 
@@ -21,6 +22,10 @@ public class ZapretConfigService
     {
         return ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName) ? LogStockTestFailure(LegacyServiceError) : null;
     }
+
+    internal static string? CheckStockTestVpn() => VpnRuntime.Instance.IsConnected || DiagnosticsEngine.DetectVpn(out _)
+        ? LogStockTestFailure("Выключите VPN и запустите проверку снова. Туннель влияет на результаты тестов Zapret.")
+        : null;
 
     private static string LogStockTestFailure(string message)
     {
@@ -134,7 +139,7 @@ public class ZapretConfigService
         Action<string>? onProgress = null,
         Action<int, int>? onConfigTested = null)
     {
-        if (CheckStockTestConflict() is { } conflict)
+        if ((CheckStockTestVpn() ?? CheckStockTestConflict()) is { } conflict)
             throw new InvalidOperationException(conflict);
 
         var configs = new List<ZapretConfig>();
@@ -378,7 +383,7 @@ public class ZapretConfigService
         Action<string>? onProgress = null)
     {
         LastSingleTestResult = null;
-        if (CheckStockTestConflict() is { } conflict)
+        if ((CheckStockTestVpn() ?? CheckStockTestConflict()) is { } conflict)
             return (false, conflict);
 
         var zapretDir = Path.GetDirectoryName(zapretPath);

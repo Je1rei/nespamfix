@@ -105,6 +105,11 @@ public partial class ZapretConfigWindow
         SecondaryBtn.IsEnabled = false;
         OpenTestPanel();
 
+        if (ZapretConfigService.CheckStockTestVpn() is { } vpnWarning)
+        {
+            ShowSingleTestBlocked("Проверка не запущена", vpnWarning);
+            return;
+        }
         if (ZapretConfigService.CheckStockTestConflict() is { } conflict)
         {
             ShowSingleTestBlocked("Проверка недоступна", conflict);

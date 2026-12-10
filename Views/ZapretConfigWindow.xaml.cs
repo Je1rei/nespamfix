@@ -232,6 +232,8 @@ public partial class ZapretConfigWindow : Window
         PrimaryBtn.Visibility = Visibility.Visible;
     }
 
+    internal bool IsTestRunning => _isTesting || _singleTestRunning;
+
     private async Task StartTestingAsync()
     {
         if (_isTesting || _legacyServiceRemovalInProgress) return;
@@ -244,6 +246,11 @@ public partial class ZapretConfigWindow : Window
         SetLoneCancelButton();
         PrimaryBtn.Visibility = Visibility.Collapsed;
 
+        if (ZapretConfigService.CheckStockTestVpn() is { } vpnWarning)
+        {
+            ShowStockTestFailure("Проверка не запущена", vpnWarning);
+            return;
+        }
         if (ZapretConfigService.CheckStockTestConflict() is { } conflict)
         {
             ShowLegacyServiceConflict(conflict);

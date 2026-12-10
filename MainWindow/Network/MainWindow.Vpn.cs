@@ -99,6 +99,12 @@ public partial class MainWindow
     internal async Task ToggleVpnAsync(bool fromTray = false)
     {
         if (!_settings.EnableVpn || VpnDetails.IsBusy || !SettingsService.IsOnboarded) return;
+        if (!VpnDetails.IsConnected && (_experimentalStrategyCancellation is not null ||
+            System.Windows.Application.Current.Windows.OfType<ZapretConfigWindow>().Any(window => window.IsTestRunning)))
+        {
+            ShowNotification("VPN", "Дождитесь завершения проверки Zapret или остановите её перед включением VPN.", isError: true);
+            return;
+        }
         if (VpnDetails.NeedsServer)
         {
             if (fromTray) await ShowVpnServersFromTrayAsync();
