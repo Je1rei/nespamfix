@@ -63,6 +63,7 @@ internal sealed class VpnRuntime
     public string CoreVersion => ReadVersion(VersionFile) ?? BundledVersion;
     internal string CurrentCorePath => FindCore(ReadVersion(VersionFile));
     internal string ProbeCorePath => _connection?.CorePath ?? CurrentCorePath;
+    internal int? ActiveCorePid => IsConnected ? _core?.Id : null;
     internal string? FindConnectedProbeUplink() => VpnRouteConflict.FindProbeUplink(_probeUplink);
     internal Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> ReadObservedRoutes() =>
         _connection?.Routes.Snapshot() ?? [];
@@ -687,6 +688,12 @@ internal sealed class VpnRuntime
                 _ when Has("failed to get process") || Has("find local process") => "Xray не определил приложение для маршрутизации.",
                 _ when Has("failed to lookup") || Has("lookup failed") => "Xray не получил ответ DNS.",
                 _ when Has("connection reset") || Has("forcibly closed") => "Соединение Xray было сброшено.",
+                _ when Has("connection refused") || Has("actively refused") => "Удалённый узел отклонил соединение Xray.",
+                _ when Has("no route to host") || Has("network is unreachable") || Has("host is unreachable") =>
+                    "Для соединения Xray нет доступного маршрута.",
+                _ when Has("failed to set interface") || Has("falied to set interface") =>
+                    "Xray не смог привязать исходящее соединение к сетевому интерфейсу.",
+                _ when Has("tls handshake") => "Не удалось установить TLS-соединение Xray.",
                 _ when Has("i/o timeout") || Has("timed out") => "Истекло время ожидания соединения Xray.",
                 _ when Has("[Error]") => "Ошибка Xray во время работы туннеля.",
                 _ => "Предупреждение Xray во время работы туннеля.",

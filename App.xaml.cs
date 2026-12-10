@@ -23,6 +23,7 @@ public partial class App : Application
     private static readonly Version FirstReleaseWithHandoff = new(1, 2, 1, 4);
     private static Mutex? _mutex;
     private static CancellationTokenSource? _pipeCts;
+    private CancellationTokenSource? _discordJournalCts;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -83,6 +84,9 @@ public partial class App : Application
             main.Loaded += ResumeServices;
         MainWindow = main;
         main.Show();
+        _discordJournalCts = new CancellationTokenSource();
+        var journalToken = _discordJournalCts.Token;
+        _ = Task.Run(() => DiscordRouteJournal.RunAsync(journalToken));
 
         async void ResumeServices(object sender, RoutedEventArgs args)
         {
@@ -279,6 +283,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _discordJournalCts?.Cancel();
+        _discordJournalCts?.Dispose();
         Services.Vpn.VpnRuntime.Instance.Shutdown();
         _pipeCts?.Cancel();
         try { _mutex?.ReleaseMutex(); } catch { }

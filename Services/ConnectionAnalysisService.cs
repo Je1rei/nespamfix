@@ -382,7 +382,12 @@ public static class ConnectionAnalysisService
         bool isTgWsRunning,
         bool isZapretRunning,
         string zapretConfigName,
-        string targetAppKey = "")
+        string targetAppKey = "") => AnalyzeConnections(pids, etwMonitor, tgWsProxyPort, isTgWsRunning,
+            isZapretRunning, zapretConfigName, targetAppKey, ZapretDirectory);
+
+    internal static (List<ConnectionDetailModel> Connections, ConnectionSummaryModel Summary) AnalyzeConnections(
+        IEnumerable<int> pids, DnsEtwMonitor? etwMonitor, int tgWsProxyPort, bool isTgWsRunning,
+        bool isZapretRunning, string zapretConfigName, string targetAppKey, string zapretDirectory, bool trackTraffic = true)
     {
         var pidSet = new HashSet<int>(pids);
         var rawConnections = GetRawSocketsForPids(pidSet);
@@ -497,7 +502,7 @@ public static class ConnectionAnalysisService
             }
             else if (isZapretRunning && external && !isProxy)
             {
-                var match = ZapretTrafficMatcher.Match(socket.Protocol, socket.RemoteAddress, socket.RemotePort, domain, ZapretDirectory, zapretConfigName);
+                var match = ZapretTrafficMatcher.Match(socket.Protocol, socket.RemoteAddress, socket.RemotePort, domain, zapretDirectory, zapretConfigName);
                 zapretActive = match.Handled;
                 matchedRule = match.Reason;
                 packetDetails = match.Reason;
@@ -514,7 +519,7 @@ public static class ConnectionAnalysisService
             double delta = 0;
             double bytesPerSec = 0;
 
-            if (SocketTrafficHistory.TryGetValue(connKey, out var prev))
+            if (trackTraffic && SocketTrafficHistory.TryGetValue(connKey, out var prev))
             {
                 double elapsed = (now - prev.Timestamp).TotalSeconds;
                 if (elapsed >= 0.2 && currentTotal >= prev.TotalBytes)
@@ -545,7 +550,7 @@ public static class ConnectionAnalysisService
 
             if (bytesPerSec < 80) bytesPerSec = 0;
 
-            SocketTrafficHistory[connKey] = (currentTotal, now, bytesPerSec);
+            if (trackTraffic) SocketTrafficHistory[connKey] = (currentTotal, now, bytesPerSec);
 
             string procName = "";
             string procExe = "";
@@ -618,7 +623,7 @@ public static class ConnectionAnalysisService
             details.Add(item);
         }
 
-        if (SocketTrafficHistory.Count > 1000)
+        if (trackTraffic && SocketTrafficHistory.Count > 1000)
         {
             var cutoff = now.AddMinutes(-5);
             foreach (var kvp in SocketTrafficHistory)
@@ -1252,6 +1257,21 @@ public static class ConnectionAnalysisService
     #region Win32 IP Helper P/Invoke
 
     internal record RawSocketInfo(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress, int RemotePort, string State, int ProcessId, ulong BytesIn = 0, ulong BytesOut = 0);
+
+    internal static ILookup<(string Address, int Port), string> ReadTcpSocketInterfaces(int pid)
+    {
+        var adapters = GetAdaptersList();
+        return GetRawSocketsForPid(pid).Where(socket => socket.Protocol.StartsWith("TCP", StringComparison.Ordinal) &&
+                socket.RemotePort > 0 && !IsLocalAddress(socket.RemoteAddress))
+            .Select(socket =>
+            {
+                IPAddress.TryParse(socket.LocalAddress, out var address);
+                if (address?.IsIPv4MappedToIPv6 == true) address = address.MapToIPv4();
+                return (socket, adapter: adapters.FirstOrDefault(adapter => adapter.Addresses.Contains(address)));
+            })
+            .Where(item => item.adapter is not null)
+            .ToLookup(item => (item.socket.RemoteAddress, item.socket.RemotePort), item => item.adapter!.Name);
+    }
 
     internal static List<RawSocketInfo> GetRawSocketsForPid(int targetPid)
     {

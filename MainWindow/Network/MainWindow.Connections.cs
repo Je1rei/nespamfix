@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -34,6 +34,8 @@ public partial class MainWindow
     private string _connSignature = "";
     private readonly HashSet<string> _connExpanded = [];
     private readonly Dictionary<string, string> _connActionNotes = [];
+    private ZapretUserExclusion[] _connUserExclusions = [];
+    private bool _connChangingExclusion;
     private List<ConnectionDetailModel> _connLast = [];
     private string _connPrimaryKey = "";
     private ConnectionSummaryModel _connLastSummary = new();
@@ -368,6 +370,8 @@ public partial class MainWindow
         signature += "|" + (primary is null ? "" : ConnKey(primary));
         if (signature == _connSignature) return;
         _connSignature = signature;
+        try { _connUserExclusions = ZapretUserExclusions.Read(GetZapretDirectoryPath()).ToArray(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _connUserExclusions = []; }
 
         double offset = ConnScroll.VerticalOffset;
         ConnAppContent.Children.Clear();
@@ -559,7 +563,7 @@ public partial class MainWindow
         var note = FaqText(_connActionNotes.GetValueOrDefault(key, ""), 12.5, primary: false, top: 8);
         note.Visibility = string.IsNullOrEmpty(note.Text) ? Visibility.Collapsed : Visibility.Visible;
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        if (c.IsExternal && c.PrimaryRoute == "Прямой")
+        if (CanShowConnExclusion(c))
             actions.Children.Add(ConnExcludeButton(c, note, key));
         card.Children.Add(actions);
         card.Children.Add(note);
@@ -703,7 +707,7 @@ public partial class MainWindow
         note.Margin = new Thickness(44, 8, 0, 0);
         note.Visibility = string.IsNullOrEmpty(note.Text) ? Visibility.Collapsed : Visibility.Visible;
 
-        if (c.IsExternal && c.PrimaryRoute == "Прямой")
+        if (CanShowConnExclusion(c))
             actions.Children.Add(ConnExcludeButton(c, note, key));
 
         steps.Children.Add(actions);
@@ -727,37 +731,67 @@ public partial class MainWindow
         _ => $"Напрямую через «{connection.Routing.AdapterName}» ({connection.Routing.AdapterType}).",
     };
 
-    private Button ConnExcludeButton(ConnectionDetailModel c, TextBlock note, string key)
+    private bool CanShowConnExclusion(ConnectionDetailModel connection) =>
+        connection.IsExternal && (connection.PrimaryRoute == "Прямой" || FindConnExclusion(connection) is not null);
+
+    private ZapretUserExclusion? FindConnExclusion(ConnectionDetailModel connection) =>
+        _connUserExclusions.FirstOrDefault(entry => !entry.IsDomain &&
+            entry.Value.Equals(connection.RemoteAddress, StringComparison.OrdinalIgnoreCase)) ??
+        _connUserExclusions.FirstOrDefault(entry => entry.IsDomain &&
+            entry.Value.Equals(ConnDomainName(connection), StringComparison.OrdinalIgnoreCase));
+
+    private static string ConnDomainName(ConnectionDetailModel connection) =>
+        connection.Dns.Domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+            ? connection.Dns.Domain[4..] : connection.Dns.Domain;
+
+    private Button ConnExcludeButton(ConnectionDetailModel connection, TextBlock note, string key)
     {
-        bool byDomain = !string.IsNullOrEmpty(c.Dns.Domain);
-        string target = byDomain
-            ? (c.Dns.Domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? c.Dns.Domain[4..] : c.Dns.Domain)
-            : c.RemoteAddress;
+        var existing = FindConnExclusion(connection);
+        bool remove = existing is not null;
+        string domain = ConnDomainName(connection);
+        var target = existing ?? new ZapretUserExclusion(domain.Length > 0 ? domain : connection.RemoteAddress, domain.Length > 0);
         var exclude = new Button { Style = (Style)FindResource("OutlinePillButton"), Margin = new Thickness(0, 0, 8, 0) };
-        exclude.Content = new TextBlock { Text = $"Исключить {target} из Zapret" };
-        exclude.ToolTip = byDomain
-            ? "Zapret перестанет обрабатывать этот сайт, он пойдёт как без обхода"
-            : "Домен неизвестен, поэтому в исключения попадёт сам адрес";
+        exclude.Content = new TextBlock { Text = remove ? $"Убрать {target.Value} из исключений" : $"Исключить {target.Value} из Zapret",
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
+        exclude.ToolTip = remove ? "Вернуть адрес под правила выбранной стратегии Zapret"
+            : "Добавить в пользовательские исключения Zapret";
         WindowChrome.SetIsHitTestVisibleInChrome(exclude, true);
-        exclude.Click += async (_, _) =>
-        {
-            if (!AddZapretExclusion(target, byDomain, out string error))
-            {
-                ShowConnNote(note, key, $"Не удалось добавить: {error}");
-                return;
-            }
-            if (!ZapretServiceController.IsWinwsRunning())
-            {
-                ShowConnNote(note, key, $"{target} добавлен в исключения. Применится при следующем запуске Zapret.");
-                return;
-            }
-            ShowConnNote(note, key, $"{target} добавлен в исключения. Перезапускаю Zapret, чтобы применить…");
-            bool ok = await RestartZapretForListsAsync();
-            ShowConnNote(note, key, ok
-                ? $"Готово: {target} больше не идёт через Zapret."
-                : $"{target} в исключениях, но Zapret не перезапустился, подробнее в «Журнале работы».");
-        };
+        exclude.Click += async (_, _) => await ChangeZapretExclusionAsync(target, remove,
+            (message, _) => ShowConnNote(note, key, message));
         return exclude;
+    }
+
+    private void ManageZapretExclusions_Click(object sender, RoutedEventArgs e)
+    {
+        ZapretUserExclusion[] entries;
+        try { entries = ZapretUserExclusions.Read(GetZapretDirectoryPath()).ToArray(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowNotification("Исключения Zapret", ex.Message, isError: true);
+            return;
+        }
+        if (entries.Length == 0)
+        {
+            ShowNotification("Исключения Zapret", "Список пользовательских исключений пуст.", isError: false);
+            return;
+        }
+
+        var choice = new System.Windows.Controls.ComboBox
+        {
+            Style = (Style)FindResource("DarkGlassComboBox"),
+            ItemsSource = entries,
+            DisplayMemberPath = nameof(ZapretUserExclusion.Label),
+            SelectedIndex = 0,
+            MaxDropDownHeight = 250,
+        };
+        AutomationProperties.SetName(choice, "Адрес или домен");
+        ShowDialogCard("Исключения Zapret", "Выберите адрес или домен, который нужно вернуть под правила Zapret.",
+            "LucideList", DialogTone.Normal, "Убрать исключение", async () =>
+            {
+                if (choice.SelectedItem is ZapretUserExclusion entry)
+                    await ChangeZapretExclusionAsync(entry, remove: true,
+                        (message, error) => ReportAction(message, error ? "warn" : "info"));
+            }, extra: choice);
     }
 
     private void ShowConnNote(TextBlock note, string key, string text)
@@ -767,39 +801,62 @@ public partial class MainWindow
         note.Visibility = Visibility.Visible;
     }
 
-    private bool AddZapretExclusion(string domain, bool byDomain, out string error)
+    private async Task ChangeZapretExclusionAsync(ZapretUserExclusion entry, bool remove, Action<string, bool> feedback)
     {
-        error = "";
+        if (_connChangingExclusion || IsZapretSwitching)
+        {
+            feedback("Дождитесь завершения операции Zapret.", true);
+            return;
+        }
+        _connChangingExclusion = true;
         try
         {
-            string file = Path.Combine(GetZapretDirectoryPath(), "lists", byDomain ? "list-exclude-user.txt" : "ipset-exclude-user.txt");
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            var lines = File.Exists(file) ? File.ReadAllLines(file).Select(l => l.Trim()).ToList() : [];
-            if (!lines.Contains(domain, StringComparer.OrdinalIgnoreCase))
+            bool changed = ZapretUserExclusions.Change(GetZapretDirectoryPath(), entry, remove);
+            string result = remove ? $"{entry.Value} убран из исключений Zapret." : $"{entry.Value} добавлен в исключения Zapret.";
+            if (!changed)
             {
-                lines.Add(domain);
-                File.WriteAllLines(file, lines.Where(l => l.Length > 0), new UTF8Encoding(false));
+                feedback(remove ? $"{entry.Value} уже убран из исключений." : $"{entry.Value} уже в исключениях.", false);
+                return;
             }
-            ZapretTrafficMatcher.Invalidate();
-            AppendLog($"{domain} добавлен в исключения Zapret ({Path.GetFileName(file)})", "ok");
-            return true;
+            AppendLog(result, "ok");
+            if (!ZapretServiceController.IsWinwsRunning())
+            {
+                feedback(result + " Применится при следующем запуске.", false);
+                return;
+            }
+            feedback(result + " Применяю изменения…", false);
+            bool ok = await RestartZapretForListsAsync();
+            feedback(ok ? result + " Zapret перезапущен."
+                : result + " Запустите Zapret, чтобы применить изменение. Подробности в журнале.", !ok);
         }
         catch (Exception ex)
         {
-            error = ex.Message;
-            AppendLog($"Не удалось добавить {domain} в исключения Zapret: {ex.Message}", "error");
-            return false;
+            string message = $"Не удалось изменить исключение {entry.Value}. {ex.Message}";
+            AppendLog(message, "error");
+            feedback(message, true);
+        }
+        finally
+        {
+            _connChangingExclusion = false;
+            _connSignature = "";
+            if (_connAnalysisActive && !_connSystemMode) RenderConnApp();
         }
     }
 
     private async Task<bool> RestartZapretForListsAsync()
     {
         var cache = ZapretConfigService.LoadCache();
-        if (cache is null || string.IsNullOrEmpty(cache.CurrentConfig) || !ZapretServiceController.IsWinwsRunning()) return true;
-        await ZapretServiceController.StopAsync(keepAutostart: true);
-        bool ok = await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig);
-        AppendLog(ok ? "Zapret перезапущен с обновлёнными исключениями" : ZapretConfigService.LastApplyError ?? "Zapret не перезапустился", ok ? "ok" : "error");
-        return ok;
+        if (cache is null || string.IsNullOrEmpty(cache.CurrentConfig)) return false;
+        BeginZapretOperation(ServiceToggleState.Starting);
+        try
+        {
+            bool ok = await ZapretServiceController.StopAsync(keepAutostart: true) &&
+                      await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig);
+            AppendLog(ok ? "Zapret перезапущен с обновлёнными исключениями" :
+                ZapretConfigService.LastApplyError ?? ZapretServiceController.LastError ?? "Zapret не перезапустился", ok ? "ok" : "error");
+            return ok;
+        }
+        finally { EndZapretOperation(); }
     }
 
     private Grid ConnStep(string iconKey, string title, string detail)

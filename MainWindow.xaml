@@ -2684,7 +2684,7 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Margin="24,12,32,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <Button Style="{StaticResource IconButton}" Width="36" Height="36" VerticalAlignment="Center"
                                     WindowChrome.IsHitTestVisibleInChrome="True" Click="DiagSubScreenBack_Click" ToolTip="К выбору проверки">
                                 <Viewbox Width="24" Height="24" Style="{StaticResource BackChevron}"><Viewbox.RenderTransform><TranslateTransform/></Viewbox.RenderTransform>
@@ -2693,8 +2693,11 @@
                                 </Viewbox>
                             </Button>
                             <TextBlock Grid.Column="1" Text="Анализ соединений" FontFamily="{StaticResource FontAccent}" FontSize="26" FontWeight="Bold"
-                                       Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center" Margin="8,0,0,2"/>
-                            <Border Grid.Column="2" Width="250" Background="{DynamicResource Nb_FF161616}" BorderBrush="{DynamicResource Nb_14FFFFFF}" BorderThickness="1" CornerRadius="19" Padding="3" Height="40" VerticalAlignment="Center">
+                                       Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center" Margin="8,0,0,2" TextWrapping="Wrap"/>
+                            <Button Grid.Column="2" Content="Исключения Zapret" Style="{StaticResource OutlinePillButton}"
+                                    VerticalAlignment="Center" Margin="8,0,10,0" Click="ManageZapretExclusions_Click"
+                                    AutomationProperties.Name="Исключения Zapret" WindowChrome.IsHitTestVisibleInChrome="True"/>
+                            <Border Grid.Column="3" Width="250" Background="{DynamicResource Nb_FF161616}" BorderBrush="{DynamicResource Nb_14FFFFFF}" BorderThickness="1" CornerRadius="19" Padding="3" Height="40" VerticalAlignment="Center">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <Border x:Name="ConnModeThumb" Grid.Column="0" Background="{DynamicResource BrushPrimaryFill}" CornerRadius="16" IsHitTestVisible="False" SizeChanged="SegmentThumb_SizeChanged">
@@ -2709,7 +2712,7 @@
                                     </Grid>
                                 </Grid>
                             </Border>
-                            <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom" Margin="8,0,0,-13" Background="{StaticResource BrushBorder}" IsHitTestVisible="False"/>
+                            <Border Grid.ColumnSpan="4" Height="1" VerticalAlignment="Bottom" Margin="8,0,0,-13" Background="{StaticResource BrushBorder}" IsHitTestVisible="False"/>
                         </Grid>
                         <Border Grid.Row="1" x:Name="ConnAppPickerHost" Margin="32,29,32,0" Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
                             <StackPanel>

@@ -50,9 +50,11 @@ public partial class MainWindow
     private bool _servicesOpening;
     private bool _servicesCloseQueued;
 
-    private void AnimateServicesPanel(bool open)
+    private void AnimateServicesPanel(bool open, bool immediately = false)
     {
-        if (!open && _servicesOpening)
+        if (open && SettingsLayer.Visibility == Visibility.Visible)
+            AnimateSettings(false, immediately: true);
+        if (!open && _servicesOpening && !immediately)
         {
             _servicesCloseQueued = true;
             return;
@@ -65,6 +67,12 @@ public partial class MainWindow
         _servicesOpen = open;
         QueueHeaderTabsUpdate();
         SoundService.Play(open ? UiSound.PanelOpen : UiSound.PanelClose);
+
+        if (!open && immediately)
+        {
+            FinishServicesClose();
+            return;
+        }
 
         if (open)
         {
@@ -94,15 +102,25 @@ public partial class MainWindow
                 }
                 return;
             }
-            ServicesLayer.Visibility = Visibility.Collapsed;
-            ResetServicesPanelViews();
-            ServicesTrans.BeginAnimation(TranslateTransform.XProperty, null);
-            ServicesTrans.X = ServicesPanelWidth;
+            FinishServicesClose();
         };
         StartSlideProbe(open ? "Сервисы: открытие" : "Сервисы: закрытие", () => ServicesTrans.X, duration);
         ServicesTrans.BeginAnimation(TranslateTransform.XProperty, slide);
 
         ServicesBackdrop.BeginAnimation(OpacityProperty, CreatePanelDim(open));
+    }
+
+    private void FinishServicesClose()
+    {
+        _servicesOpening = false;
+        _servicesCloseQueued = false;
+        ServicesLayer.Visibility = Visibility.Collapsed;
+        ServicesPanel.CacheMode = null;
+        ResetServicesPanelViews();
+        ServicesTrans.BeginAnimation(TranslateTransform.XProperty, null);
+        ServicesTrans.X = ServicesPanelWidth;
+        ServicesBackdrop.BeginAnimation(OpacityProperty, null);
+        ServicesBackdrop.Opacity = 0;
     }
 
     private bool _zapretGlowRunning, _tgWsGlowRunning, _zapretGlowUpdate, _tgWsGlowUpdate;

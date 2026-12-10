@@ -58,9 +58,15 @@ public partial class MainWindow
         if (!_vpnPageOpen)
         {
             _vpnPageOpen = true;
+            SetVpnSiblingViewsVisibility(Visibility.Collapsed);
             VpnServicesView.Visibility = Visibility.Visible;
             HeaderMainView.Visibility = Visibility.Collapsed;
-            MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(0, -ServicesPanelWidth));
+            var hideMain = CreateServicesViewSlide(0, -ServicesPanelWidth);
+            hideMain.Completed += (_, _) =>
+            {
+                if (_vpnPageOpen) MainServicesView.Visibility = Visibility.Collapsed;
+            };
+            MainViewTrans.BeginAnimation(TranslateTransform.XProperty, hideMain);
             VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(ServicesPanelWidth, 0));
         }
 
@@ -78,14 +84,27 @@ public partial class MainWindow
 
         if (!_vpnPageOpen) return;
         _vpnPageOpen = false;
+        ServicesPanel.Width = ServicesPanelWidth;
+        MainServicesView.Visibility = Visibility.Visible;
         HeaderMainView.Visibility = Visibility.Visible;
         var slideOut = CreateServicesViewSlide(0, ServicesPanelWidth);
         slideOut.Completed += (_, _) =>
         {
-            if (!_vpnPageOpen) VpnServicesView.Visibility = Visibility.Collapsed;
+            if (!_vpnPageOpen)
+            {
+                VpnServicesView.Visibility = Visibility.Collapsed;
+                SetVpnSiblingViewsVisibility(Visibility.Visible);
+            }
         };
         MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(-ServicesPanelWidth, 0));
         VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
+    }
+
+    private void SetVpnSiblingViewsVisibility(Visibility visibility)
+    {
+        DnsServicesView.Visibility = visibility;
+        ExtraFeaturesServicesView.Visibility = visibility;
+        BackupServicesView.Visibility = visibility;
     }
 
     internal async Task ShowVpnServersFromTrayAsync()
@@ -150,7 +169,17 @@ public partial class MainWindow
     {
         if (sender is not VpnServicePage page || VpnServiceToggle is null) return;
         if (_servicesOpen && _vpnPageOpen)
+        {
+            if (page.InSettings)
+            {
+                MainServicesView.Visibility = Visibility.Collapsed;
+                MainViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
+                MainViewTrans.X = -ServicesPanelWidth;
+                VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
+                VpnViewTrans.X = 0;
+            }
             ServicesPanel.Width = page.InSettings ? VpnSettingsPanelWidth : ServicesPanelWidth;
+        }
         VpnServiceStatus.Text = page.ServiceStatus;
         VpnSelectedServer.Text = page.ServiceServer;
         VpnSelectedServer.ToolTip = page.ServiceServerHint;

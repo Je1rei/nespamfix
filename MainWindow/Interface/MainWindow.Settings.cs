@@ -17,13 +17,16 @@ public partial class MainWindow
     private bool _settingsCloseQueued;
     private bool _aboutMoreExpanded;
 
-    private void OpenSettings() => AnimateSettings(true);
+    private void OpenSettings()
+    {
+        if (CloseServicesPanel(immediately: true)) AnimateSettings(true);
+    }
 
     private void CloseSettings() => AnimateSettings(false);
 
-    private void AnimateSettings(bool open)
+    private void AnimateSettings(bool open, bool immediately = false)
     {
-        if (!open && _settingsOpening)
+        if (!open && _settingsOpening && !immediately)
         {
             _settingsCloseQueued = true;
             return;
@@ -35,6 +38,12 @@ public partial class MainWindow
         _settingsOpen = open;
         UpdateDiscordSection();
         SoundService.Play(open ? UiSound.PanelOpen : UiSound.PanelClose);
+
+        if (!open && immediately)
+        {
+            FinishSettingsClose();
+            return;
+        }
 
         if (open)
         {
@@ -67,16 +76,28 @@ public partial class MainWindow
                 }
                 return;
             }
-            SettingsLayer.Visibility = Visibility.Collapsed;
-            StopDonateHeartbeat();
-            SettingsScroll.ScrollToTop();
-            _aboutMoreExpanded = false;
-            AnimateExpander(AboutMorePanel, false, animate: false);
-            AboutMoreChevronTurn.BeginAnimation(RotateTransform.AngleProperty, null);
-            AboutMoreChevronTurn.Angle = 0;
+            FinishSettingsClose();
         };
         SettingsTrans.BeginAnimation(TranslateTransform.XProperty, slide);
         SettingsBackdrop.BeginAnimation(OpacityProperty, CreatePanelDim(open));
+    }
+
+    private void FinishSettingsClose()
+    {
+        _settingsOpening = false;
+        _settingsCloseQueued = false;
+        SettingsLayer.Visibility = Visibility.Collapsed;
+        SettingsPanel.CacheMode = null;
+        SettingsTrans.BeginAnimation(TranslateTransform.XProperty, null);
+        SettingsTrans.X = ServicesPanelWidth;
+        SettingsBackdrop.BeginAnimation(OpacityProperty, null);
+        SettingsBackdrop.Opacity = 0;
+        StopDonateHeartbeat();
+        SettingsScroll.ScrollToTop();
+        _aboutMoreExpanded = false;
+        AnimateExpander(AboutMorePanel, false, animate: false);
+        AboutMoreChevronTurn.BeginAnimation(RotateTransform.AngleProperty, null);
+        AboutMoreChevronTurn.Angle = 0;
     }
 
     private void UpdateFixModeVisual(FixMode mode)

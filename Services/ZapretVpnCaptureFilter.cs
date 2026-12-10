@@ -15,6 +15,7 @@ internal static class ZapretVpnCaptureFilter
     {
         // Include disconnected uplinks so reconnecting to a known Ethernet or Wi-Fi adapter keeps working.
         var indices = new SortedSet<int>();
+        var adapters = new List<string>();
         foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback || VpnRouteConflict.LooksLikeVpn(adapter))
@@ -23,8 +24,12 @@ internal static class ZapretVpnCaptureFilter
             try
             {
                 var properties = adapter.GetIPProperties();
-                if (properties.GetIPv4Properties() is { Index: > 0 } ipv4) indices.Add(ipv4.Index);
-                if (properties.GetIPv6Properties() is { Index: > 0 } ipv6) indices.Add(ipv6.Index);
+                var ipv4 = properties.GetIPv4Properties()?.Index ?? 0;
+                if (ipv4 > 0) indices.Add(ipv4);
+                var ipv6 = properties.GetIPv6Properties()?.Index ?? 0;
+                if (ipv6 > 0) indices.Add(ipv6);
+                if (ipv4 > 0 || ipv6 > 0)
+                    adapters.Add($"{adapter.Name} (IPv4 {ipv4}, IPv6 {ipv6})");
             }
             catch (NetworkInformationException) { }
         }
@@ -36,7 +41,7 @@ internal static class ZapretVpnCaptureFilter
         }
 
         string interfaceFilter = string.Join(" or ", indices.Select(index => $"ifIdx == {index}"));
-        ServiceDebugLog.Write("apply", $"Захват Zapret 2 ограничен сетевыми интерфейсами вне VPN ({indices.Count}).");
+        ServiceDebugLog.Write("apply", $"Захват Zapret 2 ограничен сетевыми интерфейсами вне VPN ({indices.Count}): {string.Join(", ", adapters)}.");
         var options = FilterOption.Matches(arguments).Cast<Match>().ToArray();
         // winws2 ignores --wf-raw-filter when the strategy supplies an entire --wf-raw filter.
         var original = options.LastOrDefault(option => option.Groups["name"].Value == "wf-raw") ?? options.LastOrDefault();

@@ -902,18 +902,22 @@ public partial class MainWindow : Window
         await UpdateVersionStatusAsync();
     }
 
-    private void CloseServicesPanel()
+    private bool CloseServicesPanel(bool immediately = false)
     {
-        if (VpnServicesView.Visibility == Visibility.Visible && !VpnDetails.CommitSettings()) return;
+        if (!_servicesOpen && ServicesLayer.Visibility != Visibility.Visible) return true;
+        if (VpnServicesView.Visibility == Visibility.Visible && !VpnDetails.CommitSettings()) return false;
         ResetBackupTransientState();
         ResetDnsTransientState();
-        AnimateServicesPanel(false);
+        AnimateServicesPanel(false, immediately);
+        return true;
     }
 
     private void ResetServicesPanelViews()
     {
         ServicesPanel.Width = ServicesPanelWidth;
         _vpnPageOpen = false;
+        MainServicesView.Visibility = Visibility.Visible;
+        SetVpnSiblingViewsVisibility(Visibility.Visible);
         VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
         VpnViewTrans.X = ServicesPanelWidth;
         VpnServicesView.Visibility = Visibility.Collapsed;
