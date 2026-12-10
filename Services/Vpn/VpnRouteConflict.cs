@@ -30,7 +30,7 @@ internal static class VpnRouteConflict
             {
                 if (adapter.OperationalStatus != OperationalStatus.Up ||
                     adapter.Name.Equals(ownAdapterName, StringComparison.OrdinalIgnoreCase) ||
-                    !LooksLikeVpn(adapter.Description, adapter.NetworkInterfaceType))
+                    !LooksLikeVpn(adapter))
                     continue;
 
                 var properties = adapter.GetIPProperties();
@@ -47,12 +47,15 @@ internal static class VpnRouteConflict
         return null;
     }
 
-    private static bool LooksLikeVpn(string description, NetworkInterfaceType type) =>
-        type == NetworkInterfaceType.Tunnel ||
-        description.Contains("Happ Tunnel", StringComparison.OrdinalIgnoreCase) ||
-        description.Contains("Wintun", StringComparison.OrdinalIgnoreCase) ||
-        description.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
-        description.Contains("TAP Adapter", StringComparison.OrdinalIgnoreCase);
+    internal static bool LooksLikeVpn(NetworkInterface adapter) =>
+        adapter.NetworkInterfaceType == NetworkInterfaceType.Tunnel ||
+        adapter.Name.Equals("Nespamfix VPN", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Name.StartsWith("happ-", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("Happ Tunnel", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("WireGuard", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("Wintun", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("TAP Adapter", StringComparison.OrdinalIgnoreCase);
 
     private static uint ToNativeAddress(string ipAddress) =>
         BitConverter.ToUInt32(IPAddress.Parse(ipAddress).GetAddressBytes());

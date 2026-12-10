@@ -1,0 +1,55 @@
+using System.IO;
+using System.Net.NetworkInformation;
+using System.Text.RegularExpressions;
+using NetFix.Services.Vpn;
+
+namespace NetFix.Services;
+
+internal static class ZapretVpnCaptureFilter
+{
+    private static readonly Regex FilterOption = new(
+        "(?<!\\S)--(?<name>wf-raw(?:-filter)?)(?:=|\\s+)(?:\"(?<value>[^\"]*)\"|(?<value>\\S+))",
+        RegexOptions.CultureInvariant);
+
+    public static string Restrict(string arguments, string binaryDirectory)
+    {
+        // Include disconnected uplinks so reconnecting to a known Ethernet or Wi-Fi adapter keeps working.
+        var indices = new SortedSet<int>();
+        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback || VpnRouteConflict.LooksLikeVpn(adapter))
+                continue;
+
+            try
+            {
+                var properties = adapter.GetIPProperties();
+                if (properties.GetIPv4Properties() is { Index: > 0 } ipv4) indices.Add(ipv4.Index);
+                if (properties.GetIPv6Properties() is { Index: > 0 } ipv6) indices.Add(ipv6.Index);
+            }
+            catch (NetworkInformationException) { }
+        }
+
+        if (indices.Count == 0)
+        {
+            ServiceDebugLog.Write("apply", "Не удалось определить интерфейсы для совместной работы Zapret 2 и VPN.");
+            return arguments;
+        }
+
+        string interfaceFilter = string.Join(" or ", indices.Select(index => $"ifIdx == {index}"));
+        ServiceDebugLog.Write("apply", $"Захват Zapret 2 ограничен сетевыми интерфейсами вне VPN ({indices.Count}).");
+        var options = FilterOption.Matches(arguments).Cast<Match>().ToArray();
+        // winws2 ignores --wf-raw-filter when the strategy supplies an entire --wf-raw filter.
+        var original = options.LastOrDefault(option => option.Groups["name"].Value == "wf-raw") ?? options.LastOrDefault();
+        if (original is null)
+            return $"{arguments} --wf-raw-filter=\"{interfaceFilter}\"";
+
+        string value = original.Groups["value"].Value;
+        if (value.StartsWith('@'))
+            value = File.ReadAllText(Path.GetFullPath(value[1..], Path.GetFullPath(binaryDirectory)));
+        if (string.IsNullOrWhiteSpace(value) || value.Contains('"'))
+            throw new InvalidDataException("Не удалось прочитать фильтр WinDivert для выбранной стратегии Zapret 2.");
+
+        string merged = $"--{original.Groups["name"].Value}=\"({value.Trim()}) and ({interfaceFilter})\"";
+        return arguments[..original.Index] + merged + arguments[(original.Index + original.Length)..];
+    }
+}

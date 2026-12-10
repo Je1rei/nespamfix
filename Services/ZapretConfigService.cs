@@ -708,12 +708,17 @@ public class ZapretConfigService
             if (generation == ZapretPaths.GenerationV2)
                 ZapretPaths.EnsureUserLists(zapretDir);
             var args = generation == ZapretPaths.GenerationV2
-                ? await ParseConfigArgsV2Async(configPath, zapretDir)
+                ? await ParseConfigArgsV2Async(configPath, zapretDir, quoteForService: false)
                 : await ParseConfigArgsAsync(configPath, zapretDir, binPath);
             if (string.IsNullOrEmpty(args))
             {
                 LastApplyError = $"Не удалось разобрать параметры из {configName}.";
                 return false;
+            }
+            if (generation == ZapretPaths.GenerationV2)
+            {
+                args = ZapretVpnCaptureFilter.Restrict(args, binPath);
+                args = Regex.Replace(args, "\"([^\"]*)\"", m => QuoteForServiceCommandLine(m.Groups[1].Value));
             }
             ServiceDebugLog.Write("apply", $"Аргументы winws ({args.Length} симв.): {ServiceDebugLog.Compact(args, 500)}");
 
