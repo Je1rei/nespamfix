@@ -153,7 +153,7 @@ public partial class MainWindow
         VpnFeatureLabels.ToolTip = $"TUN: {splitState}.\nKill Switch: {killSwitchState}.";
         VpnServiceDot.SetResourceReference(Shape.FillProperty, page.IsConnected ? "BrushSuccess"
             : page.IsArmed ? "BrushWarning" : "Nb_FFA1A1AA");
-        VpnServiceGlow.SetActive(page.IsConnected);
+        ShowServiceGlow(VpnServiceGlow, page.IsConnected, needsUpdate: false);
         VpnServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
         VpnPageTitle.Text = page.InSettings ? "Настройки VPN" : "VPN";
         UpdateServicesCard();
