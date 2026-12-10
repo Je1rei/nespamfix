@@ -5582,6 +5582,8 @@
                                 <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}"
                                         BorderThickness="1" Padding="4" Margin="0,8,0,0">
                                     <StackPanel>
+                                        <Grid>
+                                        <controls:SideGlow x:Name="VpnServiceGlow" Margin="0,2,0,2" FromRight="True"/>
                                         <Grid Margin="10,0" Height="50">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="34"/>
@@ -5606,6 +5608,7 @@
                                             </StackPanel>
                                             <Button x:Name="VpnServiceToggle" Grid.Column="2" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center"
                                                     WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="VPN" Click="VpnToggle_Click"/>
+                                        </Grid>
                                         </Grid>
                                         <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0"/>
                                         <Button x:Name="VpnServerRow" Style="{StaticResource ServiceRowButton}" WindowChrome.IsHitTestVisibleInChrome="True"
@@ -5858,6 +5861,9 @@
                                             </Button>
                                             <TextBlock x:Name="VpnPageTitle" Text="VPN" FontFamily="{StaticResource FontAccent}" FontSize="19"
                                                        FontWeight="Bold" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                            <Button x:Name="VpnHeaderToggle" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center"
+                                                    Margin="12,0,0,0" Focusable="True" AutomationProperties.Name="Включить VPN"
+                                                    ToolTipService.ShowOnDisabled="True" WindowChrome.IsHitTestVisibleInChrome="True" Click="VpnToggle_Click"/>
                                         </StackPanel>
                                         <Button HorizontalAlignment="Right" Style="{StaticResource CloseIconButton}" Width="34" Height="34" VerticalAlignment="Center"
                                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="ServicesCloseBtn_Click" ToolTip="Закрыть">

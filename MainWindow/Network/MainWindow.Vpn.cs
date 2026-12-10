@@ -15,6 +15,7 @@ namespace NetFix;
 public partial class MainWindow
 {
     private bool _vpnPageOpen;
+    internal bool IsVpnComponentEnabled => _settings.EnableVpn;
 
     private void OpenVpn_Click(object sender, RoutedEventArgs e) => OpenVpnPage();
     private void HomeVpnServer_Click(object sender, RoutedEventArgs e) => ShowVpnWindow();
@@ -85,13 +86,24 @@ public partial class MainWindow
         VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
     }
 
-    private async void VpnToggle_Click(object sender, RoutedEventArgs e)
+    internal async Task ShowVpnServersFromTrayAsync()
+    {
+        ShowFromTray();
+        ShowVpnWindow();
+        if (VpnDetails.InSettings && !VpnDetails.IsBusy)
+            await VpnDetails.CloseSettingsAsync();
+    }
+
+    private async void VpnToggle_Click(object sender, RoutedEventArgs e) => await ToggleVpnAsync();
+
+    internal async Task ToggleVpnAsync(bool fromTray = false)
     {
         if (!_settings.EnableVpn || VpnDetails.IsBusy || !SettingsService.IsOnboarded) return;
         if (VpnDetails.NeedsServer)
         {
-            ShowVpnWindow();
-            VpnDetails.ShowImport();
+            if (fromTray) await ShowVpnServersFromTrayAsync();
+            else ShowVpnWindow();
+            if (!VpnDetails.InSettings) VpnDetails.ShowImport();
             return;
         }
 
@@ -114,6 +126,14 @@ public partial class MainWindow
         var serviceToggleTip = !_settings.EnableVpn ? "Включите компонент VPN в настройках Nespamfix."
             : page.Notice.Length > 0 ? page.Notice : null;
         UpdateVpnToggleToolTip(VpnServiceToggle, serviceToggleTip);
+        VpnHeaderToggle.Visibility = page.InSettings ? Visibility.Collapsed : Visibility.Visible;
+        VpnHeaderToggle.Tag = VpnServiceToggle.Tag;
+        VpnHeaderToggle.IsEnabled = VpnServiceToggle.IsEnabled;
+        var headerAction = page.IsConnected ? "Выключить VPN" : "Включить VPN";
+        AutomationProperties.SetName(VpnHeaderToggle, headerAction);
+        AutomationProperties.SetItemStatus(VpnHeaderToggle, page.ServiceStatus);
+        UpdateVpnToggleToolTip(VpnHeaderToggle, !_settings.EnableVpn ? serviceToggleTip
+            : page.IsBusy ? page.ServiceStatus : page.NeedsServer ? "Добавьте подписку, чтобы выбрать сервер VPN." : headerAction);
         UpdateHomeVpnSwitch(page, serviceToggleTip);
         UseVpnCB.IsEnabled = !page.IsBusy;
         if (!_settings.EnableVpn) VpnServiceStatus.Text = "Отключён в настройках";
@@ -127,6 +147,8 @@ public partial class MainWindow
         VpnFeatureLabels.ToolTip = $"TUN: {splitState}.\nKill Switch: {killSwitchState}.";
         VpnServiceDot.SetResourceReference(Shape.FillProperty, page.IsConnected ? "BrushSuccess"
             : page.IsArmed ? "BrushWarning" : "Nb_FFA1A1AA");
+        VpnServiceGlow.SetActive(page.IsConnected);
+        VpnServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
         VpnPageTitle.Text = page.InSettings ? "Настройки VPN" : "VPN";
         UpdateServicesCard();
     }
@@ -155,7 +177,7 @@ public partial class MainWindow
         UpdateVpnToggleToolTip(HomeVpnToggle, homeToggleTip);
     }
 
-    private static void UpdateVpnToggleToolTip(Button button, string? text)
+    internal static void UpdateVpnToggleToolTip(Button button, string? text)
     {
         ToolTipService.SetIsEnabled(button, text is not null);
         if (text is null) return;

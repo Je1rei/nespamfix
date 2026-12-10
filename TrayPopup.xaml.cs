@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -39,6 +40,7 @@ public partial class TrayPopup : Window
 
     private static readonly TimeSpan StatusRefreshInterval = TimeSpan.FromMilliseconds(700);
     private readonly DispatcherTimer _statusTimer = new() { Interval = StatusRefreshInterval };
+    private string? _vpnError;
 
     public TrayPopup()
     {
@@ -86,9 +88,59 @@ public partial class TrayPopup : Window
         bool tgWsSwitching = main is { IsTgWsSwitching: true };
         RefreshServiceRow(s.ZapretRunning, zapretSwitching, bypassBusy, ZapretSwitch, ZapretDot, ZapretStatus, ZapretGlow);
         RefreshServiceRow(s.TgWsProxyRunning, tgWsSwitching, bypassBusy, TgWsSwitch, TgWsDot, TgWsStatus, TgWsGlow);
+        UpdateVpnStatus(main);
         bool busy = bypassBusy || zapretSwitching || tgWsSwitching;
         RestartAllBtn.IsEnabled = !busy;
         StopAllBtn.IsEnabled = !busy && (s.ZapretRunning || s.TgWsProxyRunning);
+    }
+
+    private void UpdateVpnStatus(MainWindow? main)
+    {
+        var page = main?.VpnDetails;
+        bool configured = SettingsService.IsOnboarded;
+        bool enabled = configured && main is { IsVpnComponentEnabled: true };
+        bool connected = page is { IsConnected: true };
+        bool busy = page is { IsBusy: true };
+        bool blocked = page is { IsArmed: true } && !connected;
+        if (connected || busy) _vpnError = null;
+
+        VpnSwitch.Tag = connected ? "On" : "Off";
+        VpnSwitch.IsEnabled = enabled && !busy;
+        VpnServerBtn.IsEnabled = configured && !busy;
+        VpnGlow.SetActive(connected);
+        VpnStatus.Text = !enabled ? "Отключён в настройках" : busy || blocked ? page!.ServiceStatus
+            : _vpnError is not null ? "Ошибка подключения" : connected ? "Работает" : "Выключен";
+        VpnStatus.Foreground = VpnDot.Fill = busy || blocked ? _brushYellow : _vpnError is not null ? _brushRed
+            : connected ? _brushGreen : _brushGray;
+
+        string action = connected ? "Выключить VPN" : "Включить VPN";
+        AutomationProperties.SetName(VpnSwitch, action);
+        AutomationProperties.SetItemStatus(VpnSwitch, VpnStatus.Text);
+        MainWindow.UpdateVpnToggleToolTip(VpnSwitch, !enabled ? "Включите компонент VPN в настройках Nespamfix."
+            : busy ? page!.ServiceStatus : _vpnError ?? (page!.NeedsServer ? "Добавьте подписку, чтобы выбрать сервер VPN." : action));
+    }
+
+    private async void VpnSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current.MainWindow is not MainWindow main || main.VpnDetails.IsBusy) return;
+        _vpnError = null;
+        var page = main.VpnDetails;
+        bool openingServers = page.NeedsServer;
+        bool wasConnected = page.IsConnected;
+        if (openingServers) Close();
+        var operation = main.ToggleVpnAsync(fromTray: true);
+        if (!openingServers) UpdateVpnStatus(main);
+        await operation;
+        if (openingServers || !IsLoaded) return;
+        if (page.IsConnected == wasConnected && page.Notice.Length > 0) _vpnError = page.Notice;
+        UpdateVpnStatus(main);
+    }
+
+    private async void VpnServerBtn_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+        if (Application.Current.MainWindow is MainWindow main)
+            await main.ShowVpnServersFromTrayAsync();
     }
 
     private static void RefreshServiceRow(bool running, bool switching, bool bypassBusy, Button toggle,
