@@ -18,12 +18,13 @@ namespace NetFix.Views;
 
 internal partial class VpnServicePage : System.Windows.Controls.UserControl
 {
-    private sealed class ServerRow(string link, bool selected, bool connected) : INotifyPropertyChanged
+    private sealed class ServerRow(string link, bool selected, bool connected, bool standalone) : INotifyPropertyChanged
     {
         private readonly (string Name, System.Windows.Media.Imaging.BitmapSource? Flag) _label = VpnServerLabel.Read(VpnProfiles.DisplayName(link));
         private string? _latency;
         public event PropertyChangedEventHandler? PropertyChanged;
         public string Link { get; } = link;
+        public bool IsStandalone => standalone;
         public bool Selected { get; private set; } = selected;
         public string Label => _label.Name;
         public ImageSource? Flag => _label.Flag;
@@ -103,6 +104,8 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     private bool _armed;
     private bool _busy;
     private bool _searchOpen;
+    private CancellationTokenSource? _pingCancellation;
+    private Task? _pingWork;
 
     public event EventHandler? StateChanged;
     public bool IsBusy => _busy || SettingsPage.IsBusy;
@@ -161,7 +164,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
                 var label = subscription.Title ?? (Uri.TryCreate(group.Key, UriKind.Absolute, out var address) ? address.IdnHost : "Отдельные профили");
                 var shown = links.Where(link => label.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                     || VpnProfiles.DisplayName(link).Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                    .Select(link => new ServerRow(link, link == _settings.ActiveServer, link == connectedServer)
+                    .Select(link => new ServerRow(link, link == _settings.ActiveServer, link == connectedServer, group.Key.Length == 0)
                     {
                         Latency = _latencies.GetValueOrDefault(link),
                     }).ToArray();
@@ -417,10 +420,10 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         e.Handled = true;
     }
 
-    private void RemoveGroup_Click(object sender, RoutedEventArgs e)
+    private async void RemoveGroup_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: ServerGroup group } } } || _busy) return;
-        try
+        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: ServerGroup { CanRefresh: true } group } } }) return;
+        await RunServerActionAsync("Удаление подписки…", _ =>
         {
             var subscriptions = _settings.Subscriptions.Where(item => item.Source != group.Source).ToArray();
             var active = subscriptions.Any(item => item.Servers.Contains(_settings.ActiveServer, StringComparer.Ordinal))
@@ -429,10 +432,8 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
             _expansion.Remove(group.Source);
             _lastAttempt.Remove(group.Source);
             foreach (var row in group.Servers) _latencies.Remove(row.Link);
-            RefreshServers();
-            Render("Подписка удалена.");
-        }
-        catch (Exception ex) { Render(ex.Message); }
+            return Task.FromResult("Подписка удалена.");
+        });
     }
 
     private void OpenWebsite_Click(object sender, RoutedEventArgs e)
@@ -446,50 +447,110 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     private async void PingGroup_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: ServerGroup group }) return;
-        await RunServerActionAsync("Проверка задержки через прокси…", async token =>
+        if (IsBusy || _pingCancellation is not null) return;
+        _expansion[group.Source] = true;
+        group.Expanded = true;
+        await StartPingAsync(_settings.Subscriptions.Where(item => item.Source == group.Source)
+            .SelectMany(item => item.Servers).Distinct(StringComparer.Ordinal).ToArray());
+    }
+
+    private async void PingServer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { Tag: ServerRow row } } })
+            await StartPingAsync([row.Link]);
+    }
+
+    private async Task StartPingAsync(string[] links)
+    {
+        if (links.Length == 0 || IsBusy || _pingCancellation is not null) return;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _pingCancellation = cancellation;
+        string? message = null;
+        try
         {
-            var corePath = _runtime.ProbeCorePath;
-            if (!File.Exists(corePath)) return "Ядро Xray не найдено.";
-            bool armed = await _runtime.IsKillSwitchArmedAsync(token);
-            VpnDnsProvider? guardedDns = armed ? _settings.DnsProvider : null;
-            var links = _settings.Subscriptions.Where(item => item.Source == group.Source)
-                .SelectMany(item => item.Servers).Distinct(StringComparer.Ordinal).ToArray();
-            _expansion[group.Source] = true;
-            group.Expanded = true;
-            Feedback.Visibility = Visibility.Visible;
-            int available = 0;
-            for (int i = 0; i < links.Length; i++)
+            var work = PingServersAsync(links, cancellation.Token);
+            _pingWork = work;
+            message = await work;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex) { message = ex.Message; }
+        finally
+        {
+            _pingWork = null;
+            _pingCancellation = null;
+            if (message is not null && !IsBusy) Render(message);
+        }
+    }
+
+    private async Task<string> PingServersAsync(string[] links, CancellationToken token)
+    {
+        const int maxConcurrent = 6;
+        string corePath = _runtime.ProbeCorePath;
+        if (!File.Exists(corePath)) return "Ядро Xray не найдено.";
+        bool connected = _runtime.IsConnected;
+        string? uplink = connected ? _runtime.FindConnectedProbeUplink() : null;
+        if (connected && uplink is null) return "Не найден внешний сетевой интерфейс для проверки в обход VPN.";
+        bool armed = await _runtime.IsKillSwitchArmedAsync(token);
+        VpnDnsProvider? resolver = armed || connected ? _settings.DnsProvider : null;
+
+        int next = 0;
+        int completed = 0;
+        int available = 0;
+        ShowProgress();
+        await Task.WhenAll(Enumerable.Range(0, Math.Min(maxConcurrent, links.Length)).Select(_ => MeasureAsync()));
+        if (available == 0 && armed && !connected)
+            return "Серверы не ответили. После обрыва активен киллсвитч. Снимите блокировку в настройках VPN для повторной проверки.";
+        return uplink is null ? $"Ответили через прокси: {available} из {links.Length}."
+            : $"Ответили в обход текущего VPN: {available} из {links.Length}.";
+
+        async Task MeasureAsync()
+        {
+            while (next < links.Length)
             {
                 token.ThrowIfCancellationRequested();
-                string link = links[i];
-                var row = group.Servers.FirstOrDefault(server => server.Link == link);
-                Feedback.Text = $"Проверяю сервер {i + 1} из {links.Length} · ответили {available}";
-                if (row is not null) row.Latency = "проверяю…";
-
+                string link = links[next++];
+                SetLatency(link, "проверяю…");
                 try
                 {
-                    var latency = await VpnProxyProbe.MeasureAsync(corePath, link, guardedDns, token);
-                    if (latency is long milliseconds)
-                    {
-                        _latencies[link] = $"{milliseconds} мс";
-                        available++;
-                    }
-                    else _latencies[link] = "нет ответа";
+                    var latency = await VpnProxyProbe.MeasureAsync(corePath, link, resolver, uplink, token);
+                    token.ThrowIfCancellationRequested();
+                    _latencies[link] = latency is long milliseconds ? $"{milliseconds} мс" : "нет ответа";
+                    if (latency.HasValue) available++;
+                    completed++;
+                    ShowProgress();
                 }
-                finally
-                {
-                    if (row is not null) row.Latency = _latencies.GetValueOrDefault(link);
-                }
+                finally { SetLatency(link, _latencies.GetValueOrDefault(link)); }
             }
-            if (available == 0 && armed && !_runtime.IsConnected)
-                return "Серверы не ответили. После обрыва активен киллсвитч. Снимите блокировку в настройках VPN для повторной проверки.";
-            return $"Ответили через прокси: {available} из {links.Length}.";
-        }, refreshServers: false);
+        }
+
+        void SetLatency(string link, string? value)
+        {
+            foreach (var row in _groups.SelectMany(group => group.Servers).Where(row => row.Link == link))
+                row.Latency = value;
+        }
+
+        void ShowProgress()
+        {
+            if (IsBusy || token.IsCancellationRequested) return;
+            Feedback.Visibility = Visibility.Visible;
+            Feedback.Text = $"Проверено {completed} из {links.Length} · ответили {available}";
+        }
+    }
+
+    private async Task CancelPingAsync()
+    {
+        var cancellation = _pingCancellation;
+        var work = _pingWork;
+        if (cancellation is null) return;
+        cancellation.Cancel();
+        if (work is null) return;
+        try { await work; }
+        catch (Exception) when (cancellation.IsCancellationRequested) { }
     }
 
     private async Task AutoRefreshAsync()
     {
-        if (IsBusy || InSettings || !_settings.AutoUpdateSubscriptions) return;
+        if (IsBusy || _pingCancellation is not null || InSettings || !_settings.AutoUpdateSubscriptions) return;
         var now = DateTimeOffset.UtcNow;
         var interval = TimeSpan.FromHours(Math.Clamp(_settings.SubscriptionUpdateHours, 1, 12));
         var due = _settings.Subscriptions.Where(item => item.Source.Length > 0 &&
@@ -513,19 +574,21 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         catch (Exception ex) { Render(ex.Message); }
     }
 
-    private void RemoveServer_Click(object sender, RoutedEventArgs e)
+    private async void RemoveServer_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { Tag: ServerRow row } } }) return;
-        try
+        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { Tag: ServerRow { IsStandalone: true } row } } }) return;
+        await RunServerActionAsync("Удаление VLESS-ссылки…", _ =>
         {
-            var subscriptions = _settings.Subscriptions.Select(item => item with { Servers = item.Servers.Where(link => link != row.Link).ToArray() })
+            var subscriptions = _settings.Subscriptions.Select(item => item.Source.Length == 0
+                    ? item with { Servers = item.Servers.Where(link => link != row.Link).ToArray() } : item)
                 .Where(item => item.Servers.Length != 0).ToArray();
-            var active = _settings.ActiveServer == row.Link ? subscriptions.FirstOrDefault()?.Servers[0] ?? "" : _settings.ActiveServer;
+            var active = subscriptions.Any(item => item.Servers.Contains(_settings.ActiveServer, StringComparer.Ordinal))
+                ? _settings.ActiveServer : subscriptions.FirstOrDefault()?.Servers[0] ?? "";
             Save(_settings with { Subscriptions = subscriptions, ActiveServer = active });
-            RefreshServers();
-            Render();
-        }
-        catch (Exception ex) { Render(ex.Message); }
+            if (_settings.Subscriptions.All(item => !item.Servers.Contains(row.Link, StringComparer.Ordinal)))
+                _latencies.Remove(row.Link);
+            return Task.FromResult("VLESS-ссылка удалена.");
+        });
     }
 
     private async void Import_Click(object sender, RoutedEventArgs e)
@@ -585,7 +648,11 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         _busy = true;
         Render(pendingTitle: title);
         string? message = null;
-        try { message = await action(_lifetime.Token); }
+        try
+        {
+            await CancelPingAsync();
+            message = await action(_lifetime.Token);
+        }
         catch (OperationCanceledException) { message = "Истекло время ожидания. Попробуйте ещё раз."; }
         catch (HttpRequestException) { message = "Не удалось связаться с сервером."; }
         catch (Exception ex) { message = ex.Message; }

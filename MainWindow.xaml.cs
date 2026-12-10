@@ -595,7 +595,7 @@ public partial class MainWindow : Window
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
             Visible = true,
-            Text = "NetFix"
+            Text = ForkIdentity.AppName
         };
 
         _trayIcon.MouseClick += (_, e) =>
@@ -777,7 +777,7 @@ public partial class MainWindow : Window
     {
         if (!_settings.AutostartTgWsProxy || !_settings.EnableTgWsProxy || !_settings.AutostartApp) return;
         if (TgWsProxySettingsService.RemoveOwnAutostart())
-            AppendLog("TgWsProxy: его собственный автозапуск выключен, теперь его запускает NetFix. Так он не запустится дважды и не покажет окно «уже запущен».");
+            AppendLog("TgWsProxy: его собственный автозапуск выключен, теперь его запускает Nespamfix. Так он не запустится дважды и не покажет окно «уже запущен».");
     }
 
     private async Task ActivateTgWsProxyAsync()
@@ -988,7 +988,7 @@ public partial class MainWindow : Window
                     ShowFullScanRequiredNotification(
                         "Конфиги Zapret не найдены",
                         "Приложение не смогло обнаружить рабочие конфиги для Zapret.\n\n" +
-                        "Сначала пройдите полное сканирование, чтобы NetFix нашёл доступные конфиги и подготовил запуск сервиса.");
+                        "Сначала пройдите полное сканирование, чтобы Nespamfix нашёл доступные конфиги и подготовил запуск сервиса.");
                     _zapretToggleFails = 0;
                     return;
                 }
@@ -3728,9 +3728,9 @@ public partial class MainWindow : Window
         TaskCompletionSource<FallbackDialogResult> tcs = new();
         string title = hasInternet ? "GitHub недоступен" : "Нет подключения к интернету";
         string status = hasInternet
-            ? $"NetFix не может подключиться к GitHub, чтобы скачать {componentName} напрямую. Возможно, это временная блокировка или проблема сети."
+            ? $"Nespamfix не может подключиться к GitHub, чтобы скачать {componentName} напрямую. Возможно, это временная блокировка или проблема сети."
             : "Нет подключения к интернету. Проверьте сетевое подключение.";
-        string message = $"{status}\n\nМожно установить резервную копию: она хранится внутри NetFix, но может быть не самой свежей (версия {version}, актуальна на {date}).";
+        string message = $"{status}\n\nМожно установить резервную копию: она хранится внутри Nespamfix, но может быть не самой свежей (версия {version}, актуальна на {date}).";
         Dispatcher.Invoke(() => ShowDialogCard(
             title,
             message,
@@ -4230,7 +4230,7 @@ public partial class MainWindow : Window
                           "Добрый вечер";
 
         await Task.Delay(d);
-        AppendLog($"{greeting}! Добро пожаловать в NetFix", "final");
+        AppendLog($"{greeting}! Добро пожаловать в Nespamfix", "final");
         await Task.Delay(d);
         AppendLog("Инициализация компонентов системы...", "info");
         await Task.Delay(d);
@@ -10285,7 +10285,7 @@ public partial class MainWindow : Window
                     if (proc is not null && !proc.WaitForExit(15000))
                         proc.Kill();
                     else if (proc is { ExitCode: not 0 })
-                        AppendLog("Не удалось включить автозапуск NetFix с Windows: Планировщик заданий вернул ошибку.", "error");
+                        AppendLog("Не удалось включить автозапуск Nespamfix с Windows: Планировщик заданий вернул ошибку.", "error");
                 }
             }
             else

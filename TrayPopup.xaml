@@ -43,7 +43,7 @@
         <StackPanel Width="272">
             <Grid Margin="12,10,12,8">
                 <TextBlock VerticalAlignment="Center">
-                    <Run Text="NetFix" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}"/>
+                    <Run Text="Nespamfix" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}"/>
                     <Run x:Name="VersionRun" Text=" v1.2.0" FontSize="12" Foreground="{StaticResource BrushTextSecondary}"/>
                 </TextBlock>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Задержка">
@@ -197,7 +197,7 @@
                     <Viewbox Width="16" Height="16" Margin="1,0,15,0" VerticalAlignment="Center">
                         <Path Data="{StaticResource LucideExternalLink}" Style="{StaticResource TrayIcon}"/>
                     </Viewbox>
-                    <TextBlock Text="Открыть NetFix" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Открыть Nespamfix" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
             <Button x:Name="ExitBtn" Style="{StaticResource ServiceRowButton}" Height="40" Click="ExitBtn_Click">
@@ -205,7 +205,7 @@
                     <Viewbox Width="16" Height="16" Margin="1,0,15,0" VerticalAlignment="Center">
                         <Path Data="{StaticResource LucideLogOut}" Style="{StaticResource TrayIcon}"/>
                     </Viewbox>
-                    <TextBlock Text="Выйти из NetFix" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Выйти из Nespamfix" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
         </StackPanel>

@@ -93,7 +93,7 @@ public partial class App : Application
         try
         {
             if (MainWindow is MainWindow main)
-                main.ReportAction($"Произошла ошибка: {e.Exception.Message}. NetFix продолжает работу, подробности в журнале работы.", "error");
+                main.ReportAction($"Произошла ошибка: {e.Exception.Message}. Nespamfix продолжает работу, подробности в журнале работы.", "error");
         }
         catch (Exception reportError)
         {

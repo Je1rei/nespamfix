@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -1007,14 +1007,14 @@ public partial class MainWindow
         }));
         p.Children.Add(scene);
 
-        p.Children.Add(OnboardTitleText("Добро пожаловать в NetFix"));
+        p.Children.Add(OnboardTitleText("Добро пожаловать в Nespamfix"));
         p.Children.Add(OnboardSubText("Настроим доступ к сайтам и Telegram на этом компьютере. Это займёт пару минут.", 0));
         SetOnboardFooter("Начать настройку", () => ShowOnboardScreen(OnboardScreenPurpose));
     }
 
     private void BuildOnboardPurpose(StackPanel p)
     {
-        p.Children.Add(OnboardTitleText("Что настроит NetFix"));
+        p.Children.Add(OnboardTitleText("Что настроит Nespamfix"));
         p.Children.Add(OnboardSubText("Два компонента, каждый отвечает за своё."));
 
         var cards = new StackPanel { Tag = "cascade" };
@@ -1072,7 +1072,7 @@ public partial class MainWindow
             Margin = new Thickness(0, 16, 0, 16),
             Background = (Brush)FindResource("BrushBorder")
         });
-        rows.Children.Add(Row("LucideEye", "Приватность", "NetFix не собирает данные и не отправляет аналитику. Zapret и прокси нужны только для доступа к сайтам и Telegram."));
+        rows.Children.Add(Row("LucideEye", "Приватность", "Nespamfix не собирает данные и не отправляет аналитику. Zapret и прокси нужны только для доступа к сайтам и Telegram."));
         p.Children.Add(OnboardCard(rows, new Thickness(20)));
 
         var link = new Button
@@ -1209,7 +1209,7 @@ public partial class MainWindow
         bool darkPicked = picked == NetFix.Services.ThemeService.Dark;
         string lightHint = NetFix.Services.ThemeService.IsLight
             ? LightThemeHint
-            : "Для яркого освещения. NetFix перезапустится в конце настройки.";
+            : "Для яркого освещения. Nespamfix перезапустится в конце настройки.";
         string windowsTheme = NetFix.Services.ThemeService.WindowsUsesLightTheme() ? "светлая" : "тёмная";
         p.Children.Add(OnboardChoice("onboardTheme", "", "Как в системе", $"Возьмёт тему Windows, сейчас там {windowsTheme}. Потом её можно сменить в настройках.", !lightPicked && !darkPicked, null, () => _onboardTheme = NetFix.Services.ThemeService.FollowSystem,
             OnboardThemePreview(Color.FromRgb(0x14, 0x14, 0x14), Color.FromRgb(0xF4, 0xF4, 0xF5), true)));
@@ -1222,10 +1222,10 @@ public partial class MainWindow
     private void BuildOnboardMethod(StackPanel p)
     {
         p.Children.Add(OnboardTitleText("Как установить компоненты?"));
-        p.Children.Add(OnboardSubText("Можно доверить установку NetFix или использовать уже скачанные файлы."));
+        p.Children.Add(OnboardSubText("Можно доверить установку Nespamfix или использовать уже скачанные файлы."));
 
         p.Children.Add(OnboardChoice("onboardMethod", "LucideDownload", "Установить автоматически",
-            "NetFix скачает и подготовит компоненты.", !_onboardIsManual, null, () => _onboardIsManual = false));
+            "Nespamfix скачает и подготовит компоненты.", !_onboardIsManual, null, () => _onboardIsManual = false));
         p.Children.Add(OnboardChoice("onboardMethod", "LucideFolderOpen", "Указать файлы вручную",
             "Подойдёт, если Zapret и прокси уже есть на компьютере.", _onboardIsManual, null, () => _onboardIsManual = true));
 
@@ -1240,7 +1240,7 @@ public partial class MainWindow
         };
         void SetCaption(bool manual)
         {
-            string text = manual ? "На следующем шаге вы укажете файлы" : "NetFix скачает компоненты сам";
+            string text = manual ? "На следующем шаге вы укажете файлы" : "Nespamfix скачает компоненты сам";
             if (caption.Text.Length == 0) { caption.Text = text; return; }
             var hide = new DoubleAnimation(0, TimeSpan.FromSeconds(0.08));
             hide.Completed += (_, _) =>
@@ -1788,7 +1788,7 @@ public partial class MainWindow
         rings.Children.Add(badge);
         p.Children.Add(rings);
 
-        p.Children.Add(OnboardTitleText(allOk ? "NetFix готов к запуску" : "Установка завершена частично"));
+        p.Children.Add(OnboardTitleText(allOk ? "Nespamfix готов к запуску" : "Установка завершена частично"));
         p.Children.Add(OnboardSubText(allOk
             ? proxySkipped
                 ? "На главном экране вы сможете запустить Zapret."
@@ -1819,7 +1819,7 @@ public partial class MainWindow
         PulseOnboardGlow();
         SoundService.Play(allOk ? UiSound.Completion : UiSound.Error);
 
-        SetOnboardFooter("Открыть NetFix", FinishOnboarding);
+        SetOnboardFooter("Открыть Nespamfix", FinishOnboarding);
     }
 
     private FrameworkElement CreateOnboardResultRow(string text, bool ok)

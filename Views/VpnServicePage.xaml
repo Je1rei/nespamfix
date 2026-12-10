@@ -64,8 +64,19 @@
                             Foreground="{DynamicResource BrushTextPrimary}" Focusable="True" Tag="{Binding}"
                             AutomationProperties.Name="{Binding Label}">
                         <Button.ContextMenu>
-                            <ContextMenu Style="{StaticResource ActionMenu}" Placement="MousePoint" HorizontalOffset="0" MinWidth="155">
-                                <MenuItem Style="{StaticResource ActionMenuItem}" Header="Удалить сервер" Click="RemoveServer_Click"/>
+                            <ContextMenu Style="{StaticResource ActionMenu}" Placement="MousePoint" HorizontalOffset="0" MinWidth="155"
+                                         DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Style="{StaticResource ActionMenuItem}" Header="Проверить пинг" Click="PingServer_Click"/>
+                                <MenuItem Header="Удалить VLESS-ссылку" Click="RemoveServer_Click">
+                                    <MenuItem.Style>
+                                        <Style TargetType="MenuItem" BasedOn="{StaticResource ActionMenuItem}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsStandalone}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </MenuItem.Style>
+                                </MenuItem>
                             </ContextMenu>
                         </Button.ContextMenu>
                         <DockPanel>
@@ -154,8 +165,18 @@
                                             <StackPanel x:Name="GroupSummary" Background="Transparent" Cursor="Hand"
                                                         Tag="{Binding ElementName=GroupToggle}" MouseLeftButtonUp="GroupSummary_MouseLeftButtonUp">
                                                 <StackPanel.ContextMenu>
-                                                    <ContextMenu Style="{StaticResource ActionMenu}" Placement="MousePoint" HorizontalOffset="0" MinWidth="132">
-                                                        <MenuItem Style="{StaticResource ActionMenuItem}" Header="Удалить" Click="RemoveGroup_Click"/>
+                                                    <ContextMenu Style="{StaticResource ActionMenu}" Placement="MousePoint" HorizontalOffset="0" MinWidth="132"
+                                                                 DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                        <MenuItem Header="Удалить подписку" Click="RemoveGroup_Click">
+                                                            <MenuItem.Style>
+                                                                <Style TargetType="MenuItem" BasedOn="{StaticResource ActionMenuItem}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding CanRefresh}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </MenuItem.Style>
+                                                        </MenuItem>
                                                     </ContextMenu>
                                                 </StackPanel.ContextMenu>
                                                 <Grid>

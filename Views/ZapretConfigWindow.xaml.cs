@@ -224,7 +224,7 @@ public partial class ZapretConfigWindow : Window
         ProgressBarContainer.Visibility = Visibility.Collapsed;
 
         SetStatus("LucideTriangleAlert", StatusWarning, "Конфиги ещё не проверены",
-            "Пройдите полный тест один раз: NetFix найдёт рабочие конфиги и выберет лучший для вашей сети. Это около 10 минут.");
+            "Пройдите полный тест один раз: Nespamfix найдёт рабочие конфиги и выберет лучший для вашей сети. Это около 10 минут.");
 
         SetMainButton(PrimaryBtn, SecondaryBtn);
         SecondaryBtn.Content = "Закрыть";
@@ -554,8 +554,8 @@ public partial class ZapretConfigWindow : Window
                     HideListMode();
                     CloseTestPanel(animate: true);
                     SetStatus("LucideCircleAlert", StatusError, "Не удалось применить конфиг", isModConfig
-                        ? "Похоже, в моде ошибка или он не подходит как стратегия. Проверьте strategy.bat в редакторе модов и что NetFix запущен от администратора. Подробности - в журнале работы."
-                        : "Проверьте, что NetFix запущен от администратора и Zapret установлен в C:\\Nespamfix\\Zapret. Подробности - в журнале работы.");
+                        ? "Похоже, в моде ошибка или он не подходит как стратегия. Проверьте strategy.bat в редакторе модов и что Nespamfix запущен от администратора. Подробности - в журнале работы."
+                        : "Проверьте, что Nespamfix запущен от администратора и Zapret установлен в C:\\Nespamfix\\Zapret. Подробности - в журнале работы.");
 
                     SecondaryBtn.Content = "Закрыть";
                     SetLoneCancelButton();

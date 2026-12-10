@@ -372,7 +372,7 @@ public static class BackupService
             settingsChanged = !SameFileBytes(Path.Combine(entry.Directory, SETTINGS_FILE), Path.Combine(AppDataDir, SETTINGS_FILE))
                 || !SameFileBytes(Path.Combine(entry.Directory, CONFIG_CACHE_FILE), Path.Combine(AppDataDir, CONFIG_CACHE_FILE))
                 || (m.SchemaVersion >= 2 && !SameFileBytes(Path.Combine(entry.Directory, CONFIG_CACHE_V2_FILE), Path.Combine(AppDataDir, CONFIG_CACHE_V2_FILE)));
-            items.Add(new BackupChange("настройки NetFix", "из копии", "текущие", settingsChanged));
+            items.Add(new BackupChange("настройки Nespamfix", "из копии", "текущие", settingsChanged));
         }
 
         return new BackupComparison(zapretChanged, hostsChanged, dnsChanged, settingsChanged, items, v2Changed);
@@ -657,7 +657,7 @@ public static class BackupService
 
         if (diff.SettingsChanged)
         {
-            Step("Возвращаю настройки NetFix");
+            Step("Возвращаю настройки Nespamfix");
             try
             {
                 CopyIfExists(Path.Combine(entry.Directory, SETTINGS_FILE), Path.Combine(AppDataDir, SETTINGS_FILE));
@@ -668,7 +668,7 @@ public static class BackupService
             }
             catch (Exception ex)
             {
-                Step($"Настройки NetFix не восстановлены: {ex.Message}");
+                Step($"Настройки Nespamfix не восстановлены: {ex.Message}");
                 ok = false;
             }
         }

@@ -14,15 +14,16 @@ public static class AppVersion
         var assembly = typeof(AppVersion).Assembly;
         var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion.Split('+', 2)[0];
+        var fallback = assembly.GetName().Version;
         return string.IsNullOrWhiteSpace(informational)
-            ? assembly.GetName().Version?.ToString(3) ?? "1.0.0"
+            ? fallback?.ToString(fallback.Revision > 0 ? 4 : 3) ?? "1.0.0"
             : informational;
     }
 
     internal readonly record struct ReleaseVersion(Version Number, int? Candidate) : IComparable<ReleaseVersion>
     {
         private static readonly Regex Pattern = new(
-            @"\A(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-rc\.(?<candidate>[1-9][0-9]*))?\z",
+            @"\A(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?)(?:-rc\.(?<candidate>[1-9][0-9]*))?\z",
             RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
         internal static bool TryParse(string value, out ReleaseVersion version)

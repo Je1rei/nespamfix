@@ -17,7 +17,7 @@ internal static class VpnProxyProbe
     private static readonly Uri GoogleCheck = new("https://www.gstatic.com/generate_204");
     private static readonly Uri CloudflareCheck = new("https://www.cloudflare.com/cdn-cgi/trace");
 
-    public static async Task<long?> MeasureAsync(string corePath, string link, VpnDnsProvider? guardedDns, CancellationToken token)
+    public static async Task<long?> MeasureAsync(string corePath, string link, VpnDnsProvider? guardedDns, string? uplink, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
@@ -26,9 +26,7 @@ internal static class VpnProxyProbe
         {
             int port = VpnRuntime.PickLoopbackPort();
             var credentials = new NetworkCredential("probe", Guid.NewGuid().ToString("N"));
-            var proxy = VpnProfiles.ParseServer(link);
-            var configuration = BuildConfig(proxy, port, credentials);
-            if (guardedDns is { } provider) VpnProfiles.ConfigureServerDns(configuration, proxy, provider);
+            var configuration = BuildProbeConfig(link, port, credentials, guardedDns, uplink);
             using var job = new EngineJob();
             using var process = new Process
             {
@@ -59,7 +57,13 @@ internal static class VpnProxyProbe
 
                 return (await CheckAsync(port, credentials, timeout.Token).ConfigureAwait(false))?.Milliseconds;
             }
-            finally { Stop(process); }
+            finally
+            {
+                Stop(process);
+                using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                try { await process.WaitForExitAsync(stopTimeout.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (stopTimeout.IsCancellationRequested) { }
+            }
         }
         catch (Exception ex) when (!token.IsCancellationRequested &&
             ex is HttpRequestException or SocketException or IOException or InvalidDataException or
@@ -67,6 +71,51 @@ internal static class VpnProxyProbe
         {
             return null;
         }
+    }
+
+    internal static JsonObject BuildProbeConfig(string link, int port, NetworkCredential credentials, VpnDnsProvider? guardedDns, string? uplink)
+    {
+        var proxy = VpnProfiles.ParseServer(link);
+        var configuration = BuildConfig(proxy, port, credentials);
+        if (guardedDns.HasValue || uplink is not null)
+            VpnProfiles.ConfigureServerDns(configuration, proxy, guardedDns ?? VpnDnsProvider.Cloudflare);
+        if (uplink is null) return configuration;
+
+        // Bind both the relay connection and its bootstrap DNS. Only numeric DoH endpoints enter the DNS outbound.
+        var streamSettings = proxy["streamSettings"]!.AsObject();
+        if (streamSettings["sockopt"] is not JsonObject socket)
+        {
+            socket = new JsonObject();
+            streamSettings["sockopt"] = socket;
+        }
+        socket["interface"] = uplink;
+
+        if (configuration["dns"] is not JsonObject dns || dns["servers"]?[0] is not JsonObject resolver)
+        {
+            string relay = proxy["settings"]!["vnext"]![0]!["address"]!.GetValue<string>();
+            if (!IPAddress.TryParse(relay.Trim('[', ']'), out _))
+                throw new InvalidDataException("Для этого локального адреса нельзя проверить пинг в обход VPN.");
+            return configuration;
+        }
+        const string bootstrap = "relay-dns";
+        const string direct = "direct-dns";
+        string address = resolver["address"]!.GetValue<string>();
+        resolver["address"] = address.Replace("https+local://", "https://", StringComparison.Ordinal);
+        resolver["tag"] = bootstrap;
+        dns["servers"]!.AsArray().RemoveAt(1);
+        configuration["outbounds"]!.AsArray().Add(new JsonObject
+        {
+            ["tag"] = direct, ["protocol"] = "freedom",
+            ["streamSettings"] = new JsonObject { ["sockopt"] = new JsonObject { ["interface"] = uplink } },
+        });
+        configuration["routing"] = new JsonObject
+        {
+            ["rules"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "field", ["inboundTag"] = new JsonArray(bootstrap), ["outboundTag"] = direct,
+            }),
+        };
+        return configuration;
     }
 
     internal static async Task<Result?> CheckAsync(int port, NetworkCredential? credentials, CancellationToken token)
@@ -162,7 +211,7 @@ internal static class VpnProxyProbe
             }
             catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionRefused)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(90), token);
+                await Task.Delay(TimeSpan.FromMilliseconds(35), token).ConfigureAwait(false);
             }
         }
         throw new IOException("Xray не открыл прокси для проверки.");

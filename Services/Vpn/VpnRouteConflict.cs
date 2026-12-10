@@ -57,6 +57,25 @@ internal static class VpnRouteConflict
         adapter.Description.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
         adapter.Description.Contains("TAP Adapter", StringComparison.OrdinalIgnoreCase);
 
+    internal static string? FindProbeUplink(string? previousName = null)
+    {
+        try
+        {
+            var uplinks = NetworkInterface.GetAllNetworkInterfaces().Where(adapter =>
+                adapter.OperationalStatus == OperationalStatus.Up &&
+                adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback && !LooksLikeVpn(adapter)).ToArray();
+            if (GetBestInterface(FirstDestination, out uint index) == 0)
+            {
+                var best = uplinks.FirstOrDefault(adapter => adapter.GetIPProperties().GetIPv4Properties()?.Index == index);
+                if (best is not null) return best.Name;
+            }
+            var gateways = uplinks.Where(adapter => adapter.GetIPProperties().GatewayAddresses.Count > 0).ToArray();
+            return gateways.FirstOrDefault(adapter => adapter.Name == previousName)?.Name ??
+                (gateways.Length == 1 ? gateways[0].Name : null);
+        }
+        catch (NetworkInformationException) { return null; }
+    }
+
     private static uint ToNativeAddress(string ipAddress) =>
         BitConverter.ToUInt32(IPAddress.Parse(ipAddress).GetAddressBytes());
 

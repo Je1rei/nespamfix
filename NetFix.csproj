@@ -12,9 +12,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <RollForward>LatestMajor</RollForward>
-    <Version>1.2.1</Version>
-    <AssemblyVersion>1.2.1.0</AssemblyVersion>
-    <FileVersion>1.2.1.0</FileVersion>
+    <Version>1.2.1.1</Version>
     <Copyright>© 2024-2026 rupleide</Copyright>
     <Product>Nespamfix</Product>
     <Description>Nespamfix (fork of NetFix by rupleide)</Description>

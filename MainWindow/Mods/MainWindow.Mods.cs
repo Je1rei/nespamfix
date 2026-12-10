@@ -82,7 +82,7 @@ public partial class MainWindow
         tiles.Children.Add(ModsTile("LucideLayers", ".bat-стратегии", "Готовые способы обхода для игр и сервисов", ModCountLine(ModType.Strategy), ModTint(ModType.Strategy), () => ModsCardStrategies_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
         tiles.Children.Add(ModsTile("LucideList", "Списки доменов", "Какие сайты пускать через Zapret или исключать", ModCountLine(ModType.List), ModTint(ModType.List), () => ChoiceDomainLists_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
         tiles.Children.Add(ModsTile("LucideFileText", "Hosts-файлы", "Подмена адресов сайтов и сервисов", ModCountLine(ModType.Hosts), ModTint(ModType.Hosts), () => ChoiceHostsLists_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
-        tiles.Children.Add(ModsTile("LucideSlidersHorizontal", "Редактор файлов", "Правка .bat и .txt прямо в NetFix", "Списки и стратегии Zapret", NetFix.Services.ThemeService.Rgb(0xE4, 0xE4, 0xE7), () => ModsCardEditor_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
+        tiles.Children.Add(ModsTile("LucideSlidersHorizontal", "Редактор файлов", "Правка .bat и .txt прямо в Nespamfix", "Списки и стратегии Zapret", NetFix.Services.ThemeService.Rgb(0xE4, 0xE4, 0xE7), () => ModsCardEditor_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
         ModsHomeContent.Children.Add(tiles);
 
         ModsHomeContent.Children.Add(FaqGroupHeader("ВКЛЮЧЁННЫЕ МОДЫ"));
@@ -112,7 +112,7 @@ public partial class MainWindow
         help.Children.Add(FaqQuestionItem(new FaqQuestion("Как работают моды",
         [
             "Мод - это набор для Zapret: .bat-стратегия под конкретную игру или сервис, список доменов или hosts-файл.",
-            "Включите мод переключателем, NetFix сразу добавит его в Zapret. Стратегия появится в списке «Стратегия» в «Сервисах», списки доменов и hosts запишутся в файлы.",
+            "Включите мод переключателем, Nespamfix сразу добавит его в Zapret. Стратегия появится в списке «Стратегия» в «Сервисах», списки доменов и hosts запишутся в файлы.",
             "Списки доменов начинают работать после перезапуска Zapret. Hosts-файл действует сразу, но браузер может подхватить его только после своего перезапуска.",
             "Свои моды можно создать кнопкой «Создать», а чужие - добавить через «Импорт» из файла .netfix-mod."
         ]), null));
@@ -376,7 +376,7 @@ public partial class MainWindow
     {
         ModType.Strategy => "Включённая стратегия появляется в списке «Стратегия» в «Сервисах». «Использовать» - сразу запустить Zapret с ней.",
         ModType.List => "Включённый список сразу записывается в файлы Zapret и заработает после перезапуска Zapret.",
-        _ => "Включённый мод NetFix сразу записывает в системный файл hosts. Браузер подхватит изменения после перезапуска."
+        _ => "Включённый мод Nespamfix сразу записывает в системный файл hosts. Браузер подхватит изменения после перезапуска."
     };
 
     private void RenderModsStrategies()

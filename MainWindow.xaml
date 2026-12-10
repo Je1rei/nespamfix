@@ -1448,8 +1448,10 @@
                                                     </Grid>
                                                 </Button>
                                                 <Button x:Name="HomeVpnToggle" Style="{StaticResource ServiceSwitch}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                        Margin="0,1,7,0" Focusable="True" AutomationProperties.Name="Включить VPN"
-                                                        ToolTipService.ShowOnDisabled="True" Click="VpnToggle_Click"/>
+                                                        Margin="0,3,7,0" Focusable="True" AutomationProperties.Name="Включить VPN"
+                                                        ToolTipService.ShowOnDisabled="True" Click="VpnToggle_Click">
+                                                    <Button.LayoutTransform><ScaleTransform ScaleX="0.86" ScaleY="0.86"/></Button.LayoutTransform>
+                                                </Button>
                                             </Grid>
                                             <Border Grid.Row="1" Background="{DynamicResource BrushBorder}" Margin="9,0"/>
                                             <Button x:Name="StrategyCard" Grid.Row="2" Style="{StaticResource ServiceRowButton}" Height="Auto" Padding="9,2"
@@ -4971,7 +4973,7 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                         <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path Data="{StaticResource LucideLayoutGrid}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Запускать NetFix вместе с Windows" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/></StackPanel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Запускать Nespamfix вместе с Windows" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/></StackPanel>
                                     </Grid>
                                 </CheckBox>
                                 <Grid x:Name="StartMinimizedSub" ClipToBounds="True">
@@ -5269,7 +5271,7 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path Data="{StaticResource LucideLogOut}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Выйти из NetFix" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/></StackPanel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Выйти из Nespamfix" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/></StackPanel>
                                         <Viewbox Grid.Column="2" Style="{StaticResource RowChevron}"><Viewbox.RenderTransform><TranslateTransform/></Viewbox.RenderTransform><Path Data="{StaticResource LucideChevronRight}" Width="24" Height="24" Stroke="{DynamicResource Nb_FF8A8A93}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
                                     </Grid>
                                 </Button>
@@ -6136,7 +6138,7 @@
                                                 BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
                                             <StackPanel x:Name="BackupListContainer"/>
                                         </Border>
-                                        <TextBlock Text="В копии: Zapret 1 и 2, TgWsProxy, hosts, DNS и настройки NetFix. Копия делается сама перед обновлением, установкой версии, сменой DNS и hosts."
+                                        <TextBlock Text="В копии: Zapret 1 и 2, TgWsProxy, hosts, DNS и настройки Nespamfix. Копия делается сама перед обновлением, установкой версии, сменой DNS и hosts."
                                                    FontFamily="{StaticResource FontText}" FontSize="12" Foreground="{StaticResource BrushTextMuted}"
                                                    TextWrapping="Wrap" Margin="8,10,8,0"/>
                                     </StackPanel>

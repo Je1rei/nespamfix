@@ -33,6 +33,7 @@ internal sealed class VpnRuntime
     private CancellationTokenSource? _descendantWatch;
     private ConnectionPolicy? _connection;
     private VpnRoutingUpdate? _routingUpdate;
+    private string? _probeUplink;
 
     private sealed class ConnectionPolicy(VpnOptions options, string corePath, string[] applications, VpnProcessTree? processTree, string[] paths)
     {
@@ -57,6 +58,7 @@ internal sealed class VpnRuntime
     public string CoreVersion => ReadVersion(VersionFile) ?? BundledVersion;
     internal string CurrentCorePath => FindCore(ReadVersion(VersionFile));
     internal string ProbeCorePath => _connection?.CorePath ?? CurrentCorePath;
+    internal string? FindConnectedProbeUplink() => VpnRouteConflict.FindProbeUplink(_probeUplink);
     public event Action<string>? StatusChanged;
     public event Action? LatencyChanged;
 
@@ -138,6 +140,7 @@ internal sealed class VpnRuntime
                 throw new InvalidOperationException("Адаптер Nespamfix уже активен. Завершите предыдущий запуск VPN.");
             if (!preserveBlock)
                 await RunCheckedAsync(Guard, ["disarm"], "Не удалось снять блокировку перед подключением", token);
+            _probeUplink = VpnRouteConflict.FindProbeUplink();
             _probePort = PickLoopbackPort();
             StatusChanged?.Invoke("Подготовка маршрутов…");
             var assets = await VpnGeoAssets.PrepareAsync(VpnProfiles.RoutingFor(options), corePath, token);

@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -99,7 +99,7 @@ public partial class MainWindow
     private void ShowFullModeWarning() =>
         ShowDialogCard(
             "Включить «Полностью»?",
-            "Этот режим остался от старых версий и больше не поддерживается. В нём есть ошибки, и он многое не учитывает из того, что NetFix умеет сейчас.\n\nДля обычной работы оставьте «Быстро»: он запускает Zapret и TgWsProxy за несколько секунд.",
+            "Этот режим остался от старых версий и больше не поддерживается. В нём есть ошибки, и он многое не учитывает из того, что Nespamfix умеет сейчас.\n\nДля обычной работы оставьте «Быстро»: он запускает Zapret и TgWsProxy за несколько секунд.",
             "LucideTriangleAlert",
             DialogTone.Warning,
             "Включить",
@@ -269,7 +269,7 @@ public partial class MainWindow
     {
         if (theme == CurrentThemeChoice) return;
         Dispatcher.BeginInvoke(SelectCurrentThemeChoice);
-        ShowDialogCard("Сменить тему", "NetFix перезапустится, чтобы оформление применилось целиком.", "LucidePalette", DialogTone.Normal, "Перезапустить",
+        ShowDialogCard("Сменить тему", "Nespamfix перезапустится, чтобы оформление применилось целиком.", "LucidePalette", DialogTone.Normal, "Перезапустить",
             () =>
             {
                 _settings.Theme = theme;
