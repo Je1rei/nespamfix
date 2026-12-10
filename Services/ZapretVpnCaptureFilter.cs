@@ -24,9 +24,14 @@ internal static class ZapretVpnCaptureFilter
             try
             {
                 var properties = adapter.GetIPProperties();
-                var ipv4 = properties.GetIPv4Properties()?.Index ?? 0;
+                // The interface can have just one protocol enabled.
+                var ipv4 = 0;
+                var ipv6 = 0;
+                try { ipv4 = properties.GetIPv4Properties()?.Index ?? 0; }
+                catch (NetworkInformationException) { }
+                try { ipv6 = properties.GetIPv6Properties()?.Index ?? 0; }
+                catch (NetworkInformationException) { }
                 if (ipv4 > 0) indices.Add(ipv4);
-                var ipv6 = properties.GetIPv6Properties()?.Index ?? 0;
                 if (ipv6 > 0) indices.Add(ipv6);
                 if (ipv4 > 0 || ipv6 > 0)
                     adapters.Add($"{adapter.Name} (IPv4 {ipv4}, IPv6 {ipv6})");

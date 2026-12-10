@@ -133,18 +133,22 @@
                                 BorderThickness="1" CornerRadius="20" Padding="3,3,3,10">
                             <StackPanel>
                                 <CheckBox x:Name="KillSwitchToggle" Style="{StaticResource SettingsSwitchRow}"
+                                          Background="{DynamicResource BrushDanger}"
                                           Foreground="{DynamicResource BrushTextPrimary}" Focusable="True"
                                           Click="KillSwitch_Click" AutomationProperties.Name="Киллсвитч">
-                                    <StackPanel>
-                                        <TextBlock x:Name="KillSwitchTitle" Text="Киллсвитч" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource BrushTextPrimary}"/>
-                                        <TextBlock x:Name="KillSwitchStatus" Foreground="{DynamicResource BrushTextSecondary}"
-                                                   TextWrapping="Wrap" FontSize="12.5" Margin="0,3,0,0"
+                                    <DockPanel>
+                                        <TextBlock x:Name="KillSwitchStatus" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                                   FontSize="12.5" Margin="10,0,0,0"
                                                    AutomationProperties.LiveSetting="Polite"/>
-                                    </StackPanel>
+                                        <TextBlock Text="Киллсвитч" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource BrushTextPrimary}"/>
+                                    </DockPanel>
                                 </CheckBox>
                                 <TextBlock Text="Блокирует прямые соединения защищённых приложений при обрыве VPN."
                                            Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="10,1,10,0"/>
+                                <TextBlock x:Name="KillSwitchSessionStatus" Visibility="Collapsed"
+                                           TextWrapping="Wrap" FontSize="12.5" Margin="10,6,10,0"
+                                           AutomationProperties.LiveSetting="Polite"/>
                                 <TextBlock x:Name="DnsFallbackDescription" Visibility="Collapsed"
                                            Text="При обрыве исключения используют общий DNS Windows. Запросы имён от защищённых приложений тоже могут пройти через эту службу."
                                            Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="10,6,10,0"/>

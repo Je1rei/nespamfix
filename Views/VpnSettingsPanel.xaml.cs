@@ -197,19 +197,16 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     {
         bool configured = KillSwitchToggle.IsChecked == true;
         bool blocking = _protectionArmed && !_protectionConnected;
-        var (status, statusBrush) = (_protectionConnected, _protectionArmed, configured) switch
-        {
-            (false, true, _) => ("Блокировка активна", "BrushWarning"),
-            (true, true, false) => ("Защита активна · отключится при переподключении", "BrushSuccess"),
-            (true, true, _) => ("Защита активна", "BrushSuccess"),
-            (true, false, true) => ("Защита выключена · включится при переподключении", "BrushDanger"),
-            (false, false, true) => ("Включён · ожидает подключения VPN", "BrushTextSecondary"),
-            _ => ("Выключен", "BrushDanger"),
-        };
-        KillSwitchStatus.Text = status;
-        KillSwitchTitle.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
-            configured ? "BrushTextPrimary" : "BrushDanger");
-        KillSwitchStatus.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, statusBrush);
+        KillSwitchStatus.Text = configured ? "Включён" : "Выключен";
+        KillSwitchStatus.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
+            configured ? "BrushSuccess" : "BrushDanger");
+        KillSwitchSessionStatus.Text = blocking ? "Блокировка активна."
+            : _protectionConnected && configured != _protectionArmed
+                ? (_protectionArmed ? "В текущем подключении защита активна." : "В текущем подключении защита выключена.")
+                : "";
+        KillSwitchSessionStatus.Visibility = KillSwitchSessionStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        KillSwitchSessionStatus.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
+            blocking ? "BrushWarning" : "BrushTextSecondary");
         KillSwitchToggle.IsEnabled = !_busy && ApplyKillSwitch is not null;
         DeferredSettingsNotice.Visibility = _protectionConnected ? Visibility.Visible : Visibility.Collapsed;
         ReleaseButton.Visibility = blocking ? Visibility.Visible : Visibility.Collapsed;

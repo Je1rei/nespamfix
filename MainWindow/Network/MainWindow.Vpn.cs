@@ -17,6 +17,7 @@ public partial class MainWindow
 {
     private const double VpnSettingsPanelWidth = 480;
     private bool _vpnPageOpen;
+    private bool _loggedVpnConnected;
     internal bool IsVpnComponentEnabled => _settings.EnableVpn;
 
     private void OpenVpn_Click(object sender, RoutedEventArgs e) => OpenVpnPage();
@@ -37,7 +38,8 @@ public partial class MainWindow
             if (VpnDetails.IsConnected || VpnDetails.IsArmed)
             {
                 UseVpnCB.IsChecked = true;
-                ReportAction(VpnDetails.Notice, "warn");
+                AppendLog("Не удалось выключить VPN", "warn");
+                ShowNotification("VPN", VpnDetails.Notice, isError: true);
                 return;
             }
         }
@@ -162,23 +164,38 @@ public partial class MainWindow
         var wasConnected = VpnDetails.IsConnected;
         await VpnDetails.ToggleConnectionAsync();
         if (VpnDetails.IsConnected == wasConnected && VpnDetails.Notice.Length > 0)
-            ReportAction(VpnDetails.Notice, "warn");
+        {
+            AppendLog(wasConnected ? "Не удалось выключить VPN" : "Не удалось включить VPN", "warn");
+            ShowNotification("VPN", VpnDetails.Notice, isError: true);
+        }
     }
 
     private void VpnDetails_StateChanged(object? sender, EventArgs e)
     {
         if (sender is not VpnServicePage page || VpnServiceToggle is null) return;
-        if (_servicesOpen && _vpnPageOpen)
+        double panelWidth = page.InSettings ? VpnSettingsPanelWidth : ServicesPanelWidth;
+        if (_servicesOpen && _vpnPageOpen && ServicesPanel.Width != panelWidth)
         {
+            ServicesPanel.Width = panelWidth;
+            VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
+            VpnViewTrans.X = 0;
             if (page.InSettings)
             {
                 MainServicesView.Visibility = Visibility.Collapsed;
                 MainViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
                 MainViewTrans.X = -ServicesPanelWidth;
-                VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
-                VpnViewTrans.X = 0;
+                if (SystemParameters.ClientAreaAnimation)
+                {
+                    VpnViewTrans.X = panelWidth;
+                    var slideIn = CreateServicesViewSlide(panelWidth, 0);
+                    slideIn.Completed += (_, _) =>
+                    {
+                        VpnViewTrans.X = 0;
+                        VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
+                    };
+                    VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
+                }
             }
-            ServicesPanel.Width = page.InSettings ? VpnSettingsPanelWidth : ServicesPanelWidth;
         }
         VpnServiceStatus.Text = page.ServiceStatus;
         VpnSelectedServer.Text = page.ServiceServer;
@@ -215,6 +232,13 @@ public partial class MainWindow
         VpnServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
         VpnPageTitle.Text = page.InSettings ? "Настройки VPN" : "VPN";
         UpdateServicesCard();
+        if (_loggedVpnConnected != page.IsConnected)
+        {
+            _loggedVpnConnected = page.IsConnected;
+            if (page.IsConnected) AppendLog("VPN включён", "ok");
+            else if (page.IsArmed) AppendLog("VPN отключился. Киллсвитч активен", "warn");
+            else AppendLog("VPN выключен");
+        }
     }
 
     private void UpdateHomeVpnSwitch(VpnServicePage page, string? serviceToggleTip)
