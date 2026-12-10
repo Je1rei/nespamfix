@@ -362,7 +362,7 @@ public partial class MainWindow
             .ThenBy(c => c.LocalPort)
             .ToList();
         string signature = string.Join(";", visible.Select(c =>
-            $"{ConnKey(c)}{c.State}{c.Dns.Domain}{c.Routing.AdapterName}{c.Routing.Egress}{c.PacketFilter.IsZapretActive}{c.Proxy.HasProxy}"))
+            $"{ConnKey(c)}{c.State}{c.Dns.Domain}{c.Routing.AdapterName}{c.Routing.Egress}{c.Routing.AppExcluded}{c.Routing.VpnDns}{c.PacketFilter.IsZapretActive}{c.Proxy.HasProxy}"))
             + $"|{_connFilter}|{_connShowLocal}|{all.Count}|{_connLastSummary.InternetCount}|{string.Join(",", _connLastSummary.StateCounts.Select(k => k.Key + k.Value))}";
         var primary = PickPrimaryConnection(all);
         signature += "|" + (primary is null ? "" : ConnKey(primary));
@@ -714,8 +714,14 @@ public partial class MainWindow
     private static string ConnExitDescription(ConnectionDetailModel connection) => connection.Routing.Egress switch
     {
         VpnEgress.Direct => "Соединение попало в TUN Nespamfix. Xray выбрал прямой выход в сеть.",
+        VpnEgress.Proxy when connection.Routing.VpnDns =>
+            "DNS-запрос направлен через VPN. Для DNS туннеля действует отдельное правило.",
+        VpnEgress.Proxy when connection.Routing.AppExcluded =>
+            "Для приложения задан прямой выход. Для этого соединения Xray выбрал VPN-сервер.",
         VpnEgress.Proxy => "Пакеты поступили в TUN Nespamfix. Xray выбрал выход через VPN-сервер.",
         VpnEgress.Block => "Пакеты поступили в TUN Nespamfix. Xray заблокировал соединение по правилам маршрутизации.",
+        VpnEgress.Unknown when connection.Routing.AppExcluded =>
+            "Для приложения задан прямой выход. Фактический выход из TUN Nespamfix пока не подтверждён.",
         VpnEgress.Unknown => "Windows выбрала TUN Nespamfix. Выход из Xray для этого соединения ещё не подтверждён.",
         _ when connection.Routing.IsVpn => $"Windows выбрала VPN-адаптер «{connection.Routing.AdapterName}».",
         _ => $"Напрямую через «{connection.Routing.AdapterName}» ({connection.Routing.AdapterType}).",

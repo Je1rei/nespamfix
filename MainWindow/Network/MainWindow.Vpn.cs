@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using NetFix.Services;
+using NetFix.Services.Vpn;
 using NetFix.Views;
 using Button = System.Windows.Controls.Button;
 using ToolTip = System.Windows.Controls.ToolTip;
@@ -96,6 +97,31 @@ public partial class MainWindow
     }
 
     private async void VpnToggle_Click(object sender, RoutedEventArgs e) => await ToggleVpnAsync();
+
+    internal async Task ResumeUpgradedServicesAsync(bool zapret, bool vpn)
+    {
+        if (!SettingsService.IsOnboarded) return;
+        if (zapret && _settings.EnableZapret && !IsZapretSwitching && ZapretServiceController.IsOwnServiceRegistered())
+        {
+            BeginZapretOperation(ServiceToggleState.Starting);
+            try
+            {
+                bool started = await ZapretServiceController.StopAsync(keepAutostart: true) &&
+                               await ZapretServiceController.StartAsync();
+                AppendLog(started ? "Zapret перезапущен после обновления Nespamfix." :
+                    ZapretServiceController.LastError ?? "Не удалось перезапустить Zapret после обновления.",
+                    started ? "ok" : "error");
+            }
+            finally { EndZapretOperation(); }
+        }
+
+        if (!vpn || !_settings.EnableVpn || VpnDetails.IsConnected || VpnDetails.IsBusy || VpnDetails.NeedsServer)
+            return;
+        for (int attempt = 0; attempt < 20 && VpnRuntime.HasActiveTun; attempt++)
+            await Task.Delay(200);
+        if (!VpnDetails.IsConnected && !VpnDetails.IsBusy)
+            await ToggleVpnAsync();
+    }
 
     internal async Task ToggleVpnAsync(bool fromTray = false)
     {

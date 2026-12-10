@@ -52,6 +52,9 @@ internal sealed class VpnRuntime
     }
 
     public static VpnRuntime Instance { get; } = new();
+    internal static bool HasBundledVpn => File.Exists(Guard) && File.Exists(BundledCore) &&
+        File.Exists(Path.Combine(Path.GetDirectoryName(BundledCore)!, "wintun.dll"));
+    internal static bool HasActiveTun => FindTun() is not null;
     public bool IsConnected => ConnectedServer is not null && _core is { HasExited: false } && _permit is { HasExited: false };
     public string? ConnectedServer { get; private set; }
     public VpnAppMode? ConnectedAppMode { get; private set; }
@@ -62,6 +65,18 @@ internal sealed class VpnRuntime
     internal string? FindConnectedProbeUplink() => VpnRouteConflict.FindProbeUplink(_probeUplink);
     internal Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> ReadObservedRoutes() =>
         _connection?.Routes.Snapshot() ?? [];
+    internal bool IsExcludedApplication(string executable, string processName)
+    {
+        var connection = _connection;
+        if (connection?.Options.AppMode != VpnAppMode.ExceptSelected) return false;
+        string name = string.IsNullOrEmpty(executable) ? processName + ".exe" : Path.GetFileName(executable);
+        return connection.Applications.Contains(name, StringComparer.OrdinalIgnoreCase) ||
+               connection.Paths.Contains(executable, StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal bool IsTunnelDns(string remote, int port) =>
+        port == 53 && _connection is { } connection &&
+        VpnProfiles.TunnelDnsAddresses(connection.Options.DnsProvider).Contains(remote, StringComparer.OrdinalIgnoreCase);
     public event Action<string>? StatusChanged;
     public event Action? LatencyChanged;
 
@@ -79,6 +94,8 @@ internal sealed class VpnRuntime
         try
         {
             await StopProcessesAsync();
+            if (!File.Exists(Guard))
+                throw new InvalidOperationException("В этой папке нет компонента VPN. Запустите Nespamfix.exe из полностью распакованного архива релиза.");
             if (VpnRouteConflict.FindActiveIpv4Vpn(AdapterName) is { } anotherVpn)
             {
                 ServiceDebugLog.Write("vpn", "У другого VPN уже есть маршрут IPv4 по умолчанию.");

@@ -343,12 +343,14 @@ internal static class VpnProfiles
     public static JsonObject BuildConfig(VpnOptions options, int localPort, bool useTun)
         => BuildConfig(options, localPort, useTun, []);
 
+    internal static string[] TunnelDnsAddresses(VpnDnsProvider provider) => provider == VpnDnsProvider.Google
+        ? ["8.8.8.8", "2001:4860:4860::8888"]
+        : ["1.1.1.1", "2606:4700:4700::1111"];
+
     internal static JsonObject BuildConfig(VpnOptions options, int localPort, bool useTun, string[] descendantPaths)
     {
         var proxy = ParseServer(options.ActiveServer);
-        string[] dnsServers = options.DnsProvider == VpnDnsProvider.Google
-            ? ["8.8.8.8", "2001:4860:4860::8888"]
-            : ["1.1.1.1", "2606:4700:4700::1111"];
+        string[] dnsServers = TunnelDnsAddresses(options.DnsProvider);
         JsonArray inbounds = [new JsonObject
         {
             ["tag"] = "local-probe", ["listen"] = "127.0.0.1", ["port"] = localPort, ["protocol"] = "socks",

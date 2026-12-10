@@ -53,6 +53,16 @@ public static class ZapretServiceController
         }
     }
 
+    internal static bool IsOwnServiceRegistered()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{SERVICE_NAME}");
+        if (key?.GetValue("ImagePath") is not string command) return false;
+        var parts = command.TrimStart().Split('"');
+        string executable = parts.Length > 1 && parts[0].Length == 0 ? parts[1] : parts[0].Split(' ', 2)[0];
+        return Path.IsPathFullyQualified(executable) && ForkIdentity.IsOwnedPath(executable) &&
+               WinwsProcessNames.Contains(Path.GetFileNameWithoutExtension(executable), StringComparer.OrdinalIgnoreCase);
+    }
+
     public static async Task<string?> QueryStateAsync(string serviceName = SERVICE_NAME, CancellationToken ct = default, bool quiet = false)
     {
         var (_, output) = await RunScAsync($"query {serviceName}", ct, quiet);

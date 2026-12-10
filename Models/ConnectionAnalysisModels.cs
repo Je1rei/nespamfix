@@ -38,6 +38,8 @@ public record LayerRoutingInfo
     public string AdapterType { get; init; } = "Физический";
     public bool IsVpn { get; init; }
     public VpnEgress Egress { get; init; }
+    public bool AppExcluded { get; init; }
+    public bool VpnDns { get; init; }
     public uint InterfaceIndex { get; init; }
     public string Gateway { get; init; } = "";
     public string Details { get; init; } = "";

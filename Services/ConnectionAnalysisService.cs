@@ -554,6 +554,15 @@ public static class ConnectionAnalysisService
                 procName = pInfo.Name;
                 procExe = pInfo.ExePath;
             }
+            if (routingInfo.Egress is VpnEgress.Proxy or VpnEgress.Unknown)
+            {
+                var vpn = VpnRuntime.Instance;
+                routingInfo = routingInfo with
+                {
+                    AppExcluded = vpn.IsExcludedApplication(procExe, procName),
+                    VpnDns = routingInfo.Egress == VpnEgress.Proxy && vpn.IsTunnelDns(socket.RemoteAddress, socket.RemotePort),
+                };
+            }
 
             string normProcName = procName.ToLowerInvariant();
 

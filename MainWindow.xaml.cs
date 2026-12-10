@@ -10159,11 +10159,20 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (!_settings.AutostartApp || _settings.AutostartTaskUpgraded) return;
+            if (!_settings.AutostartApp && !(_settings.EnableVpn && _settings.AutostartVpn)) return;
             string? exePath = await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName));
-            if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return;
+            if (string.IsNullOrEmpty(exePath)) return;
+            string? currentPath = Environment.ProcessPath;
+            bool useNewPath = Services.Vpn.VpnRuntime.HasBundledVpn &&
+                !string.Equals(exePath, currentPath, StringComparison.OrdinalIgnoreCase) &&
+                App.TryReadPackagedVersion(currentPath, out var currentVersion) &&
+                (App.TryReadPackagedVersion(exePath, out var oldVersion) && oldVersion.CompareTo(currentVersion) < 0 ||
+                 !File.Exists(exePath) && Path.GetFileName(exePath).Equals("Nespamfix.exe", StringComparison.OrdinalIgnoreCase));
+            if (!useNewPath && (_settings.AutostartTaskUpgraded || !File.Exists(exePath))) return;
+            if (useNewPath) exePath = currentPath;
             bool ok = await Task.Run(() => CreateAutostartTaskFromXml(ForkIdentity.AppName, exePath));
             if (!ok) return;
+            if (useNewPath) UiLog($"Автозапуск переведён на Nespamfix {AppVersion.Display}.");
             _settings.AutostartTaskUpgraded = true;
             SettingsService.Save(_settings);
         }
