@@ -10,6 +10,40 @@
                 <Setter Property="Padding" Value="4,9"/>
                 <Setter Property="Focusable" Value="True"/>
             </Style>
+            <Style x:Key="VpnAppDetailsToggle" TargetType="ToggleButton">
+                <Setter Property="Width" Value="32"/>
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="HitArea" CornerRadius="7" Background="{TemplateBinding Background}"
+                                    BorderThickness="1" BorderBrush="Transparent">
+                                <Viewbox Width="16" Height="16">
+                                    <Path x:Name="Chevron" Data="{StaticResource LucideChevronRight}" Width="24" Height="24"
+                                          Stroke="{TemplateBinding Foreground}" StrokeThickness="2"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Viewbox>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="HitArea" Property="Background" Value="{DynamicResource BrushSurfaceHover}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="HitArea" Property="BorderBrush" Value="{DynamicResource BrushTextSecondary}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Chevron" Property="Data" Value="{StaticResource LucideChevronDown}"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Visibility" Value="Hidden"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="VpnModeChoice" TargetType="RadioButton" BasedOn="{StaticResource OnboardChoiceCard}">
                 <Setter Property="MinHeight" Value="38"/>
                 <Setter Property="Padding" Value="11,6"/>
@@ -279,7 +313,14 @@
                         <ItemsControl x:Name="AppList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <CheckBox Style="{StaticResource SettingsSwitchRow}" Foreground="{DynamicResource BrushTextPrimary}" Tag="{Binding}"
+                                    <StackPanel>
+                                    <DockPanel>
+                                        <ToggleButton x:Name="ChildToggle" DockPanel.Dock="Left" Style="{StaticResource VpnAppDetailsToggle}"
+                                            VerticalAlignment="Center" Margin="0,0,4,0" Tag="{Binding}" IsEnabled="{Binding HasChildren}"
+                                            IsChecked="{Binding Expanded, Mode=OneWay}" Click="AppDetails_Click"
+                                            AutomationProperties.Name="{Binding Label, StringFormat='Дочерние процессы {0}'}"
+                                            ToolTip="Показать или скрыть дочерние процессы"/>
+                                        <CheckBox Style="{StaticResource SettingsSwitchRow}" Foreground="{DynamicResource BrushTextPrimary}" Tag="{Binding}"
                                               IsChecked="{Binding Selected, Mode=OneWay}" Click="App_Click"
                                               AutomationProperties.Name="{Binding Label}" AutomationProperties.ItemStatus="{Binding Details}"
                                               ToolTip="{Binding Executables}">
@@ -302,11 +343,38 @@
                                                 </Border>
                                             </Grid>
                                             <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Details}" Foreground="{DynamicResource BrushTextSecondary}" TextTrimming="CharacterEllipsis" FontSize="12.5" Margin="0,3,0,0"/>
+                                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Details}" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
-                                    </CheckBox>
+                                        </CheckBox>
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding Children}" Margin="36,0,6,6">
+                                        <ItemsControl.Style>
+                                            <Style TargetType="ItemsControl">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, ElementName=ChildToggle}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ItemsControl.Style>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0"
+                                                        Padding="8,6" ToolTip="{Binding ImagePath}">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Pid, StringFormat='PID {0}'}"
+                                                                   Foreground="{DynamicResource BrushTextSecondary}" FontSize="11.5" Margin="10,0,0,0"/>
+                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource BrushTextPrimary}"
+                                                                   FontSize="12.5" TextWrapping="WrapWithOverflow"/>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

@@ -72,8 +72,9 @@ public partial class MainWindow
             ApplyGlowToCards(ServicesPanel, PanelGlowPeak);
         }
 
-        double target = open ? 0 : ServicesPanelWidth;
-        double remaining = Math.Clamp(Math.Abs(target - ServicesTrans.X) / ServicesPanelWidth, 0, 1);
+        double width = ServicesPanel.Width;
+        double target = open ? 0 : width;
+        double remaining = Math.Clamp(Math.Abs(target - ServicesTrans.X) / width, 0, 1);
         var duration = PanelSlideDuration(open, remaining);
 
         ServicesPanel.CacheMode ??= new BitmapCache { RenderAtScale = 1, SnapsToDevicePixels = true };
@@ -95,6 +96,8 @@ public partial class MainWindow
             }
             ServicesLayer.Visibility = Visibility.Collapsed;
             ResetServicesPanelViews();
+            ServicesTrans.BeginAnimation(TranslateTransform.XProperty, null);
+            ServicesTrans.X = ServicesPanelWidth;
         };
         StartSlideProbe(open ? "Сервисы: открытие" : "Сервисы: закрытие", () => ServicesTrans.X, duration);
         ServicesTrans.BeginAnimation(TranslateTransform.XProperty, slide);

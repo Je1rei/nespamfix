@@ -13,7 +13,7 @@ internal sealed record VpnApplication(string Name, string Image, string? Display
 
 internal static class VpnApplications
 {
-    public static (VpnApplication[] Applications, ProcessItemModel[] Running, Dictionary<int, int> Parents) List(IEnumerable<string> additionalFiles)
+    public static (VpnApplication[] Applications, ProcessItemModel[] Running, ILookup<int, VpnProcessTree.ChildProcess> Children) List(IEnumerable<string> additionalFiles)
     {
         var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in additionalFiles)
@@ -47,7 +47,7 @@ internal static class VpnApplications
         var applications = images.Select(Describe)
             .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(item => item.Image, StringComparer.CurrentCultureIgnoreCase).ToArray();
-        return (applications, running, VpnProcessTree.ReadParentIds());
+        return (applications, running, VpnProcessTree.ReadLiveChildren());
     }
 
     internal static bool IsLocalExecutable(string path) => Path.IsPathFullyQualified(path) &&

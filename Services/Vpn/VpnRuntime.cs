@@ -174,12 +174,23 @@ internal sealed class VpnRuntime
             _coreJob = new EngineJob();
             _core = Process.Start(startInfo) ?? throw new InvalidOperationException("Xray не запустился.");
             _coreJob.Attach(_core);
+            string? startupFailure = null;
+            void ReadStartupFailure(string? line)
+            {
+                if (DescribeCoreStartupError(line) is { } message)
+                    Interlocked.CompareExchange(ref startupFailure, message, null);
+            }
             _core.OutputDataReceived += (_, e) =>
             {
                 if (e.Data is { } line) connection.Routes.Record(line);
+                ReadStartupFailure(e.Data);
                 LogCoreDiagnostic(e.Data);
             };
-            _core.ErrorDataReceived += (_, e) => LogCoreDiagnostic(e.Data);
+            _core.ErrorDataReceived += (_, e) =>
+            {
+                ReadStartupFailure(e.Data);
+                LogCoreDiagnostic(e.Data);
+            };
             _core.BeginOutputReadLine();
             _core.BeginErrorReadLine();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -189,7 +200,16 @@ internal sealed class VpnRuntime
             {
                 while (true)
                 {
-                    if (_core.HasExited) throw new InvalidOperationException("Xray завершил запуск с ошибкой.");
+                    if (_core.HasExited)
+                    {
+                        await _core.WaitForExitAsync(timeout.Token);
+                        var detail = VpnRouteConflict.FindActiveIpv4Vpn(AdapterName) is { } competingAdapter
+                            ? $"Маршрут VPN занят адаптером «{competingAdapter}». Отключите TUN в другом клиенте."
+                            : Volatile.Read(ref startupFailure) ?? "Xray завершился до запуска туннеля.";
+                        string error = $"{detail} Код Xray: {_core.ExitCode}.";
+                        ServiceDebugLog.Write("vpn", error);
+                        throw new InvalidOperationException(error);
+                    }
                     if (FindTun() is int index && !VpnRouteConflict.RoutesBypassAdapter(index))
                     {
                         interfaceIndex = index;
@@ -653,6 +673,21 @@ internal sealed class VpnRuntime
             };
             ServiceDebugLog.Write("vpn", message);
         }
+
+        bool Has(string value) => line.Contains(value, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? DescribeCoreStartupError(string? line)
+    {
+        if (line is null || !line.Contains("failed to start:", StringComparison.OrdinalIgnoreCase)) return null;
+        if (Has("address already in use") || Has("only one usage of each socket address"))
+            return "Локальный порт Xray уже занят.";
+        if (Has("access is denied") || Has("access denied") || Has("permission denied"))
+            return "Windows отказала Xray в доступе при запуске.";
+        if (Has("wintun.dll") || Has("wintun")) return "Xray не смог запустить драйвер Wintun.";
+        if (Has("wfp") || Has("filtering platform")) return "Windows не приняла сетевые фильтры Xray.";
+        if (Has("route") || Has("tun")) return "Xray не смог настроить TUN или маршруты Windows.";
+        return null;
 
         bool Has(string value) => line.Contains(value, StringComparison.OrdinalIgnoreCase);
     }

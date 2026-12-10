@@ -13,10 +13,12 @@ public static class ZapretServiceController
     internal const string LegacyServiceName = "zapret";
     public const int ERROR_SERVICE_ALREADY_RUNNING = 1056;
     public const int ERROR_SERVICE_MARKED_FOR_DELETE = 1072;
+    private const uint FilterInUse = 0x8032000A;
 
     private static readonly string[] WinwsProcessNames = ["winws", "winws2"];
     private static readonly string[] DriverServiceNames = ["WinDivert", "WinDivert14"];
     private static readonly Regex ScStateRegex = new(@"\b(\d)\s+(RUNNING|STOPPED|START_PENDING|STOP_PENDING|PAUSED)\b", RegexOptions.Compiled);
+    private static readonly Regex ScServiceExitRegex = new(@"\b[0-9]+\s+\(0x(?<code>[0-9a-f]+)\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static string? LastError { get; private set; }
 
@@ -302,18 +304,47 @@ public static class ZapretServiceController
         }
 
         await RunScAsync($"config {SERVICE_NAME} start= {BootStartMode()}", ct);
-        var (code, output) = await RunScAsync($"start {SERVICE_NAME}", ct);
-
-        bool started = await WaitUntilAsync("winws появился после sc start", IsWinwsRunning, TimeSpan.FromSeconds(8), ct);
-        if (!started)
+        const int maxAttempts = 3;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            var state = await QueryStateAsync(ct: ct);
-            LastError = code is 0 or ERROR_SERVICE_ALREADY_RUNNING
-                ? $"Служба zapret не поднялась (состояние: {state ?? "неизвестно"}). Часто это антивирус, блокирующий WinDivert."
-                : $"sc start zapret завершился с кодом {code}. {FirstMeaningfulLine(output)}";
+            var (code, output) = await RunScAsync($"start {SERVICE_NAME}", ct);
+            bool accepted = code is 0 or ERROR_SERVICE_ALREADY_RUNNING;
+            bool appeared = accepted && await WaitUntilAsync("winws появился после sc start", IsWinwsRunning, TimeSpan.FromSeconds(8), ct);
+            if (appeared) await Task.Delay(TimeSpan.FromMilliseconds(1250), ct);
+            var (_, status) = await RunScAsync($"query {SERVICE_NAME}", ct);
+            var state = ScStateRegex.Match(status).Groups[2].Value;
+            if (state == "RUNNING" && IsWinwsRunning())
+            {
+                Log("StartAsync: служба запущена, winws продолжает работать");
+                return true;
+            }
+
+            var exitCode = ScServiceExitRegex.Match(status);
+            uint.TryParse(exitCode.Groups["code"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint serviceError);
+            if (serviceError != FilterInUse && unchecked((uint)code) != FilterInUse)
+            {
+                LastError = serviceError != 0
+                    ? $"Служба Zapret завершилась с кодом 0x{serviceError:X8}."
+                    : accepted ? $"Служба Zapret не поднялась (состояние: {(state.Length == 0 ? "неизвестно" : state)})."
+                        : $"Не удалось запустить службу Zapret (код {code}). {FirstMeaningfulLine(output)}";
+                break;
+            }
+
+            bool foreignDriver = DriverServiceNames.Any(driver => ServiceExists(driver) && !IsDriverFromZapretFolder(driver));
+            if (foreignDriver || attempt == maxAttempts)
+            {
+                LastError = foreignDriver
+                    ? "WinDivert используется другой установкой (0x8032000A). Остановите её и повторите запуск Zapret. Если драйвер остался загружен, перезагрузите Windows."
+                    : "Windows удерживает фильтры WinDivert (0x8032000A). Перезагрузите Windows и повторите запуск Zapret.";
+                break;
+            }
+
+            Log($"Запуск {attempt}: Windows удерживает фильтры WinDivert. Повторяю запуск.");
+            await UnloadDriversIfUnusedAsync(ct);
+            await Task.Delay(TimeSpan.FromMilliseconds(750 * attempt), ct);
         }
-        Log($"StartAsync: итог started={started}{(LastError is null ? "" : $", ошибка: {LastError}")}");
-        return started;
+        Log($"StartAsync: служба не запустилась. {LastError}");
+        return false;
     }
 
     private static void KillWinws()

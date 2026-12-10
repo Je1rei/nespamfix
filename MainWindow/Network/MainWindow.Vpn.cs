@@ -14,6 +14,7 @@ namespace NetFix;
 
 public partial class MainWindow
 {
+    private const double VpnSettingsPanelWidth = 480;
     private bool _vpnPageOpen;
     internal bool IsVpnComponentEnabled => _settings.EnableVpn;
 
@@ -122,6 +123,8 @@ public partial class MainWindow
     private void VpnDetails_StateChanged(object? sender, EventArgs e)
     {
         if (sender is not VpnServicePage page || VpnServiceToggle is null) return;
+        if (_servicesOpen && _vpnPageOpen)
+            ServicesPanel.Width = page.InSettings ? VpnSettingsPanelWidth : ServicesPanelWidth;
         VpnServiceStatus.Text = page.ServiceStatus;
         VpnSelectedServer.Text = page.ServiceServer;
         VpnSelectedServer.ToolTip = page.ServiceServerHint;

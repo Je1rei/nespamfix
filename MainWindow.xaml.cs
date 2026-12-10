@@ -912,6 +912,7 @@ public partial class MainWindow : Window
 
     private void ResetServicesPanelViews()
     {
+        ServicesPanel.Width = ServicesPanelWidth;
         _vpnPageOpen = false;
         VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
         VpnViewTrans.X = ServicesPanelWidth;
@@ -1001,8 +1002,7 @@ public partial class MainWindow : Window
                 }
 
                 AppendLog($"Запускаю Zapret ({cache.GetDisplayName(cache.CurrentConfig)})…", "info");
-                if (!await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig))
-                    AppendLog(ZapretConfigService.LastApplyError ?? "Не удалось запустить Zapret", "error");
+                startFailed = !await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig);
             }
             else
             {
@@ -1010,8 +1010,9 @@ public partial class MainWindow : Window
                 return;
             }
 
-            startFailed = !ZapretServiceController.IsWinwsRunning();
-            AppendLog(startFailed ? AdminRights.ZapretStartFailedText : "Zapret запущен", startFailed ? "error" : "ok");
+            startFailed |= !ZapretServiceController.IsWinwsRunning();
+            AppendLog(startFailed ? ZapretConfigService.LastApplyError ?? AdminRights.ZapretStartFailedText : "Zapret запущен",
+                startFailed ? "error" : "ok");
             UiLog($"Zapret: проверка после запуска: winws {(startFailed ? "НЕ запущен" : "запущен")}, неудач подряд={_zapretToggleFails + (startFailed ? 1 : 0)}");
             if (!startFailed)
             {

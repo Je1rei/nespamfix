@@ -11,11 +11,13 @@ namespace NetFix.Views;
 internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
 {
     private enum Page { General, Tunnel, Apps }
-    private sealed record AppRow(string[] Names, string Label, ImageSource? Icon, bool? InitialSelection, int Running, int Children)
+    private sealed record AppRow(string Key, string[] Names, string Label, ImageSource? Icon,
+        bool? InitialSelection, int Running, VpnProcessTree.ChildProcess[] Children, bool Expanded)
     {
         public bool? Selected { get; set; } = InitialSelection;
         public string Executables => string.Join(", ", Names);
-        public string Details => Running == 0 ? "Сейчас не запущено" : $"Процессов: {Running} · дочерних в группе: {Children}";
+        public bool HasChildren => Children.Length > 0;
+        public string Details => Running == 0 ? "Сейчас не запущено" : $"В группе: {Running} · дочерних: {Children.Length}";
     }
 
     private readonly VpnRuntime _runtime = VpnRuntime.Instance;
@@ -23,7 +25,8 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     private readonly Dictionary<string, string> _applicationFiles = new(StringComparer.OrdinalIgnoreCase);
     private VpnApplication[] _catalog = [];
     private ProcessItemModel[] _running = [];
-    private Dictionary<int, int> _parentIds = [];
+    private ILookup<int, VpnProcessTree.ChildProcess>? _children;
+    private readonly HashSet<string> _expandedApps = new(StringComparer.OrdinalIgnoreCase);
     private Page _page;
     private bool _busy;
     private bool _protectionConnected;
@@ -279,10 +282,11 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
                     ?? installed[group.Key].FirstOrDefault(app => app.Icon is not null) ?? installed[group.Key].FirstOrDefault();
                 string label = live?.DisplayName ?? (installedApp is null ? Path.GetFileNameWithoutExtension(names[0]) : AppLabel(installedApp));
                 int selected = names.Count(_selectedApps.Contains);
-                var pids = live?.ProcessIds.ToHashSet() ?? [];
-                int children = pids.Count(pid => _parentIds.TryGetValue(pid, out int parent) && pids.Contains(parent));
-                return new AppRow(names, label, live?.Icon ?? installedApp?.Icon,
-                    selected == names.Length ? true : selected == 0 ? false : null, pids.Count, children);
+                var children = live is not null && _children is not null
+                    ? VpnProcessTree.ListChildren(live.ProcessIds, _children) : [];
+                return new AppRow(group.Key, names, label, live?.Icon ?? installedApp?.Icon,
+                    selected == names.Length ? true : selected == 0 ? false : null,
+                    live?.ProcessIds.Count ?? 0, children, _expandedApps.Contains(group.Key) && children.Length > 0);
             });
         var visible = rows.Where(app => app.Executables.Contains(search, StringComparison.OrdinalIgnoreCase)
             || app.Label.Contains(search, StringComparison.CurrentCultureIgnoreCase))
@@ -310,7 +314,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         try
         {
             var files = _applicationFiles.Values.ToArray();
-            (_catalog, _running, _parentIds) = await Task.Run(() => VpnApplications.List(files), Lifetime);
+            (_catalog, _running, _children) = await Task.Run(() => VpnApplications.List(files), Lifetime);
             _loadedApps = true;
         }
         catch (OperationCanceledException) { }
@@ -326,6 +330,13 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
 
     private void AppSearch_Changed(object sender, RoutedEventArgs e) => RenderApps();
     private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await LoadAppsAsync();
+
+    private void AppDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: AppRow row } toggle) return;
+        if (toggle.IsChecked == true) _expandedApps.Add(row.Key);
+        else _expandedApps.Remove(row.Key);
+    }
 
     private void App_Click(object sender, RoutedEventArgs e)
     {

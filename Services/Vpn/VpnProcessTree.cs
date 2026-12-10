@@ -33,8 +33,38 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
     private sealed record Image(long CreationTime, string Path);
     private sealed record Member(Image Image, string? RootDirectory);
 
-    internal static Dictionary<int, int> ReadParentIds() =>
-        Snapshot().Values.ToDictionary(entry => (int)entry.Pid, entry => (int)entry.ParentPid);
+    internal sealed record ChildProcess(int Pid, int ParentPid, string Name, string ImagePath);
+
+    internal static ILookup<int, ChildProcess> ReadLiveChildren()
+    {
+        GetSystemTimePreciseAsFileTime(out long snapshotTime);
+        var entries = Snapshot();
+        var images = entries.Values.ToDictionary(entry => entry.Pid, entry => ReadImage(entry, snapshotTime));
+        var children = new List<ChildProcess>();
+        foreach (var entry in entries.Values)
+        {
+            if (images[entry.Pid] is { } child && images.GetValueOrDefault(entry.ParentPid) is { } parent &&
+                parent.CreationTime < child.CreationTime)
+                children.Add(new ChildProcess((int)entry.Pid, (int)entry.ParentPid, entry.Name, child.Path));
+        }
+        return children.ToLookup(child => child.ParentPid);
+    }
+
+    internal static ChildProcess[] ListChildren(IEnumerable<int> group, ILookup<int, ChildProcess> children)
+    {
+        var pending = new Queue<int>(group);
+        var visited = new HashSet<int>(pending);
+        var result = new Dictionary<int, ChildProcess>();
+        while (pending.TryDequeue(out int pid))
+        {
+            foreach (var child in children[pid])
+            {
+                result.TryAdd(child.Pid, child);
+                if (visited.Add(child.Pid)) pending.Enqueue(child.Pid);
+            }
+        }
+        return result.Values.OrderBy(child => child.Name, IgnoreCase).ThenBy(child => child.Pid).ToArray();
+    }
 
     // Called sequentially by the connection tracker. A failed snapshot is reported to the caller.
     public string[] ReadDescendantPaths()
