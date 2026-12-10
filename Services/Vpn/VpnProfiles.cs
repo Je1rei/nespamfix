@@ -46,6 +46,14 @@ internal sealed record VpnOptions(
 internal static class VpnProfiles
 {
     private const int MaxSubscriptionBytes = 2 * 1024 * 1024;
+    private static readonly string[] DirectComponentPaths = new[]
+    {
+        Path.Combine(ZapretPaths.RootV1, "bin", ZapretPaths.BinaryNameFor(ZapretPaths.GenerationV1)),
+        Path.Combine(ZapretPaths.RootV2, "bin", ZapretPaths.BinaryNameFor(ZapretPaths.GenerationV2)),
+        Path.Combine(ZapretPaths.RootV1, "TgWsProxy.exe"),
+    }.Select(path => path.Replace('\\', '/'))
+        .SelectMany(path => new[] { path, path.ToLowerInvariant(), char.ToUpperInvariant(path[0]) + path[1..].ToLowerInvariant() })
+        .Distinct(StringComparer.Ordinal).ToArray();
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(25),
@@ -373,6 +381,14 @@ internal static class VpnProfiles
             var dns = Rule("proxy", "ip", dnsServers);
             dns["port"] = "53";
             rules.Add(dns);
+            // In the default modes, use the direct outbound for the bundled services' sockets.
+            // WinDivert's packets still belong to the applications whose traffic it processes.
+            if (options.AppMode != VpnAppMode.OnlySelected)
+            {
+                var components = Rule("direct", "process", DirectComponentPaths);
+                components["inboundTag"] = new JsonArray("windows-tun");
+                rules.Add(components);
+            }
         }
         if (apps.Length > 0 && options.AppMode == VpnAppMode.ExceptSelected)
             rules.Add(Rule("direct", "process", apps));
