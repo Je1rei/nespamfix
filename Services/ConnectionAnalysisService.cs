@@ -1258,7 +1258,7 @@ public static class ConnectionAnalysisService
 
     internal record RawSocketInfo(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress, int RemotePort, string State, int ProcessId, ulong BytesIn = 0, ulong BytesOut = 0);
 
-    internal static ILookup<(string Address, int Port), string> ReadTcpSocketInterfaces(int pid)
+    internal static ILookup<(string Address, int Port), (string Adapter, string State)> ReadTcpEgress(int pid)
     {
         var adapters = GetAdaptersList();
         return GetRawSocketsForPid(pid).Where(socket => socket.Protocol.StartsWith("TCP", StringComparison.Ordinal) &&
@@ -1270,7 +1270,8 @@ public static class ConnectionAnalysisService
                 return (socket, adapter: adapters.FirstOrDefault(adapter => adapter.Addresses.Contains(address)));
             })
             .Where(item => item.adapter is not null)
-            .ToLookup(item => (item.socket.RemoteAddress, item.socket.RemotePort), item => item.adapter!.Name);
+            .ToLookup(item => (item.socket.RemoteAddress, item.socket.RemotePort),
+                item => (item.adapter!.Name, item.socket.State));
     }
 
     internal static List<RawSocketInfo> GetRawSocketsForPid(int targetPid)

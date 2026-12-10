@@ -9,12 +9,14 @@ internal static class DiscordRouteJournal
 {
     private static readonly string[] ProcessNames = ["Discord", "DiscordPTB", "DiscordCanary", "DiscordDevelopment"];
     private const int MaxNewRoutesPerSample = 12;
+    private const long ComparisonWindowMilliseconds = 3 * 60 * 1000;
 
     internal static async Task RunAsync(CancellationToken token)
     {
         string? lastContext = null;
         var previous = new Dictionary<string, string>(StringComparer.Ordinal);
         bool sampleFailed = false;
+        long comparisonUntil = long.MinValue;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         try
         {
@@ -25,7 +27,9 @@ internal static class DiscordRouteJournal
                     var vpn = VpnRuntime.Instance;
                     int? corePid = vpn.ActiveCorePid;
                     bool zapret = ZapretServiceController.IsWinwsRunning();
-                    var pids = corePid is not null || zapret ? ReadDiscordPids() : [];
+                    long now = Environment.TickCount64;
+                    if (corePid is not null || zapret) comparisonUntil = now + ComparisonWindowMilliseconds;
+                    var pids = now < comparisonUntil ? ReadDiscordPids() : [];
                     if (pids.Length == 0)
                     {
                         if (lastContext is not null) ServiceDebugLog.Write("vpn", "Discord: сбор маршрутов остановлен.");
@@ -51,7 +55,7 @@ internal static class DiscordRouteJournal
                     var external = connections.Where(connection => connection.IsExternal).Take(120).ToArray();
                     var outer = corePid is int pid && external.Any(connection => connection.Routing.Egress == VpnEgress.Direct &&
                             connection.Protocol.StartsWith("TCP", StringComparison.Ordinal))
-                        ? ConnectionAnalysisService.ReadTcpSocketInterfaces(pid) : null;
+                        ? ConnectionAnalysisService.ReadTcpEgress(pid) : null;
                     var next = new Dictionary<string, string>(StringComparer.Ordinal);
                     foreach (var connection in external)
                     {
@@ -84,7 +88,7 @@ internal static class DiscordRouteJournal
     }
 
     private static string DescribeRoute(VpnRuntime vpn, ConnectionDetailModel connection,
-        ILookup<(string Address, int Port), string>? outer)
+        ILookup<(string Address, int Port), (string Adapter, string State)>? outer)
     {
         string exit = connection.Routing.Egress switch
         {
@@ -95,10 +99,12 @@ internal static class DiscordRouteJournal
             VpnEgress.Unknown => "выход Xray неизвестен",
             _ => connection.Routing.IsVpn ? "другой VPN-адаптер" : "без TUN Nespamfix",
         };
-        string outerAdapters = outer is not null && connection.Routing.Egress == VpnEgress.Direct
-            ? string.Join(", ", outer[(connection.RemoteAddress, connection.RemotePort)].Distinct(StringComparer.OrdinalIgnoreCase)) : "";
+        string outerSockets = outer is not null && connection.Routing.Egress == VpnEgress.Direct &&
+            connection.Protocol.StartsWith("TCP", StringComparison.Ordinal)
+            ? string.Join(", ", outer[(connection.RemoteAddress, connection.RemotePort)].Distinct()
+                .Select(socket => $"{socket.Adapter} ({socket.State})")) : "";
         var route = $"{connection.State} · интерфейс {connection.Routing.AdapterName} · {exit}";
-        if (outerAdapters.Length > 0) route += $" · сокет Xray к адресу через {outerAdapters}";
+        if (outerSockets.Length > 0) route += $" · сокеты Xray к адресу: {outerSockets}";
         if (vpn.IsExcludedApplication(connection.ExecutablePath ?? "", connection.ProcessName)) route += " · правило приложения «Напрямую»";
         if (connection.PacketFilter.IsZapretActive || connection.Routing.Egress is VpnEgress.None or VpnEgress.Direct)
             route += $" · правила Zapret по IP/порту: {ServiceDebugLog.Compact(connection.PacketFilter.MatchedRule, 110)}";

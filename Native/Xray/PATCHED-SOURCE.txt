@@ -3,13 +3,17 @@ Xray-core 26.11.9 for Windows x64
 Upstream source at commit 676eaf66f8f05d4d558ee7a74b4736623d3feeb9
 https://github.com/XTLS/Xray-core/tree/676eaf66f8f05d4d558ee7a74b4736623d3feeb9
 
-The accompanying WindowsTcpOwner.patch contains the modifications and a
-Windows regression test. The changes are available under the Mozilla Public
+WindowsTcpOwner.patch preserves process ownership while TCP is closing.
+WindowsTunTcpFin.patch forwards the end of the downstream TCP stream promptly
+while leaving the upstream stream open. Both patches include regression tests.
+The changes are available under the Mozilla Public
 License 2.0. See the upstream LICENSE included with the binary.
 
 From a clean checkout of that commit, apply the patch with git apply. Build
 with Go 1.27.3 for Windows amd64 and CGO_ENABLED=0.
 
     git apply path/to/WindowsTcpOwner.patch
+    git apply path/to/WindowsTunTcpFin.patch
     go test ./common/net -run ^TestWindowsTCPOwnerWhileClosing$
-    go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X github.com/xtls/xray-core/core.build=nespamfix-tcp-owner" -o xray.exe ./main
+    go test ./proxy/tun -run "^Test(TCP|Handler)"
+    go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X github.com/xtls/xray-core/core.build=nespamfix-tcp-fin" -o xray.exe ./main
