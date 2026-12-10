@@ -64,14 +64,16 @@ internal static class VpnRouteConflict
             var uplinks = NetworkInterface.GetAllNetworkInterfaces().Where(adapter =>
                 adapter.OperationalStatus == OperationalStatus.Up &&
                 adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback && !LooksLikeVpn(adapter)).ToArray();
+            // TUN can change the best route and Windows' reported gateway addresses after startup.
+            var original = uplinks.FirstOrDefault(adapter => adapter.Name == previousName);
+            if (original is not null) return original.Name;
             if (GetBestInterface(FirstDestination, out uint index) == 0)
             {
                 var best = uplinks.FirstOrDefault(adapter => adapter.GetIPProperties().GetIPv4Properties()?.Index == index);
                 if (best is not null) return best.Name;
             }
             var gateways = uplinks.Where(adapter => adapter.GetIPProperties().GatewayAddresses.Count > 0).ToArray();
-            return gateways.FirstOrDefault(adapter => adapter.Name == previousName)?.Name ??
-                (gateways.Length == 1 ? gateways[0].Name : null);
+            return gateways.Length == 1 ? gateways[0].Name : null;
         }
         catch (NetworkInformationException) { return null; }
     }
