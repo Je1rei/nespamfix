@@ -15,6 +15,7 @@ Third-party components:
 - Embedded TgWsProxy source: https://github.com/Flowseal/tg-ws-proxy/tree/v1.12.0
 - Embedded WinDivert and Cygwin licenses are in Assets/Licenses. Upstream sources: https://github.com/basil00/WinDivert/tree/v2.2.2 and https://ftp.cvut.cz/mirrors/cygwin.com/x86_64/release/cygwin/cygwin-3.4.10-1-src.tar.xz
 - Xray and Wintun: see the LICENSE files in Vpn/Xray in the Windows release. Sources: https://github.com/XTLS/Xray-core and https://www.wintun.net/
+- The bundled Windows Xray binary is based on Xray-core 26.11.9. The TCP owner patch and build instructions are in Vpn/Xray in the release and Native/Xray in the repository.
 - Lucide icons: copyright Lucide Icons and Contributors, ISC License (https://lucide.dev), see Assets/Licenses/Lucide-LICENSE.txt
 - UI sounds SND (Sine, Piano, Industrial): DENTSU INC. / STARRYWORKS inc. and credited sound designers (Yasuhiro Tsuchiya, Ayako Taniguchi, INDUSTRIAL JP), free for commercial and non-commercial use, https://snd.dev
 - Interface Sounds: Kenney (https://www.kenney.nl), CC0 1.0, see Assets/Licenses/Kenney-InterfaceSounds-LICENSE.txt

@@ -16,6 +16,7 @@ namespace NetFix.Services.Vpn;
 internal sealed class VpnRuntime
 {
     private const string BundledVersion = "26.11.9";
+    private static readonly Version BundledCoreVersion = Version.Parse(BundledVersion);
     private const string AdapterName = "Nespamfix VPN";
     private const string AssetName = "Xray-windows-64.zip";
     private static readonly string Folder = Path.Combine(ForkIdentity.DataRoot, "Vpn");
@@ -644,7 +645,9 @@ internal sealed class VpnRuntime
     {
         if (!File.Exists(path)) return null;
         string version = File.ReadAllText(path).Trim();
-        return TryVersion(version, out _) ? version : null;
+        // The bundled core includes the Windows TCP process-ownership fix.
+        // Keep it ahead of stock builds already cached by earlier releases.
+        return TryVersion(version, out var cached) && cached > BundledCoreVersion ? version : null;
     }
 
     private static string FindCore(string? release) =>
