@@ -660,6 +660,8 @@ public class ZapretConfigService
         (int)config.Tests.Values.Where(t => t.Ping > 0).Select(t => t.Ping).DefaultIfEmpty(0).Average();
 
     public static string? LastApplyError { get; private set; }
+    internal sealed record AppliedStrategy(string Directory, string Name);
+    internal static AppliedStrategy? LastAppliedStrategy { get; private set; }
 
     public static async Task<bool> ApplyConfigAsync(string zapretPath, string configName)
     {
@@ -747,6 +749,7 @@ public class ZapretConfigService
                 return false;
             }
 
+            LastAppliedStrategy = new AppliedStrategy(zapretDir, configName);
             return true;
         }
         catch (Exception ex)

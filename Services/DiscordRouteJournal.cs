@@ -34,9 +34,10 @@ internal static class DiscordRouteJournal
                         continue;
                     }
 
-                    string config = zapret ? ZapretConfigService.LoadCache()?.CurrentConfig ?? "" : "";
+                    var strategy = zapret ? ZapretConfigService.LastAppliedStrategy : null;
+                    string config = zapret ? strategy?.Name ?? ZapretConfigService.LoadCache()?.CurrentConfig ?? "не определена" : "—";
                     var (connections, summary) = ConnectionAnalysisService.AnalyzeConnections(pids, null, 0,
-                        false, zapret, config, "discord", ZapretPaths.ActiveRoot, trackTraffic: false);
+                        false, zapret, config, "discord", strategy?.Directory ?? ZapretPaths.ActiveRoot, trackTraffic: false);
                     token.ThrowIfCancellationRequested();
                     string mode = corePid is not null ? vpn.ConnectedAppMode?.ToString() ?? "неизвестен" : "выключен";
                     string context = $"Zapret={(zapret ? "включён" : "выключен")}; стратегия={config}; VPN={mode}; процессов={pids.Length}";
