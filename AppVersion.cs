@@ -1,0 +1,58 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+
+namespace NetFix;
+
+public static class AppVersion
+{
+    public static string Current { get; } = ReadCurrent();
+
+    public static string Display => $"v{Current}";
+
+    private static string ReadCurrent()
+    {
+        var assembly = typeof(AppVersion).Assembly;
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion.Split('+', 2)[0];
+        return string.IsNullOrWhiteSpace(informational)
+            ? assembly.GetName().Version?.ToString(3) ?? "1.0.0"
+            : informational;
+    }
+
+    internal readonly record struct ReleaseVersion(Version Number, int? Candidate) : IComparable<ReleaseVersion>
+    {
+        private static readonly Regex Pattern = new(
+            @"\A(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-rc\.(?<candidate>[1-9][0-9]*))?\z",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+        internal static bool TryParse(string value, out ReleaseVersion version)
+        {
+            version = default;
+            var match = Pattern.Match(value);
+            if (!match.Success || !Version.TryParse(match.Groups["version"].Value, out var number))
+                return false;
+
+            var candidateText = match.Groups["candidate"];
+            int? candidate = null;
+            if (candidateText.Success)
+            {
+                if (!int.TryParse(candidateText.Value, out int parsed)) return false;
+                candidate = parsed;
+            }
+
+            version = new ReleaseVersion(number, candidate);
+            return true;
+        }
+
+        public int CompareTo(ReleaseVersion other)
+        {
+            int versionComparison = Number.CompareTo(other.Number);
+            if (versionComparison != 0) return versionComparison;
+            if (Candidate is { } candidate)
+                return other.Candidate is { } otherCandidate ? candidate.CompareTo(otherCandidate) : -1;
+            return other.Candidate.HasValue ? 1 : 0;
+        }
+
+        public override string ToString() => Candidate is { } candidate ? $"{Number}-rc.{candidate}" : Number.ToString();
+    }
+}

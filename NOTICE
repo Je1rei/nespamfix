@@ -1,0 +1,24 @@
+Nespamfix (fork of NetFix by rupleide)
+Nespamfix repository and releases: https://github.com/Je1rei/nespamfix
+
+NetFix
+Copyright (C) 2024–2026 rupleide (https://github.com/rupleide)
+
+This product includes software developed by rupleide.
+Original repository: https://github.com/rupleide/NetFix
+Telegram: https://t.me/NetFixRuBi
+
+Third-party components:
+- Zapret: copyright Flowseal (https://github.com/Flowseal)
+- TgWsProxy: copyright Flowseal (https://github.com/Flowseal)
+- Embedded Zapret bundles: https://github.com/Flowseal/zapret-discord-youtube/tree/1.10.4 and https://github.com/Flowseal/zapret-discord-youtube/tree/2.0.0
+- Embedded TgWsProxy source: https://github.com/Flowseal/tg-ws-proxy/tree/v1.12.0
+- Embedded WinDivert and Cygwin licenses are in Assets/Licenses. Upstream sources: https://github.com/basil00/WinDivert/tree/v2.2.2 and https://ftp.cvut.cz/mirrors/cygwin.com/x86_64/release/cygwin/cygwin-3.4.10-1-src.tar.xz
+- Xray and Wintun: see the LICENSE files in Vpn/Xray in the Windows release. Sources: https://github.com/XTLS/Xray-core and https://www.wintun.net/
+- Lucide icons: copyright Lucide Icons and Contributors, ISC License (https://lucide.dev), see Assets/Licenses/Lucide-LICENSE.txt
+- UI sounds SND (Sine, Piano, Industrial): DENTSU INC. / STARRYWORKS inc. and credited sound designers (Yasuhiro Tsuchiya, Ayako Taniguchi, INDUSTRIAL JP), free for commercial and non-commercial use, https://snd.dev
+- Interface Sounds: Kenney (https://www.kenney.nl), CC0 1.0, see Assets/Licenses/Kenney-InterfaceSounds-LICENSE.txt
+- UI SFX sounds (Minimal, Soft, Glass): Yuki Capital, CC0 1.0 (https://github.com/romainsimon/uisfx), converted to WAV, see Assets/Licenses/UISFX-LICENSE-AUDIO.txt
+- Unbounded font: SIL Open Font License 1.1 (https://github.com/googlefonts/unbounded), see Assets/Licenses/Unbounded-OFL.txt
+
+Country flags: Flagpedia.net (https://flagpedia.net/download/images), public domain; source artwork from Wikimedia Commons.

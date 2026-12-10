@@ -1,0 +1,93 @@
+<Application x:Class="NetFix.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Themes/NetFixPalette.xaml"/>
+            <ResourceDictionary Source="Themes/NetFixTheme.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
+        <Style x:Key="NfToolTip" TargetType="ToolTip">
+            <Setter Property="Background" Value="{StaticResource BrushToolTipBackground}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BrushToolTipBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushToolTipTitle}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="MaxWidth" Value="260"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Placement" Value="Bottom"/>
+            <Setter Property="VerticalOffset" Value="6"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border x:Name="ToolTipBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True"
+                                UseLayoutRounding="True">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="ToolTipShift" Y="0"/>
+                            </Border.RenderTransform>
+                            <ContentPresenter Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              TextBlock.Foreground="{TemplateBinding Foreground}"
+                                              TextBlock.FontSize="{TemplateBinding FontSize}"
+                                              TextBlock.FontFamily="{TemplateBinding FontFamily}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsOpen" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ToolTipBorder"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             From="0" To="1" Duration="0:0:0.12">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="ToolTipShift"
+                                                             Storyboard.TargetProperty="Y"
+                                                             From="4" To="0" Duration="0:0:0.12">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ToolTip" BasedOn="{StaticResource NfToolTip}"/>
+        <Style x:Key="NfRichToolTip" TargetType="ToolTip" BasedOn="{StaticResource NfToolTip}">
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="MaxWidth" Value="280"/>
+        </Style>
+        <Style x:Key="NfToolTipTitle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushToolTipTitle}"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="NfToolTipBody" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushToolTipBody}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -1,0 +1,371 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using NetFix.Services.Vpn;
+
+namespace NetFix.Views;
+
+internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
+{
+    private enum Page { General, Tunnel, Apps }
+    private sealed record AppRow(string Name, string Label, ImageSource? Icon, bool Selected);
+
+    private readonly VpnRuntime _runtime = VpnRuntime.Instance;
+    private readonly HashSet<string> _selectedApps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _applicationFiles = new(StringComparer.OrdinalIgnoreCase);
+    private VpnApplication[] _catalog = [];
+    private Page _page;
+    private bool _busy;
+    private bool _protectionConnected;
+    private bool _protectionArmed;
+    private bool _loadingApps;
+    private bool _loadedApps;
+    private VpnRoutingProfile? _importedRouting;
+    private VpnSubscription? _activeSubscription;
+    private static readonly int[] SubscriptionIntervals = [1, 2, 6, 12];
+
+    public event EventHandler? CloseRequested;
+    public Func<bool, CancellationToken, Task<string>>? ApplyKillSwitch { get; set; }
+    public Func<CancellationToken, Task<string>>? ReleaseKillSwitch { get; set; }
+    public CancellationToken Lifetime { get; set; }
+    public bool IsBusy => _busy;
+
+    public VpnSettingsPanel() => InitializeComponent();
+
+    public void Open(VpnOptions options)
+    {
+        _selectedApps.Clear();
+        _selectedApps.UnionWith(options.Applications);
+        _applicationFiles.Clear();
+        foreach (var (name, path) in options.ApplicationFiles)
+        {
+            if (_selectedApps.Contains(name) && VpnApplications.IsLocalExecutable(path) &&
+                string.Equals(name, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase))
+                _applicationFiles[name] = path;
+        }
+        _loadedApps = false;
+        Dns.SelectedIndex = options.DnsProvider == VpnDnsProvider.Google ? 1 : 0;
+        Mtu.SelectedIndex = options.TunnelMtu == 1280 ? 1 : 0;
+        SniffDomains.IsChecked = options.SniffDomains;
+        KillSwitchToggle.IsChecked = options.KillSwitchEnabled;
+        SubscriptionRules.IsChecked = options.UseSubscriptionRules;
+        AutoUpdateSubscriptions.IsChecked = options.AutoUpdateSubscriptions;
+        int interval = Array.IndexOf(SubscriptionIntervals, options.SubscriptionUpdateHours);
+        SubscriptionInterval.SelectedIndex = interval < 0 ? 2 : interval;
+        _importedRouting = options.ImportedRouting;
+        ApplySubscription(options);
+        RoutingInput.Clear();
+        RoutingImport.Visibility = Visibility.Collapsed;
+        DirectRules.Text = string.Join(Environment.NewLine, options.Direct);
+        ProxyRules.Text = string.Join(Environment.NewLine, options.Proxy);
+        BlockRules.Text = string.Join(Environment.NewLine, options.Block);
+        SplitApps.IsChecked = options.AppMode != VpnAppMode.All;
+        OnlySelected.IsChecked = options.AppMode != VpnAppMode.ExceptSelected;
+        ExceptSelected.IsChecked = options.AppMode == VpnAppMode.ExceptSelected;
+        AppSearch.Clear();
+        SetFeedback("");
+        ShowPage(Page.General);
+    }
+
+    public VpnOptions Read(VpnOptions current)
+    {
+        if (AppMode == VpnAppMode.OnlySelected && _selectedApps.Count == 0)
+        {
+            ShowPage(Page.Apps);
+            throw new InvalidDataException("Выберите хотя бы одно приложение для режима «Выбранные через VPN».");
+        }
+
+        return current with
+        {
+            AppMode = AppMode,
+            Applications = _selectedApps.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
+            ApplicationFiles = _applicationFiles.Where(item => _selectedApps.Contains(item.Key))
+                .ToDictionary(item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase),
+            Direct = Rules(DirectRules.Text), Proxy = Rules(ProxyRules.Text), Block = Rules(BlockRules.Text),
+            DnsProvider = Dns.SelectedIndex == 1 ? VpnDnsProvider.Google : VpnDnsProvider.Cloudflare,
+            TunnelMtu = Mtu.SelectedIndex == 1 ? 1280 : 1500,
+            SniffDomains = SniffDomains.IsChecked == true,
+            KillSwitchEnabled = KillSwitchToggle.IsChecked == true,
+            UseSubscriptionRules = SubscriptionRules.IsChecked == true,
+            AutoUpdateSubscriptions = AutoUpdateSubscriptions.IsChecked == true,
+            SubscriptionUpdateHours = SubscriptionIntervals[Math.Max(0, SubscriptionInterval.SelectedIndex)],
+            ImportedRouting = _importedRouting,
+        };
+    }
+
+    internal static string ModeLabel(VpnAppMode mode) => mode switch
+    {
+        VpnAppMode.OnlySelected => "Только выбранные",
+        VpnAppMode.ExceptSelected => "Все, кроме выбранных",
+        _ => "Все приложения",
+    };
+
+    private VpnAppMode AppMode => SplitApps.IsChecked != true ? VpnAppMode.All
+        : ExceptSelected.IsChecked == true ? VpnAppMode.ExceptSelected : VpnAppMode.OnlySelected;
+
+    private static string[] Rules(string text) => text.Split(
+        ['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public void ApplySubscription(VpnOptions options)
+    {
+        _activeSubscription = VpnProfiles.SubscriptionFor(options);
+        RenderRouting();
+    }
+
+    private void RenderRouting()
+    {
+        var route = _importedRouting ?? _activeSubscription?.Routing;
+        bool legacy = _activeSubscription is { } subscription &&
+            subscription.Direct.Length + subscription.Proxy.Length + subscription.Block.Length > 0;
+        bool hasProfile = route is not null || legacy;
+        var title = route?.Name ?? (legacy ? "Правила подписки" : "Профиль не добавлен");
+        RoutingName.Text = title;
+        RoutingSummary.Text = !hasProfile ? title : $"{title} · {(SubscriptionRules.IsChecked == true ? "вкл." : "выкл.")}";
+        RoutingSummary.ToolTip = RoutingSummary.Text;
+        SubscriptionRules.IsEnabled = hasProfile;
+        RoutingDescription.Text = route is not null
+            ? $"{(_importedRouting is not null ? "Импортирован вручную" : "Из подписки выбранного сервера")} · правил: {route.Direct.Length + route.Proxy.Length + route.Block.Length}"
+            : legacy ? "Из подписки выбранного сервера." : "Импортируйте профиль Happ или обновите подписку, которая его передаёт.";
+        ForgetRoutingButton.Visibility = _importedRouting is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void RoutingEnabled_Click(object sender, RoutedEventArgs e) => RenderRouting();
+
+    private void ShowRoutingImport_Click(object sender, RoutedEventArgs e)
+    {
+        RoutingImport.Visibility = RoutingImport.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        if (RoutingImport.Visibility == Visibility.Visible) RoutingInput.Focus();
+    }
+
+    private void ImportRouting_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _importedRouting = VpnProfiles.ParseRouting(RoutingInput.Text);
+            SubscriptionRules.IsChecked = true;
+            RoutingInput.Clear();
+            RoutingImport.Visibility = Visibility.Collapsed;
+            RenderRouting();
+            SetFeedback("Профиль импортирован.");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            SetFeedback("Вставьте полную ссылку Happ или JSON профиля.");
+        }
+    }
+
+    private void ForgetRouting_Click(object sender, RoutedEventArgs e)
+    {
+        _importedRouting = null;
+        RenderRouting();
+        SetFeedback("Импортированный профиль удалён.");
+    }
+
+    private void ShowPage(Page page)
+    {
+        _page = page;
+        General.Visibility = page == Page.General ? Visibility.Visible : Visibility.Collapsed;
+        Tunnel.Visibility = page == Page.Tunnel ? Visibility.Visible : Visibility.Collapsed;
+        Apps.Visibility = page == Page.Apps ? Visibility.Visible : Visibility.Collapsed;
+        PageTitle.Text = page switch { Page.Tunnel => "Туннель", Page.Apps => "Приложения", _ => "Настройки VPN" };
+        AppModeSummary.Text = ModeLabel(AppMode) + "  ›";
+        RenderProtection();
+        Scroll.ScrollToTop();
+    }
+
+    public void UpdateProtection(bool connected, bool armed)
+    {
+        _protectionConnected = connected;
+        _protectionArmed = armed;
+        RenderProtection();
+    }
+
+    private void RenderProtection()
+    {
+        bool configured = KillSwitchToggle.IsChecked == true;
+        bool blocking = _protectionArmed && !_protectionConnected;
+        var (status, statusBrush) = (_protectionConnected, _protectionArmed, configured) switch
+        {
+            (false, true, _) => ("Блокировка активна", "BrushWarning"),
+            (true, true, false) => ("Защита активна · отключится при переподключении", "BrushSuccess"),
+            (true, true, _) => ("Защита активна", "BrushSuccess"),
+            (true, false, true) => ("Защита выключена · включится при переподключении", "BrushDanger"),
+            (false, false, true) => ("Включён · ожидает подключения VPN", "BrushTextSecondary"),
+            _ => ("Выключен", "BrushDanger"),
+        };
+        KillSwitchStatus.Text = status;
+        KillSwitchTitle.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
+            configured ? "BrushTextPrimary" : "BrushDanger");
+        KillSwitchStatus.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, statusBrush);
+        KillSwitchToggle.IsEnabled = !_busy && ApplyKillSwitch is not null;
+        DeferredSettingsNotice.Visibility = _protectionConnected ? Visibility.Visible : Visibility.Collapsed;
+        ReleaseButton.Visibility = blocking ? Visibility.Visible : Visibility.Collapsed;
+        ReleaseButton.IsEnabled = !_busy && blocking && ReleaseKillSwitch is not null;
+        DnsFallbackDescription.Visibility = AppMode == VpnAppMode.ExceptSelected && (configured || _protectionArmed)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void SetFeedback(string message)
+    {
+        Feedback.Text = message;
+        CoreVersion.Text = $"Xray {_runtime.CoreVersion}";
+        DoneButton.IsEnabled = !_busy;
+        UpdateButton.IsEnabled = !_busy && !_runtime.IsConnected;
+        RenderProtection();
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task<string>> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        SetFeedback("Выполняется…");
+        try { SetFeedback(await action(Lifetime)); }
+        catch (OperationCanceledException) { SetFeedback("Истекло время ожидания."); }
+        catch (System.Net.Http.HttpRequestException) { SetFeedback("Не удалось связаться с сервером."); }
+        catch (Exception ex) { SetFeedback(ex.Message); }
+        finally
+        {
+            _busy = false;
+            SetFeedback(Feedback.Text);
+        }
+    }
+
+    private void GoServers_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_busy) CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Done_Click(object sender, RoutedEventArgs e) => GoServers_Click(sender, e);
+    private void GoGeneral_Click(object sender, RoutedEventArgs e) => ShowPage(Page.General);
+    private void GoTunnel_Click(object sender, RoutedEventArgs e) => ShowPage(Page.Tunnel);
+
+    private async void GoApps_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(Page.Apps);
+        RenderApps();
+        if (!_loadedApps) await LoadAppsAsync();
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e)
+    {
+        if (_page == Page.General) GoServers_Click(sender, e);
+        else ShowPage(_page == Page.Apps ? Page.Tunnel : Page.General);
+    }
+
+    private void RenderApps()
+    {
+        if (AppList is null) return;
+        string search = AppSearch.Text.Trim();
+        var rows = _catalog.GroupBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.FirstOrDefault(app => app.Icon is not null) ?? group.First())
+            .Select(app => new AppRow(app.Name, AppLabel(app), app.Icon, _selectedApps.Contains(app.Name)))
+            .ToDictionary(app => app.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var name in _selectedApps)
+            rows.TryAdd(name, new AppRow(name, Path.GetFileNameWithoutExtension(name), null, true));
+        var visible = rows.Values.Where(app => app.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || app.Label.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+            .OrderByDescending(app => app.Selected).ThenBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        AppList.ItemsSource = visible;
+        AppCount.Text = $"Выбрано: {_selectedApps.Count}";
+        NoApps.Text = _loadingApps ? "Загружаю список приложений…" : visible.Length == 0 ? "Приложения не найдены." : "";
+        NoApps.Visibility = NoApps.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static string AppLabel(VpnApplication app) => string.IsNullOrWhiteSpace(app.DisplayName)
+        ? Path.GetFileNameWithoutExtension(app.Name) : app.DisplayName;
+
+    private async Task LoadAppsAsync()
+    {
+        if (_loadingApps) return;
+        _loadingApps = true;
+        RefreshAppsButton.IsEnabled = false;
+        RenderApps();
+        try
+        {
+            var files = _applicationFiles.Values.ToArray();
+            _catalog = await Task.Run(() => VpnApplications.List(files), Lifetime);
+            _loadedApps = true;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { SetFeedback("Не удалось обновить список. Можно добавить .exe вручную."); }
+        finally { _loadingApps = false; RefreshAppsButton.IsEnabled = true; RenderApps(); }
+    }
+
+    private void AppMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (sender != SplitApps) SplitApps.IsChecked = true;
+        AppModeSummary.Text = ModeLabel(AppMode) + "  ›";
+    }
+
+    private void AppSearch_Changed(object sender, RoutedEventArgs e) => RenderApps();
+    private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await LoadAppsAsync();
+
+    private void App_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.CheckBox { Tag: string name } checkbox) return;
+        if (checkbox.IsChecked == true)
+        {
+            _selectedApps.Add(name);
+            SplitApps.IsChecked = true;
+        }
+        else _selectedApps.Remove(name);
+        AppCount.Text = $"Выбрано: {_selectedApps.Count}";
+    }
+
+    private async void BrowseApp_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Выберите исполняемый файл",
+            Filter = "Приложения Windows (*.exe)|*.exe",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        var name = Path.GetFileName(dialog.FileName);
+        if (VpnProfiles.AppNames([name]).Length == 0)
+        {
+            SetFeedback("Это имя файла не поддерживается для фильтра приложений.");
+            return;
+        }
+        _selectedApps.Add(name);
+        SplitApps.IsChecked = true;
+        AppSearch.Clear();
+        if (VpnApplications.IsLocalExecutable(dialog.FileName))
+        {
+            _applicationFiles[name] = dialog.FileName;
+            var selected = await Task.Run(() => VpnApplications.Describe(dialog.FileName));
+            _catalog = [selected, .. _catalog.Where(app => app.Image != selected.Image)];
+        }
+        RenderApps();
+    }
+
+    private async void KillSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        bool enabled = KillSwitchToggle.IsChecked == true;
+        if (_busy || ApplyKillSwitch is not { } apply)
+        {
+            KillSwitchToggle.IsChecked = !enabled;
+            return;
+        }
+
+        await RunAsync(async token =>
+        {
+            try { return await apply(enabled, token); }
+            catch
+            {
+                KillSwitchToggle.IsChecked = !enabled;
+                throw;
+            }
+        });
+    }
+
+    private async void Release_Click(object sender, RoutedEventArgs e)
+    {
+        if (_protectionArmed && !_protectionConnected && ReleaseKillSwitch is { } release)
+            await RunAsync(release);
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e) => await RunAsync(_runtime.UpdateAsync);
+
+}
