@@ -2,6 +2,8 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
+using NetFix.Models;
+using NetFix.Services;
 using NetFix.Services.Vpn;
 
 namespace NetFix.Views;
@@ -9,12 +11,19 @@ namespace NetFix.Views;
 internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
 {
     private enum Page { General, Tunnel, Apps }
-    private sealed record AppRow(string Name, string Label, ImageSource? Icon, bool Selected);
+    private sealed record AppRow(string[] Names, string Label, ImageSource? Icon, bool? InitialSelection, int Running, int Children)
+    {
+        public bool? Selected { get; set; } = InitialSelection;
+        public string Executables => string.Join(", ", Names);
+        public string Details => Running == 0 ? "Сейчас не запущено" : $"Процессов: {Running} · дочерних в группе: {Children}";
+    }
 
     private readonly VpnRuntime _runtime = VpnRuntime.Instance;
     private readonly HashSet<string> _selectedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _applicationFiles = new(StringComparer.OrdinalIgnoreCase);
     private VpnApplication[] _catalog = [];
+    private ProcessItemModel[] _running = [];
+    private Dictionary<int, int> _parentIds = [];
     private Page _page;
     private bool _busy;
     private bool _protectionConnected;
@@ -257,20 +266,37 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     {
         if (AppList is null) return;
         string search = AppSearch.Text.Trim();
-        var rows = _catalog.GroupBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.FirstOrDefault(app => app.Icon is not null) ?? group.First())
-            .Select(app => new AppRow(app.Name, AppLabel(app), app.Icon, _selectedApps.Contains(app.Name)))
-            .ToDictionary(app => app.Name, StringComparer.OrdinalIgnoreCase);
-        foreach (var name in _selectedApps)
-            rows.TryAdd(name, new AppRow(name, Path.GetFileNameWithoutExtension(name), null, true));
-        var visible = rows.Values.Where(app => app.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+        var running = _running.ToDictionary(group => group.AppKey, StringComparer.OrdinalIgnoreCase);
+        var installed = _catalog.ToLookup(app => GroupKey(app.Name), StringComparer.OrdinalIgnoreCase);
+        var rows = VpnProfiles.AppNames(_catalog.Select(app => app.Name).Concat(_selectedApps)
+                .Concat(_running.SelectMany(group => group.ExecutableNames)))
+            .GroupBy(GroupKey, StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
+            {
+                var names = group.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+                var live = running.GetValueOrDefault(group.Key);
+                var installedApp = installed[group.Key].FirstOrDefault(app => app.Name.Equals(group.Key + ".exe", StringComparison.OrdinalIgnoreCase))
+                    ?? installed[group.Key].FirstOrDefault(app => app.Icon is not null) ?? installed[group.Key].FirstOrDefault();
+                string label = live?.DisplayName ?? (installedApp is null ? Path.GetFileNameWithoutExtension(names[0]) : AppLabel(installedApp));
+                int selected = names.Count(_selectedApps.Contains);
+                var pids = live?.ProcessIds.ToHashSet() ?? [];
+                int children = pids.Count(pid => _parentIds.TryGetValue(pid, out int parent) && pids.Contains(parent));
+                return new AppRow(names, label, live?.Icon ?? installedApp?.Icon,
+                    selected == names.Length ? true : selected == 0 ? false : null, pids.Count, children);
+            });
+        var visible = rows.Where(app => app.Executables.Contains(search, StringComparison.OrdinalIgnoreCase)
             || app.Label.Contains(search, StringComparison.CurrentCultureIgnoreCase))
-            .OrderByDescending(app => app.Selected).ThenBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            .OrderByDescending(app => app.Selected != false).ThenByDescending(app => app.Running > 0)
+            .ThenBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
         AppList.ItemsSource = visible;
-        AppCount.Text = $"Выбрано: {_selectedApps.Count}";
+        UpdateAppCount();
         NoApps.Text = _loadingApps ? "Загружаю список приложений…" : visible.Length == 0 ? "Приложения не найдены." : "";
         NoApps.Visibility = NoApps.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private static string GroupKey(string executable) => ConnectionAnalysisService.NormalizeAppKey(Path.GetFileNameWithoutExtension(executable));
+
+    private void UpdateAppCount() => AppCount.Text = $"Выбрано: {_selectedApps.Select(GroupKey).Distinct(StringComparer.OrdinalIgnoreCase).Count()}";
 
     private static string AppLabel(VpnApplication app) => string.IsNullOrWhiteSpace(app.DisplayName)
         ? Path.GetFileNameWithoutExtension(app.Name) : app.DisplayName;
@@ -284,7 +310,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         try
         {
             var files = _applicationFiles.Values.ToArray();
-            _catalog = await Task.Run(() => VpnApplications.List(files), Lifetime);
+            (_catalog, _running, _parentIds) = await Task.Run(() => VpnApplications.List(files), Lifetime);
             _loadedApps = true;
         }
         catch (OperationCanceledException) { }
@@ -303,14 +329,17 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
 
     private void App_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.CheckBox { Tag: string name } checkbox) return;
-        if (checkbox.IsChecked == true)
+        if (sender is not System.Windows.Controls.CheckBox { Tag: AppRow row } checkbox) return;
+        bool select = row.Selected != true;
+        if (select)
         {
-            _selectedApps.Add(name);
+            _selectedApps.UnionWith(row.Names);
             SplitApps.IsChecked = true;
         }
-        else _selectedApps.Remove(name);
-        AppCount.Text = $"Выбрано: {_selectedApps.Count}";
+        else _selectedApps.ExceptWith(row.Names);
+        row.Selected = select;
+        checkbox.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, select);
+        UpdateAppCount();
     }
 
     private async void BrowseApp_Click(object sender, RoutedEventArgs e)

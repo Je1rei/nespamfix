@@ -42,6 +42,7 @@ internal sealed class VpnRuntime
         public string[] Applications { get; } = applications;
         public VpnProcessTree? ProcessTree { get; } = processTree;
         public string[] Paths { get; set; } = paths;
+        public VpnObservedRoutes Routes { get; } = new();
         public string Mode => Options.AppMode switch
         {
             VpnAppMode.OnlySelected => "only",
@@ -59,6 +60,8 @@ internal sealed class VpnRuntime
     internal string CurrentCorePath => FindCore(ReadVersion(VersionFile));
     internal string ProbeCorePath => _connection?.CorePath ?? CurrentCorePath;
     internal string? FindConnectedProbeUplink() => VpnRouteConflict.FindProbeUplink(_probeUplink);
+    internal Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> ReadObservedRoutes() =>
+        _connection?.Routes.Snapshot() ?? [];
     public event Action<string>? StatusChanged;
     public event Action? LatencyChanged;
 
@@ -171,7 +174,11 @@ internal sealed class VpnRuntime
             _coreJob = new EngineJob();
             _core = Process.Start(startInfo) ?? throw new InvalidOperationException("Xray не запустился.");
             _coreJob.Attach(_core);
-            _core.OutputDataReceived += (_, e) => LogCoreDiagnostic(e.Data);
+            _core.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data is { } line) connection.Routes.Record(line);
+                LogCoreDiagnostic(e.Data);
+            };
             _core.ErrorDataReceived += (_, e) => LogCoreDiagnostic(e.Data);
             _core.BeginOutputReadLine();
             _core.BeginErrorReadLine();
@@ -628,13 +635,26 @@ internal sealed class VpnRuntime
     private static void LogCoreDiagnostic(string? line)
     {
         // Keep connection destinations, identifiers and subscription tokens out of the journal.
-        if (line?.Contains("[Warning] core: Xray ", StringComparison.OrdinalIgnoreCase) == true &&
+        if (line is null) return;
+        if (line.Contains("[Warning] core: Xray ", StringComparison.OrdinalIgnoreCase) &&
             line.EndsWith(" started", StringComparison.Ordinal))
             ServiceDebugLog.Write("vpn", "Ядро Xray запущено.");
-        else if (line?.Contains("[Warning]", StringComparison.OrdinalIgnoreCase) == true)
-            ServiceDebugLog.Write("vpn", "Предупреждение Xray во время работы туннеля.");
-        else if (line?.Contains("[Error]", StringComparison.OrdinalIgnoreCase) == true)
-            ServiceDebugLog.Write("vpn", "Ошибка Xray во время работы туннеля.");
+        else if (line.Contains("[Error]", StringComparison.OrdinalIgnoreCase) ||
+                 line.Contains("[Warning]", StringComparison.OrdinalIgnoreCase))
+        {
+            string message = line switch
+            {
+                _ when Has("failed to get process") || Has("find local process") => "Xray не определил приложение для маршрутизации.",
+                _ when Has("failed to lookup") || Has("lookup failed") => "Xray не получил ответ DNS.",
+                _ when Has("connection reset") || Has("forcibly closed") => "Соединение Xray было сброшено.",
+                _ when Has("i/o timeout") || Has("timed out") => "Истекло время ожидания соединения Xray.",
+                _ when Has("[Error]") => "Ошибка Xray во время работы туннеля.",
+                _ => "Предупреждение Xray во время работы туннеля.",
+            };
+            ServiceDebugLog.Write("vpn", message);
+        }
+
+        bool Has(string value) => line.Contains(value, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task RunCheckedAsync(string path, string[] args, string error, CancellationToken token, string? assets = null)

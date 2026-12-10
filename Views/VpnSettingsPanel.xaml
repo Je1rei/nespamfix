@@ -279,9 +279,10 @@
                         <ItemsControl x:Name="AppList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <CheckBox Style="{StaticResource SettingsSwitchRow}" Foreground="{DynamicResource BrushTextPrimary}" Tag="{Binding Name}"
+                                    <CheckBox Style="{StaticResource SettingsSwitchRow}" Foreground="{DynamicResource BrushTextPrimary}" Tag="{Binding}"
                                               IsChecked="{Binding Selected, Mode=OneWay}" Click="App_Click"
-                                              AutomationProperties.Name="{Binding Label}">
+                                              AutomationProperties.Name="{Binding Label}" AutomationProperties.ItemStatus="{Binding Details}"
+                                              ToolTip="{Binding Executables}">
                                         <DockPanel VerticalAlignment="Center">
                                             <Grid Width="30" Height="30" Margin="0,0,11,0" DockPanel.Dock="Left">
                                                 <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="Uniform"/>
@@ -302,7 +303,7 @@
                                             </Grid>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Label}" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,3,0,0"/>
+                                                <TextBlock Text="{Binding Details}" Foreground="{DynamicResource BrushTextSecondary}" TextTrimming="CharacterEllipsis" FontSize="12.5" Margin="0,3,0,0"/>
                                             </StackPanel>
                                         </DockPanel>
                                     </CheckBox>
@@ -311,7 +312,7 @@
                         </ItemsControl>
                         </StackPanel>
                         </Border>
-                        <TextBlock Text="Правило сохраняется по имени .exe, даже если приложение обновится и сменит папку."
+                        <TextBlock Text="Выбор группы охватывает её исполняемые файлы. Подходящие дочерние процессы добавляются автоматически."
                                    Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,9,0,0"/>
                         <TextBlock Text="Дочерние .exe из папки приложения наследуют его маршрут после обнаружения. Общие и внешние .exe добавляйте отдельно."
                                    Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,6,0,0"/>

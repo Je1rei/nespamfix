@@ -11,6 +11,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using NetFix.Models;
+using NetFix.Services.Vpn;
 
 namespace NetFix.Services;
 
@@ -74,10 +75,14 @@ public static class ConnectionAnalysisService
 
     #region Process Listing & Grouping
 
-    public static List<ProcessItemModel> GetRunningProcesses()
+    public static List<ProcessItemModel> GetRunningProcesses() => ReadProcessGroups(includeBackground: false);
+
+    internal static List<ProcessItemModel> GetRoutingProcessGroups() => ReadProcessGroups(includeBackground: true);
+
+    private static List<ProcessItemModel> ReadProcessGroups(bool includeBackground)
     {
-        var allSockets = GetRawSocketsForPid(0);
-        var pidSocketCounts = allSockets.GroupBy(s => s.ProcessId).ToDictionary(g => g.Key, g => g.Count());
+        var pidSocketCounts = includeBackground ? new Dictionary<int, int>()
+            : GetRawSocketsForPid(0).GroupBy(s => s.ProcessId).ToDictionary(g => g.Key, g => g.Count());
 
         var running = Process.GetProcesses();
         var groupedApps = new Dictionary<string, ProcessGroupingInfo>(StringComparer.OrdinalIgnoreCase);
@@ -106,7 +111,7 @@ public static class ConnectionAnalysisService
                 string exePath;
                 string friendlyName;
 
-                if (ProcessInfoCache.TryGetValue(p.Id, out var cachedInfo))
+                if (!includeBackground && ProcessInfoCache.TryGetValue(p.Id, out var cachedInfo))
                 {
                     exePath = cachedInfo.ExePath;
                     friendlyName = cachedInfo.FriendlyName;
@@ -126,7 +131,7 @@ public static class ConnectionAnalysisService
                     }
 
                     friendlyName = GetFriendlyAppName(rawName, exePath, windowTitle);
-                    ProcessInfoCache[p.Id] = (exePath, friendlyName);
+                    if (!includeBackground) ProcessInfoCache[p.Id] = (exePath, friendlyName);
                 }
 
                 string appKey = NormalizeAppKey(rawName);
@@ -149,6 +154,8 @@ public static class ConnectionAnalysisService
                 }
 
                 group.ProcessIds.Add(p.Id);
+                group.ExecutableNames.Add(Path.GetFileName(exePath));
+                if (Path.IsPathFullyQualified(exePath)) group.ExecutablePaths.Add(exePath);
                 group.TotalSocketCount += socketCount;
 
                 if (!group.HasWindow && hasWindow)
@@ -157,7 +164,8 @@ public static class ConnectionAnalysisService
                     group.WindowTitle = windowTitle;
                 }
 
-                if (string.IsNullOrEmpty(group.ExePath) && !string.IsNullOrEmpty(exePath))
+                if ((rawName.Equals(appKey, StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(group.ExePath)) &&
+                    Path.IsPathFullyQualified(exePath))
                 {
                     group.ExePath = exePath;
                 }
@@ -165,13 +173,14 @@ public static class ConnectionAnalysisService
             catch
             {
             }
+            finally { p.Dispose(); }
         }
 
         var result = new List<ProcessItemModel>();
 
         foreach (var group in groupedApps.Values)
         {
-            if (!group.HasWindow && !group.IsCommon && group.TotalSocketCount == 0)
+            if (!includeBackground && !group.HasWindow && !group.IsCommon && group.TotalSocketCount == 0)
             {
                 continue;
             }
@@ -186,6 +195,8 @@ public static class ConnectionAnalysisService
                 AppKey = group.AppKey,
                 Icon = icon,
                 ProcessIds = group.ProcessIds,
+                ExecutableNames = group.ExecutableNames.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
+                ExecutablePaths = group.ExecutablePaths.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
                 WindowTitle = group.WindowTitle,
                 ConnectionCount = group.TotalSocketCount,
                 IsCommonApp = group.IsCommon,
@@ -207,13 +218,15 @@ public static class ConnectionAnalysisService
         public string FriendlyName { get; set; } = "";
         public string ExePath { get; set; } = "";
         public List<int> ProcessIds { get; } = [];
+        public HashSet<string> ExecutableNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> ExecutablePaths { get; } = new(StringComparer.OrdinalIgnoreCase);
         public bool IsCommon { get; set; }
         public bool HasWindow { get; set; }
         public string WindowTitle { get; set; } = "";
         public int TotalSocketCount { get; set; }
     }
 
-    private static string NormalizeAppKey(string procName)
+    internal static string NormalizeAppKey(string procName)
     {
         string name = procName.ToLowerInvariant();
         if (name.StartsWith("discord")) return "discord";
@@ -373,6 +386,8 @@ public static class ConnectionAnalysisService
     {
         var pidSet = new HashSet<int>(pids);
         var rawConnections = GetRawSocketsForPids(pidSet);
+        var observed = VpnRuntime.Instance.ReadObservedRoutes();
+        AppendObservedUdp(rawConnections, pidSet, observed, DateTime.UtcNow);
         var hosts = GetHostsEntries();
         var adapters = GetAdaptersList();
 
@@ -404,6 +419,8 @@ public static class ConnectionAnalysisService
         int hostsCount = 0;
         int proxyCount = 0;
         int zapretCount = 0;
+        int unconfirmedCount = 0;
+        int blockedCount = 0;
 
         DateTime now = DateTime.UtcNow;
 
@@ -455,11 +472,13 @@ public static class ConnectionAnalysisService
                 proxyCount++;
             }
 
-            var routingInfo = ResolveRoutingForEndpoint(socket.RemoteAddress, adapters);
+            var routingInfo = ResolveSocketRouting(socket, adapters, observed);
             bool external = !IsLocalAddress(socket.RemoteAddress) && socket.State != "LISTENING";
             if (external)
             {
-                if (routingInfo.IsVpn) vpnCount++;
+                if (routingInfo.Egress == VpnEgress.Unknown) unconfirmedCount++;
+                else if (routingInfo.Egress == VpnEgress.Block) blockedCount++;
+                else if (routingInfo.IsVpn) vpnCount++;
                 else directCount++;
             }
 
@@ -467,7 +486,16 @@ public static class ConnectionAnalysisService
             string matchedRule = "Zapret не запущен";
             string packetDetails = "Zapret не запущен";
 
-            if (isZapretRunning && external && !isProxy)
+            if (isZapretRunning && external && routingInfo.Egress is VpnEgress.Proxy or VpnEgress.Unknown or VpnEgress.Block)
+            {
+                matchedRule = packetDetails = routingInfo.Egress switch
+                {
+                    VpnEgress.Proxy => "Xray выбрал VPN-сервер для этого соединения.",
+                    VpnEgress.Block => "Xray заблокировал соединение.",
+                    _ => "Выход Xray не подтверждён.",
+                };
+            }
+            else if (isZapretRunning && external && !isProxy)
             {
                 var match = ZapretTrafficMatcher.Match(socket.Protocol, socket.RemoteAddress, socket.RemotePort, domain, ZapretDirectory, zapretConfigName);
                 zapretActive = match.Handled;
@@ -599,6 +627,8 @@ public static class ConnectionAnalysisService
         string summaryText = details.Count == 0
             ? "Нет активных соединений"
             : $"В интернет: {internetCount} · {vpnCount} через VPN, {directCount} напрямую";
+        if (unconfirmedCount > 0) summaryText += $" · {unconfirmedCount} без подтверждённого выхода";
+        if (blockedCount > 0) summaryText += $" · {blockedCount} заблокировано";
 
         var stateCounts = details
             .Where(d => d.Protocol.StartsWith("TCP", StringComparison.OrdinalIgnoreCase) && d.State != "LISTENING")
@@ -613,6 +643,8 @@ public static class ConnectionAnalysisService
             TotalCount = details.Count,
             VpnCount = vpnCount,
             DirectCount = directCount,
+            UnconfirmedCount = unconfirmedCount,
+            BlockedCount = blockedCount,
             HostsCount = hostsCount,
             ProxyCount = proxyCount,
             ZapretCount = zapretCount,
@@ -620,6 +652,58 @@ public static class ConnectionAnalysisService
         };
 
         return (details, summary);
+    }
+
+    private static VpnEgress? TryObservedExit(RawSocketInfo socket,
+        Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> observed)
+    {
+        if (socket.LocalPort <= 0 || socket.RemotePort <= 0 || !IPAddress.TryParse(socket.LocalAddress, out var local) ||
+            !IPAddress.TryParse(socket.RemoteAddress, out var remote)) return null;
+        var protocol = socket.Protocol.StartsWith("UDP", StringComparison.Ordinal) ? "UDP" : "TCP";
+        var key = new VpnObservedRoutes.Socket(protocol, VpnObservedRoutes.Endpoint(local, socket.LocalPort),
+            VpnObservedRoutes.Endpoint(remote, socket.RemotePort));
+        return observed.TryGetValue(key, out var result) ? result.Egress : null;
+    }
+
+    private static void AppendObservedUdp(List<RawSocketInfo> connections, HashSet<int> pids,
+        Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> observed, DateTime now)
+    {
+        var ports = connections.Where(s => s.Protocol.StartsWith("UDP", StringComparison.Ordinal)).Select(s => s.LocalPort).ToHashSet();
+        var udp = observed.Where(item => item.Key.Protocol == "UDP" && ports.Contains(item.Key.Local.Port) &&
+            now - item.Value.SeenAt <= TimeSpan.FromSeconds(60)).ToArray();
+        if (udp.Length == 0) return;
+
+        // Windows only reports bound UDP ports. Attribute a recent TUN observation only if the owner is unambiguous.
+        var bindings = new List<RawSocketInfo>();
+        GetUdpConnections(AF_INET, null, bindings);
+        GetUdpConnections(AF_INET6, null, bindings);
+        var byPort = bindings.ToLookup(s => s.LocalPort);
+        var processStarts = new Dictionary<int, DateTime>();
+        foreach (var (socket, observation) in udp)
+        {
+            var owners = byPort[socket.Local.Port].Where(binding => IPAddress.TryParse(binding.LocalAddress, out var address) &&
+                (address.Equals(IPAddress.Any) && socket.Local.AddressFamily == AddressFamily.InterNetwork ||
+                 address.Equals(IPAddress.IPv6Any) || VpnObservedRoutes.Endpoint(address, socket.Local.Port).Equals(socket.Local)))
+                .Select(s => s.ProcessId).Distinct().Take(2).ToArray();
+            if (owners.Length != 1 || !pids.Contains(owners[0])) continue;
+            int pid = owners[0];
+            if (!processStarts.TryGetValue(pid, out var started))
+            {
+                try
+                {
+                    using var process = Process.GetProcessById(pid);
+                    started = process.StartTime.ToUniversalTime();
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    started = DateTime.MaxValue;
+                }
+                processStarts[pid] = started;
+            }
+            if (started > observation.SeenAt) continue;
+            connections.Add(new RawSocketInfo("UDP", socket.Local.Address.ToString(), socket.Local.Port,
+                socket.Remote.Address.ToString(), socket.Remote.Port, "OBSERVED", pid));
+        }
     }
 
     private static void RankAndSortConnections(List<ConnectionDetailModel> list)
@@ -696,7 +780,18 @@ public static class ConnectionAnalysisService
         return null;
     }
 
-    private static LayerRoutingInfo ResolveRoutingForEndpoint(string remoteIp, List<NetworkAdapterInfo> adapters)
+    private static LayerRoutingInfo ResolveSocketRouting(RawSocketInfo socket, List<NetworkAdapterInfo> adapters,
+        Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> observed)
+    {
+        var route = ResolveRoutingForEndpoint(socket.RemoteAddress, adapters, socket.LocalAddress);
+        if (TryObservedExit(socket, observed) is { } egress)
+            return route with { Egress = egress, IsVpn = egress == VpnEgress.Proxy };
+        if (route.AdapterName.Equals("Nespamfix VPN", StringComparison.OrdinalIgnoreCase))
+            return route with { Egress = VpnEgress.Unknown, IsVpn = false };
+        return route;
+    }
+
+    private static LayerRoutingInfo ResolveRoutingForEndpoint(string remoteIp, List<NetworkAdapterInfo> adapters, string localIp)
     {
         if (IsLocalAddress(remoteIp))
         {
@@ -714,24 +809,29 @@ public static class ConnectionAnalysisService
 
         try
         {
-            if (IPAddress.TryParse(remoteIp, out var ip) && BestInterfaceFor(ip) is uint ifIndex)
+            IPAddress.TryParse(localIp, out var local);
+            if (local?.IsIPv4MappedToIPv6 == true) local = local.MapToIPv4();
+            var matched = adapters.FirstOrDefault(adapter => adapter.Addresses.Contains(local));
+            uint? ifIndex = null;
+            if (matched is not null)
+                ifIndex = local?.AddressFamily == AddressFamily.InterNetworkV6 ? matched.Ipv6Index : matched.Index;
+            else if (IPAddress.TryParse(remoteIp, out var ip) && BestInterfaceFor(ip) is uint best && best > 0)
             {
+                ifIndex = best;
+                matched = adapters.FirstOrDefault(a => a.Index == best || a.Ipv6Index == best);
+            }
+            if (matched is not null)
+            {
+                return new LayerRoutingInfo
                 {
-                    var matched = adapters.FirstOrDefault(a => a.Index == ifIndex || a.Ipv6Index == ifIndex);
-                    if (matched is not null)
-                    {
-                        return new LayerRoutingInfo
-                        {
-                            AdapterName = matched.Name,
-                            AdapterDescription = matched.Description,
-                            AdapterType = matched.Type,
-                            IsVpn = matched.IsVpn,
-                            InterfaceIndex = ifIndex,
-                            Gateway = matched.Gateways,
-                            Details = $"Исходящий маршрут через [{matched.Type}] {matched.Name} (шлюз: {matched.Gateways})"
-                        };
-                    }
-                }
+                    AdapterName = matched.Name,
+                    AdapterDescription = matched.Description,
+                    AdapterType = matched.Type,
+                    IsVpn = matched.IsVpn,
+                    InterfaceIndex = ifIndex ?? matched.Index,
+                    Gateway = matched.Gateways,
+                    Details = $"Интерфейс сокета: {matched.Name} ({matched.Type})"
+                };
             }
         }
         catch (Exception ex)
@@ -812,7 +912,7 @@ public static class ConnectionAnalysisService
         int cpuCores = Math.Max(1, Environment.ProcessorCount);
 
 
-        var routeCache = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var observed = VpnRuntime.Instance.ReadObservedRoutes();
         var activePidKeys = new HashSet<(int Pid, long StartTicks)>();
         var activePids = new HashSet<int>();
 
@@ -892,6 +992,8 @@ public static class ConnectionAnalysisService
 
             bool hasVpn = false;
             bool hasDirect = false;
+            bool hasUnconfirmed = false;
+            bool hasBlocked = false;
             bool hasZapret = false;
             bool hasProxy = false;
             bool hasHosts = false;
@@ -901,15 +1003,15 @@ public static class ConnectionAnalysisService
             foreach (var s in sockets)
             {
                 bool external = !IsLocalAddress(s.RemoteAddress) && s.State != "LISTENING";
+                bool direct = false;
                 if (external)
                 {
-                    if (!routeCache.TryGetValue(s.RemoteAddress, out bool viaVpn))
-                    {
-                        viaVpn = ResolveRoutingForEndpoint(s.RemoteAddress, adapters).IsVpn;
-                        routeCache[s.RemoteAddress] = viaVpn;
-                    }
-                    if (viaVpn) hasVpn = true;
-                    else hasDirect = true;
+                    var route = ResolveSocketRouting(s, adapters, observed);
+                    hasVpn |= route.IsVpn;
+                    hasUnconfirmed |= route.Egress == VpnEgress.Unknown;
+                    hasBlocked |= route.Egress == VpnEgress.Block;
+                    direct = !route.IsVpn && route.Egress is not (VpnEgress.Unknown or VpnEgress.Block);
+                    hasDirect |= direct;
                 }
 
                 if (IsLocalAddress(s.RemoteAddress) && s.RemotePort == tgWsPort)
@@ -917,7 +1019,7 @@ public static class ConnectionAnalysisService
                     hasProxy = true;
                 }
 
-                if (isZapretRunning && external && !hasZapret &&
+                if (isZapretRunning && direct && !hasZapret &&
                     ZapretTrafficMatcher.Match(s.Protocol, s.RemoteAddress, s.RemotePort, "", ZapretDirectory, zapretConfigName).Handled)
                 {
                     hasZapret = true;
@@ -962,9 +1064,14 @@ public static class ConnectionAnalysisService
             var icon = GetIconForProcess(exePath);
 
             var modifiers = new List<string>();
-            if (hasZapret) modifiers.Add("Zapret");
+            if (hasZapret) modifiers.Add("Правило Zapret");
             if (hasProxy) modifiers.Add("TgWsProxy");
             if (hasHosts) modifiers.Add("hosts");
+            var routes = new List<string>();
+            if (hasVpn) routes.Add("VPN");
+            if (hasDirect) routes.Add("Напрямую");
+            if (hasUnconfirmed) routes.Add("TUN · выход не подтверждён");
+            if (hasBlocked) routes.Add("Заблокировано");
 
             result.Add(new SystemProcessActivityModel
             {
@@ -977,7 +1084,7 @@ public static class ConnectionAnalysisService
                 BytesPerSec = procBytesPerSec,
                 TotalBytes = procTotalBytes,
                 SocketsCount = sockets.Count,
-                PrimaryRoute = hasVpn && hasDirect ? "VPN и напрямую" : hasVpn ? "VPN" : hasDirect ? "Напрямую" : "Локально",
+                PrimaryRoute = routes.Count > 0 ? string.Join(" / ", routes) : "Локально",
                 RouteModifiers = modifiers
             });
         }
@@ -1112,6 +1219,7 @@ public static class ConnectionAnalysisService
                     IsVpn = isVpn,
                     IsDefaultGateway = isDefault,
                     IpAddresses = string.IsNullOrEmpty(unicast) ? "Нет IPv4" : unicast,
+                    Addresses = ipProps.UnicastAddresses.Select(u => VpnObservedRoutes.Endpoint(u.Address, 0).Address).ToArray(),
                     Gateways = string.IsNullOrEmpty(gateways) ? "-" : gateways,
                     DnsServers = string.IsNullOrEmpty(dns) ? "-" : dns,
                     Status = nic.OperationalStatus == OperationalStatus.Up ? "Подключено" : "Отключено"

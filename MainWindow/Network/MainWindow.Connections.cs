@@ -343,7 +343,7 @@ public partial class MainWindow
     {
         "zapret" => c.PacketFilter.IsZapretActive,
         "vpn" => c.IsExternal && c.Routing.IsVpn,
-        "direct" => c.IsExternal && !c.Routing.IsVpn,
+        "direct" => c.IsExternal && c.PrimaryRoute == "Прямой",
         "proxy" => c.Proxy.HasProxy,
         "hosts" => c.Dns.IsHosts,
         _ => c.IsExternal || _connShowLocal || c.Proxy.HasProxy
@@ -362,7 +362,7 @@ public partial class MainWindow
             .ThenBy(c => c.LocalPort)
             .ToList();
         string signature = string.Join(";", visible.Select(c =>
-            $"{ConnKey(c)}{c.State}{c.Dns.Domain}{c.Routing.AdapterName}{c.PacketFilter.IsZapretActive}{c.Proxy.HasProxy}"))
+            $"{ConnKey(c)}{c.State}{c.Dns.Domain}{c.Routing.AdapterName}{c.Routing.Egress}{c.PacketFilter.IsZapretActive}{c.Proxy.HasProxy}"))
             + $"|{_connFilter}|{_connShowLocal}|{all.Count}|{_connLastSummary.InternetCount}|{string.Join(",", _connLastSummary.StateCounts.Select(k => k.Key + k.Value))}";
         var primary = PickPrimaryConnection(all);
         signature += "|" + (primary is null ? "" : ConnKey(primary));
@@ -375,7 +375,9 @@ public partial class MainWindow
 
         ConnAppContent.Children.Add(FaqGroupHeader("СЕЙЧАС"));
         var summary = new StackPanel();
-        string routes = $"VPN: {s.VpnCount} · напрямую: {s.DirectCount} · через Zapret: {s.ZapretCount}" + (s.ProxyCount > 0 ? $" · через TgWsProxy: {s.ProxyCount}" : "");
+        string routes = $"VPN: {s.VpnCount} · напрямую: {s.DirectCount} · по правилам Zapret: {s.ZapretCount}" + (s.ProxyCount > 0 ? $" · через TgWsProxy: {s.ProxyCount}" : "");
+        if (s.UnconfirmedCount > 0) routes += $" · выход не подтверждён: {s.UnconfirmedCount}";
+        if (s.BlockedCount > 0) routes += $" · заблокировано: {s.BlockedCount}";
         summary.Children.Add(ConnInfoRow("LucideActivity", $"В интернет: {s.InternetCount}", routes, s.LocalCount > 0 ? $"локальных: {s.LocalCount}" : null));
         summary.Children.Add(FaqSeparator());
         int tcpTotal = s.StateCounts.Values.Sum();
@@ -536,30 +538,28 @@ public partial class MainWindow
 
         string appName = _selectedConnApp?.DisplayName ?? c.ProcessName;
         Step("LucideLayoutGrid", appName);
-        if (c.PacketFilter.IsZapretActive) Step("LucideLayers", "Zapret");
+        if (c.Routing.Egress != VpnEgress.None) Step("LucideShield", "TUN Nespamfix");
         if (c.Proxy.HasProxy) Step("TelegramLogoIcon", $"TgWsProxy :{c.Proxy.ProxyPort}");
+        else if (c.Routing.Egress == VpnEgress.Direct) Step("LucideGlobe", "Xray напрямую");
+        else if (c.Routing.Egress == VpnEgress.Proxy) Step("LucideShield", "VPN-сервер");
+        else if (c.Routing.Egress == VpnEgress.Block) Step("LucideCircleAlert", "Заблокировано Xray");
+        else if (c.Routing.Egress == VpnEgress.Unknown) Step("LucideCircleAlert", "Выход не подтверждён");
         else if (c.Routing.IsVpn) Step("LucideShield", $"VPN «{c.Routing.AdapterName}»");
         else Step(c.Routing.AdapterType == "Wi-Fi" ? "LucideWifi" : "LucideGlobe", $"Напрямую · {c.Routing.AdapterName}");
+        if (c.PacketFilter.IsZapretActive) Step("LucideLayers", "Совпадение с Zapret");
         Step("LucideActivity", string.IsNullOrEmpty(c.Dns.Domain) ? c.RemoteAddress : c.Dns.Domain);
         card.Children.Add(chain);
 
-        string route = c.Proxy.HasProxy
-            ? "через TgWsProxy, он сам доставляет трафик до Telegram"
-            : c.Routing.IsVpn
-                ? $"через VPN «{c.Routing.AdapterName}», провайдер видит только VPN"
-                : $"напрямую через «{c.Routing.AdapterName}», без VPN";
-        string zapret = c.PacketFilter.ServiceStatus == "Остановлен"
-            ? ""
-            : c.PacketFilter.IsZapretActive
-                ? " Zapret обходит для него блокировку."
-                : " Zapret его не трогает.";
-        card.Children.Add(FaqText($"{appName} обменивается данными с {target} {route}.{zapret}", 13, primary: false, top: 6));
+        string route = c.Proxy.HasProxy ? "Локальное соединение через TgWsProxy." : ConnExitDescription(c);
+        string zapret = c.PacketFilter.ServiceStatus == "Остановлен" || c.Routing.Egress is VpnEgress.Proxy or VpnEgress.Unknown or VpnEgress.Block
+            ? "" : c.PacketFilter.IsZapretActive ? " Адрес подходит под правила Zapret." : " Совпадений с правилами Zapret не найдено.";
+        card.Children.Add(FaqText(route + zapret, 13, primary: false, top: 6));
 
         string key = ConnKey(c);
         var note = FaqText(_connActionNotes.GetValueOrDefault(key, ""), 12.5, primary: false, top: 8);
         note.Visibility = string.IsNullOrEmpty(note.Text) ? Visibility.Collapsed : Visibility.Visible;
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        if (c.IsExternal)
+        if (c.IsExternal && c.PrimaryRoute == "Прямой")
             actions.Children.Add(ConnExcludeButton(c, note, key));
         card.Children.Add(actions);
         card.Children.Add(note);
@@ -584,6 +584,7 @@ public partial class MainWindow
         "SYN_SENT" => "подключаются",
         "SYN_RCVD" => "входящие",
         "FIN_WAIT1" or "FIN_WAIT2" or "LAST_ACK" or "CLOSING" => "завершаются",
+        "OBSERVED" => "недавний поток",
         _ => state.ToLowerInvariant()
     };
 
@@ -615,9 +616,9 @@ public partial class MainWindow
         var tags = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         if (key == _connPrimaryKey) tags.Children.Add(ConnTag("главное"));
         if (c.Proxy.HasProxy) tags.Children.Add(ConnTag("TgWsProxy"));
-        else if (c.IsExternal) tags.Children.Add(ConnTag(c.Routing.IsVpn ? "VPN" : "Напрямую"));
+        else if (c.IsExternal) tags.Children.Add(ConnTag(c.PrimaryRoute));
         else tags.Children.Add(ConnTag("Локально"));
-        if (c.PacketFilter.IsZapretActive) tags.Children.Add(ConnTag("Zapret"));
+        if (c.PacketFilter.IsZapretActive) tags.Children.Add(ConnTag("Правило Zapret"));
         if (c.Dns.IsHosts) tags.Children.Add(ConnTag("hosts"));
         Grid.SetColumn(tags, 1);
         grid.Children.Add(tags);
@@ -664,7 +665,7 @@ public partial class MainWindow
         {
             string zapret = c.PacketFilter.ServiceStatus == "Остановлен"
                 ? "Zapret не запущен"
-                : (c.PacketFilter.IsZapretActive ? "Обрабатывает: " : "Не обрабатывает: ") + c.PacketFilter.MatchedRule;
+                : c.PacketFilter.MatchedRule;
             steps.Children.Add(ConnStep("LucideLayers", "Zapret", zapret));
         }
 
@@ -673,11 +674,7 @@ public partial class MainWindow
 
         if (c.IsExternal)
         {
-            string exit = c.Routing.IsVpn
-                ? $"Через VPN-адаптер «{c.Routing.AdapterName}»"
-                : $"Напрямую через «{c.Routing.AdapterName}» ({c.Routing.AdapterType})";
-            if (!string.IsNullOrEmpty(c.Routing.Gateway) && c.Routing.Gateway != "-") exit += $" · шлюз {c.Routing.Gateway}";
-            steps.Children.Add(ConnStep(c.Routing.IsVpn ? "LucideShield" : "LucideWifi", "Выход в сеть", exit));
+            steps.Children.Add(ConnStep(c.Routing.IsVpn ? "LucideShield" : "LucideWifi", "Выход в сеть", ConnExitDescription(c)));
         }
 
         steps.Children.Add(ConnStep("LucideActivity", "Соединение",
@@ -706,13 +703,23 @@ public partial class MainWindow
         note.Margin = new Thickness(44, 8, 0, 0);
         note.Visibility = string.IsNullOrEmpty(note.Text) ? Visibility.Collapsed : Visibility.Visible;
 
-        if (c.IsExternal)
+        if (c.IsExternal && c.PrimaryRoute == "Прямой")
             actions.Children.Add(ConnExcludeButton(c, note, key));
 
         steps.Children.Add(actions);
         steps.Children.Add(note);
         return steps;
     }
+
+    private static string ConnExitDescription(ConnectionDetailModel connection) => connection.Routing.Egress switch
+    {
+        VpnEgress.Direct => "Соединение попало в TUN Nespamfix. Xray выбрал прямой выход в сеть.",
+        VpnEgress.Proxy => "Пакеты поступили в TUN Nespamfix. Xray выбрал выход через VPN-сервер.",
+        VpnEgress.Block => "Пакеты поступили в TUN Nespamfix. Xray заблокировал соединение по правилам маршрутизации.",
+        VpnEgress.Unknown => "Windows выбрала TUN Nespamfix. Выход из Xray для этого соединения ещё не подтверждён.",
+        _ when connection.Routing.IsVpn => $"Windows выбрала VPN-адаптер «{connection.Routing.AdapterName}».",
+        _ => $"Напрямую через «{connection.Routing.AdapterName}» ({connection.Routing.AdapterType}).",
+    };
 
     private Button ConnExcludeButton(ConnectionDetailModel c, TextBlock note, string key)
     {

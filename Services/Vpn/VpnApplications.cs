@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Media;
 using Microsoft.Win32;
+using NetFix.Models;
 
 namespace NetFix.Services.Vpn;
 
@@ -12,22 +13,18 @@ internal sealed record VpnApplication(string Name, string Image, string? Display
 
 internal static class VpnApplications
 {
-    public static VpnApplication[] List(IEnumerable<string> additionalFiles)
+    public static (VpnApplication[] Applications, ProcessItemModel[] Running, Dictionary<int, int> Parents) List(IEnumerable<string> additionalFiles)
     {
         var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in additionalFiles)
             if (IsLocalExecutable(path) && File.Exists(path)) images.Add(path);
-        foreach (var process in Process.GetProcesses())
+        var running = ConnectionAnalysisService.GetRoutingProcessGroups()
+            .Where(group => group.ExecutablePaths.Any(path => IsLocalExecutable(path) && !IsWindowsBinary(path)))
+            .ToArray();
+        foreach (var group in running)
         {
-            using (process)
-            {
-                try
-                {
-                    if (process.MainModule?.FileName is { } path && !IsWindowsBinary(path))
-                        images.Add(path);
-                }
-                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
-            }
+            foreach (var path in group.ExecutablePaths.Where(path => IsLocalExecutable(path) && !IsWindowsBinary(path)))
+                images.Add(path);
         }
         foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
         {
@@ -47,9 +44,10 @@ internal static class VpnApplications
         AddDiscordFamily(images, "Discord");
         AddDiscordFamily(images, "DiscordCanary");
         AddDiscordFamily(images, "DiscordPTB");
-        return images.Select(Describe)
+        var applications = images.Select(Describe)
             .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(item => item.Image, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        return (applications, running, VpnProcessTree.ReadParentIds());
     }
 
     internal static bool IsLocalExecutable(string path) => Path.IsPathFullyQualified(path) &&

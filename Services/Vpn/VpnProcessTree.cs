@@ -33,6 +33,9 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
     private sealed record Image(long CreationTime, string Path);
     private sealed record Member(Image Image, string? RootDirectory);
 
+    internal static Dictionary<int, int> ReadParentIds() =>
+        Snapshot().Values.ToDictionary(entry => (int)entry.Pid, entry => (int)entry.ParentPid);
+
     // Called sequentially by the connection tracker. A failed snapshot is reported to the caller.
     public string[] ReadDescendantPaths()
     {
