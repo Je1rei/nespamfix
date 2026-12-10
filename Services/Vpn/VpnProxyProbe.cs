@@ -17,7 +17,7 @@ internal static class VpnProxyProbe
     private static readonly Uri GoogleCheck = new("https://www.gstatic.com/generate_204");
     private static readonly Uri CloudflareCheck = new("https://www.cloudflare.com/cdn-cgi/trace");
 
-    public static async Task<long?> MeasureAsync(string corePath, string link, CancellationToken token)
+    public static async Task<long?> MeasureAsync(string corePath, string link, VpnDnsProvider? guardedDns, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
@@ -26,7 +26,9 @@ internal static class VpnProxyProbe
         {
             int port = VpnRuntime.PickLoopbackPort();
             var credentials = new NetworkCredential("probe", Guid.NewGuid().ToString("N"));
-            var configuration = BuildConfig(link, port, credentials);
+            var proxy = VpnProfiles.ParseServer(link);
+            var configuration = BuildConfig(proxy, port, credentials);
+            if (guardedDns is { } provider) VpnProfiles.ConfigureGuardedServerDns(configuration, proxy, provider);
             using var job = new EngineJob();
             using var process = new Process
             {
@@ -113,7 +115,7 @@ internal static class VpnProxyProbe
         }
     }
 
-    private static JsonObject BuildConfig(string link, int port, NetworkCredential credentials) =>
+    private static JsonObject BuildConfig(JsonObject proxy, int port, NetworkCredential credentials) =>
         new()
         {
             ["log"] = new JsonObject { ["loglevel"] = "none" },
@@ -129,7 +131,7 @@ internal static class VpnProxyProbe
                     udp = false,
                 },
             })),
-            ["outbounds"] = new JsonArray(VpnProfiles.ParseServer(link)),
+            ["outbounds"] = new JsonArray(proxy),
         };
 
     private static async Task WaitForListenerAsync(Process process, int port, CancellationToken token)

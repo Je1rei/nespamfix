@@ -426,21 +426,25 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         if (sender is not FrameworkElement { Tag: ServerGroup group }) return;
         await RunServerActionAsync("Проверка задержки через прокси…", async token =>
         {
-            var corePath = _runtime.CurrentCorePath;
+            var corePath = _runtime.ProbeCorePath;
             if (!File.Exists(corePath)) return "Ядро Xray не найдено.";
+            bool armed = await _runtime.IsKillSwitchArmedAsync(token);
+            VpnDnsProvider? guardedDns = armed ? _settings.DnsProvider : null;
             var links = _settings.Subscriptions.Where(item => item.Source == group.Source)
                 .SelectMany(item => item.Servers).Distinct(StringComparer.Ordinal).ToArray();
             var results = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
             await Parallel.ForEachAsync(links, new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = 4 },
                 async (link, cancellation) =>
                 {
-                    var latency = await VpnProxyProbe.MeasureAsync(corePath, link, cancellation);
+                    var latency = await VpnProxyProbe.MeasureAsync(corePath, link, guardedDns, cancellation);
                     results[link] = latency is long milliseconds ? $"{milliseconds} мс" : "нет ответа";
                 });
             foreach (var (link, delay) in results) _latencies[link] = delay;
             _expansion[group.Source] = true;
             group.Expanded = true;
             var available = results.Values.Count(value => value != "нет ответа");
+            if (available == 0 && armed && !_runtime.IsConnected)
+                return "Серверы не ответили. После обрыва активен киллсвитч. Снимите блокировку в настройках VPN для повторной проверки.";
             return $"Ответили через прокси: {available} из {links.Length}.";
         });
     }

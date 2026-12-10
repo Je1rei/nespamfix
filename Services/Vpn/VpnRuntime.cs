@@ -50,12 +50,13 @@ internal sealed class VpnRuntime
     }
 
     public static VpnRuntime Instance { get; } = new();
-    public bool IsConnected => _core is { HasExited: false } && _permit is { HasExited: false };
+    public bool IsConnected => ConnectedServer is not null && _core is { HasExited: false } && _permit is { HasExited: false };
     public string? ConnectedServer { get; private set; }
     public VpnAppMode? ConnectedAppMode { get; private set; }
     public long? ConnectionLatencyMs => Interlocked.Read(ref _connectionLatency) is var delay && delay >= 0 ? delay : null;
     public string CoreVersion => ReadVersion(VersionFile) ?? BundledVersion;
     internal string CurrentCorePath => FindCore(ReadVersion(VersionFile));
+    internal string ProbeCorePath => _connection?.CorePath ?? CurrentCorePath;
     public event Action<string>? StatusChanged;
     public event Action? LatencyChanged;
 
@@ -69,6 +70,7 @@ internal sealed class VpnRuntime
             _ => "все приложения",
         };
         ServiceDebugLog.Write("vpn", $"Включение VPN через TUN, режим: {mode}.");
+        bool releaseOnFailure = false;
         try
         {
             await StopProcessesAsync();
@@ -78,10 +80,12 @@ internal sealed class VpnRuntime
                 throw new InvalidOperationException($"Сейчас трафик идёт через «{anotherVpn}». Отключите в нём режим TUN и повторите подключение.");
             }
 
+            bool preserveBlock = options.KillSwitchEnabled && await IsKillSwitchArmedAsync(token);
+            releaseOnFailure = !preserveBlock;
             var coreVersion = ReadVersion(VersionFile);
             try
             {
-                await ConnectWithCoreAsync(FindCore(coreVersion), options, token);
+                await ConnectWithCoreAsync(FindCore(coreVersion), options, preserveBlock, token);
             }
             catch (Exception ex) when (coreVersion is not null && ex is not OperationCanceledException)
             {
@@ -93,7 +97,7 @@ internal sealed class VpnRuntime
                     WriteTextAtomically(VersionFile, previous);
                 File.Delete(PreviousFile);
                 StatusChanged?.Invoke("Возвращаю предыдущее ядро Xray");
-                await ConnectWithCoreAsync(FindCore(previous), options, token);
+                await ConnectWithCoreAsync(FindCore(previous), options, preserveBlock, token);
             }
             ConnectedServer = options.ActiveServer;
             ConnectedAppMode = options.AppMode;
@@ -109,7 +113,11 @@ internal sealed class VpnRuntime
         catch (Exception ex)
         {
             ServiceDebugLog.Write("vpn", $"Подключение завершилось ошибкой ({ex.GetType().Name}).");
-            await StopProcessesAsync();
+            try { await StopProcessesAsync(); }
+            finally
+            {
+                if (releaseOnFailure) await ReleaseProtectionAsync();
+            }
             throw;
         }
         finally { _operation.Release(); }
@@ -117,7 +125,7 @@ internal sealed class VpnRuntime
 
     private int _probePort;
 
-    private async Task ConnectWithCoreAsync(string corePath, VpnOptions options, CancellationToken token)
+    private async Task ConnectWithCoreAsync(string corePath, VpnOptions options, bool preserveBlock, CancellationToken token)
     {
         if (!File.Exists(corePath) || !File.Exists(Guard))
             throw new InvalidOperationException("В сборке отсутствуют Xray или сетевой фильтр.");
@@ -146,7 +154,7 @@ internal sealed class VpnRuntime
             await File.WriteAllTextAsync(configPath, document.ToJsonString(), token);
             await RunCheckedAsync(corePath, ["run", "-test", "-config", configPath],
                 "Xray отклонил конфигурацию", token, assets);
-            if (options.KillSwitchEnabled)
+            if (preserveBlock)
                 await ArmAsync(connection, descendants, token);
             else
                 await RunCheckedAsync(Guard, ["disarm"], "Не удалось выключить киллсвитч", token);
@@ -178,6 +186,14 @@ internal sealed class VpnRuntime
                 await Task.Delay(150, timeout.Token);
             }
             ServiceDebugLog.Write("vpn", $"Адаптер VPN поднялся за {stage.ElapsedMilliseconds} мс.");
+            var permitInfo = StartInfo(Guard,
+                ["permit", interfaceIndex.ToString(CultureInfo.InvariantCulture), _core.Id.ToString(CultureInfo.InvariantCulture),
+                 .. (options.KillSwitchEnabled && connection.Mode == "except" && applications.Length > 0 ? new[] { "except-dns" } : [])]);
+            permitInfo.RedirectStandardInput = true;
+            _permit = Process.Start(permitInfo) ?? throw new InvalidOperationException("Не удалось открыть интерфейс VPN.");
+            if (await _permit.StandardOutput.ReadLineAsync(timeout.Token) != "OK")
+                throw new InvalidOperationException("Windows не подтвердила настройку фильтров VPN.");
+
             stage.Restart();
             StatusChanged?.Invoke("Проверка через VPN…");
             using (var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
@@ -196,13 +212,8 @@ internal sealed class VpnRuntime
                 ServiceDebugLog.Write("vpn", $"Проверка через VPN завершилась за {stage.ElapsedMilliseconds} мс ({check.Site}).");
             }
 
-            var permitInfo = StartInfo(Guard,
-                ["permit", interfaceIndex.ToString(CultureInfo.InvariantCulture), _core.Id.ToString(CultureInfo.InvariantCulture),
-                 .. (connection.Mode == "except" && applications.Length > 0 ? new[] { "except-dns" } : [])]);
-            permitInfo.RedirectStandardInput = true;
-            _permit = Process.Start(permitInfo) ?? throw new InvalidOperationException("Не удалось открыть интерфейс VPN.");
-            if (await _permit.StandardOutput.ReadLineAsync(timeout.Token) != "OK")
-                throw new InvalidOperationException("Windows не подтвердила настройку фильтров VPN.");
+            if (options.KillSwitchEnabled && !preserveBlock)
+                await ArmAsync(connection, descendants, timeout.Token);
         }
         finally { File.Delete(configPath); }
     }
@@ -213,9 +224,11 @@ internal sealed class VpnRuntime
         try
         {
             bool hadVpnSession = _core is not null;
-            await StopProcessesAsync();
-            if (release)
-                await RunCheckedAsync(Guard, ["release"], "Не удалось снять блокировку", token);
+            try { await StopProcessesAsync(); }
+            finally
+            {
+                if (release) await ReleaseProtectionAsync();
+            }
             if (hadVpnSession) ServiceDebugLog.Write("vpn", "VPN выключен.");
             if (release) ServiceDebugLog.Write("vpn", "Текущая блокировка киллсвитча снята.");
         }
@@ -229,11 +242,14 @@ internal sealed class VpnRuntime
         {
             // While connected the preference belongs to the next connection.
             if (IsConnected || enabled) return;
-            await StopProcessesAsync();
-            await RunCheckedAsync(Guard, ["release"], "Не удалось снять блокировку", token);
+            try { await StopProcessesAsync(); }
+            finally { await ReleaseProtectionAsync(); }
         }
         finally { _operation.Release(); }
     }
+
+    private static Task ReleaseProtectionAsync() =>
+        RunCheckedAsync(Guard, ["release"], "Не удалось снять блокировку", CancellationToken.None);
 
     public bool HasDeferredSettings(VpnOptions options)
     {

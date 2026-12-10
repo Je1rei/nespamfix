@@ -278,13 +278,7 @@ public partial class MainWindow
             });
     }
 
-    private void RestartApp()
-    {
-        var path = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(path)) return;
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "--restarted") { UseShellExecute = true });
-        ExitApp();
-    }
+    private void RestartApp() => ExitApp(restart: true);
 
     private static readonly string[] HomeBackgrounds = ["Globe", "Cube", "Heart", "Skull", "Knot"];
 

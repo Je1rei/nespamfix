@@ -15,11 +15,11 @@ public class ZapretConfigService
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, Process> RunningTestProcesses = new();
     private const string LegacyServiceError =
-        "В Windows зарегистрирована служба «zapret» из другой установки. Штатный скрипт проверки требует, чтобы этой службы не было, даже если она остановлена. Для обычной проверки используйте отдельную среду без этой службы.";
+        "Проверку блокирует служба «zapret» из другой установки. Чтобы продолжить, остановите и удалите её.";
 
     internal static string? CheckStockTestConflict()
     {
-        return ZapretServiceController.ServiceExists("zapret") ? LogStockTestFailure(LegacyServiceError) : null;
+        return ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName) ? LogStockTestFailure(LegacyServiceError) : null;
     }
 
     private static string LogStockTestFailure(string message)

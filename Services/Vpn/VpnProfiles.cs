@@ -306,6 +306,32 @@ internal static class VpnProfiles
         .Where(name => Regex.IsMatch(name, @"^[\p{L}\p{N} _().+-]{1,120}\.exe$", RegexOptions.IgnoreCase))
         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
+    internal static void ConfigureGuardedServerDns(JsonObject config, JsonObject proxy, VpnDnsProvider provider)
+    {
+        string host = proxy["settings"]!["vnext"]![0]!["address"]!.GetValue<string>().TrimEnd('.');
+        if (!host.Contains('.') || IPAddress.TryParse(host.Trim('[', ']'), out _) ||
+            host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)) return;
+
+        // Only resolve the proxy itself directly. Application DNS keeps using the tunnel's rules.
+        string resolver = provider == VpnDnsProvider.Google ? "8.8.8.8" : "1.1.1.1";
+        proxy["streamSettings"]!["sockopt"] = new JsonObject
+        {
+            ["domainStrategy"] = "ForceIP",
+            ["happyEyeballs"] = new JsonObject { ["tryDelayMs"] = 250, ["interleave"] = 1, ["maxConcurrentTry"] = 2 },
+        };
+        config["dns"] = new JsonObject
+        {
+            ["useSystemHosts"] = true,
+            ["disableFallbackIfMatch"] = true,
+            ["servers"] = new JsonArray(new JsonObject
+            {
+                ["address"] = $"https+local://{resolver}/dns-query",
+                ["domains"] = new JsonArray($"full:{host}"),
+                ["skipFallback"] = true,
+            }, "localhost"),
+        };
+    }
+
     public static JsonObject BuildConfig(VpnOptions options, int localPort, bool useTun)
         => BuildConfig(options, localPort, useTun, []);
 
@@ -374,13 +400,15 @@ internal static class VpnProfiles
         }
         else if (routing?.GlobalProxy == false)
             rules.Add(new JsonObject { ["type"] = "field", ["network"] = "tcp,udp", ["outboundTag"] = "direct" });
-        return new JsonObject
+        var config = new JsonObject
         {
             ["log"] = new JsonObject { ["loglevel"] = "warning" },
             ["inbounds"] = inbounds,
             ["outbounds"] = new JsonArray(proxy, Outbound("direct", "freedom"), Outbound("block", "blackhole")),
             ["routing"] = new JsonObject { ["domainStrategy"] = routing?.DomainStrategy ?? "IPIfNonMatch", ["rules"] = rules },
         };
+        if (options.KillSwitchEnabled) ConfigureGuardedServerDns(config, proxy, options.DnsProvider);
+        return config;
 
         void AppendRules(IEnumerable<string> entries, string target)
         {

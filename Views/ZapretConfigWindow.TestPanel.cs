@@ -85,7 +85,7 @@ public partial class ZapretConfigWindow
     {
         var configToTest = !string.IsNullOrEmpty(configName) ? configName
             : !string.IsNullOrEmpty(_selectedConfig) ? _selectedConfig : _cache?.CurrentConfig;
-        if (_cache is null || string.IsNullOrEmpty(configToTest) || _singleTestRunning) return;
+        if (_cache is null || string.IsNullOrEmpty(configToTest) || _singleTestRunning || _legacyServiceRemovalInProgress) return;
 
         var config = FindConfig(configToTest);
         int run = ++_singleTestRun;
@@ -98,6 +98,7 @@ public partial class ZapretConfigWindow
             ? "Конфиг из мода"
             : $"Прошлая проверка: {config.SuccessCount}/{config.TotalTests} · {config.PingText}";
         TestLogBox.Document.Blocks.Clear();
+        RemoveLegacyServiceBtn.Visibility = Visibility.Collapsed;
         SaveTestResultBtn.Visibility = Visibility.Hidden;
         SetTestProgress(done, total, NetFix.Services.ThemeService.PrimaryFill);
         PrimaryBtn.IsEnabled = false;
@@ -107,6 +108,7 @@ public partial class ZapretConfigWindow
         if (ZapretConfigService.CheckStockTestConflict() is { } conflict)
         {
             ShowSingleTestBlocked("Проверка недоступна", conflict);
+            RemoveLegacyServiceBtn.Visibility = Visibility.Visible;
             return;
         }
 
@@ -138,6 +140,8 @@ public partial class ZapretConfigWindow
         _singleTestRunning = false;
         PrimaryBtn.IsEnabled = true;
         SecondaryBtn.IsEnabled = true;
+        if (!result.isWorking && ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName))
+            RemoveLegacyServiceBtn.Visibility = Visibility.Visible;
 
         var accent = result.isWorking ? ColorWorking : LogRed;
         SetTestProgress(result.isWorking ? total : done, total, accent);
@@ -146,6 +150,9 @@ public partial class ZapretConfigWindow
         AppendColoredLog(CleanLogLine(result.message), accent, TestLogBox, TestLogScroll);
         ShowSaveTestResultButton();
     }
+
+    private void RemoveLegacyServiceBtn_Click(object sender, RoutedEventArgs e) =>
+        ConfirmLegacyServiceRemoval(singleTest: true);
 
     private void ShowSaveTestResultButton()
     {

@@ -10,6 +10,7 @@ namespace NetFix.Services;
 public static class ZapretServiceController
 {
     public const string SERVICE_NAME = "NespamfixZapret";
+    internal const string LegacyServiceName = "zapret";
     public const int ERROR_SERVICE_ALREADY_RUNNING = 1056;
     public const int ERROR_SERVICE_MARKED_FOR_DELETE = 1072;
 
@@ -107,6 +108,38 @@ public static class ZapretServiceController
             LastError = "Служба zapret помечена на удаление, но Windows её ещё держит. Закройте окно «Службы» (services.msc) или перезагрузите ПК.";
         Log($"RemoveServiceAsync: итог removed={removed}");
         return removed;
+    }
+
+    internal static async Task<string?> RemoveLegacyServiceAsync(CancellationToken ct)
+    {
+        const int serviceMissing = 1060;
+        const int cannotAcceptControl = 1061;
+        const int serviceNotActive = 1062;
+        var (stopCode, _) = await RunScAsync($"stop {LegacyServiceName}", ct);
+        if (stopCode == serviceMissing) return null;
+        if (stopCode == ERROR_SERVICE_MARKED_FOR_DELETE) return await WaitForRemovalAsync();
+        if (stopCode is not (0 or cannotAcceptControl or serviceNotActive))
+            return $"Не удалось остановить службу «zapret» (код {stopCode}).";
+
+        var clock = Stopwatch.StartNew();
+        var state = await QueryStateAsync(LegacyServiceName, ct, quiet: true);
+        while (state != "STOPPED" && clock.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            if (!ServiceExists(LegacyServiceName)) return null;
+            await Task.Delay(250, ct);
+            state = await QueryStateAsync(LegacyServiceName, ct, quiet: true);
+        }
+        if (state != "STOPPED") return "Windows не подтвердила остановку службы «zapret».";
+
+        var (deleteCode, _) = await RunScAsync($"delete {LegacyServiceName}", ct);
+        if (deleteCode == serviceMissing) return null;
+        if (deleteCode is not (0 or ERROR_SERVICE_MARKED_FOR_DELETE))
+            return $"Не удалось удалить службу «zapret» (код {deleteCode}).";
+        return await WaitForRemovalAsync();
+
+        async Task<string?> WaitForRemovalAsync() => await WaitUntilAsync("запись службы zapret удалена",
+            () => !ServiceExists(LegacyServiceName), TimeSpan.FromSeconds(6), ct)
+            ? null : "Служба «zapret» помечена на удаление. Закройте окно «Службы» Windows и повторите проверку.";
     }
 
     public static async Task UnloadDriversAsync(bool delete, CancellationToken ct = default)
@@ -324,7 +357,7 @@ public static class ZapretServiceController
             var oem = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
             using var proc = Process.Start(new ProcessStartInfo
             {
-                FileName = "sc",
+                FileName = Path.Combine(Environment.SystemDirectory, "sc.exe"),
                 Arguments = args,
                 UseShellExecute = false,
                 CreateNoWindow = true,

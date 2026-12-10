@@ -729,8 +729,30 @@ public partial class MainWindow : Window
         _auroraTimer?.Start();
     }
 
-    private void ExitApp()
+    private bool _exitInProgress;
+
+    private async void ExitApp(bool restart = false)
     {
+        if (_exitInProgress) return;
+        _exitInProgress = true;
+        IsEnabled = false;
+        try
+        {
+            if (VpnDetails.IsConnected || VpnDetails.IsArmed || VpnDetails.ConnectionPhase.Length > 0)
+                await Services.Vpn.VpnRuntime.Instance.DisconnectAsync(release: true);
+            if (restart && Environment.ProcessPath is { Length: > 0 } path)
+                Process.Start(new ProcessStartInfo(path, "--restarted") { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            _exitInProgress = false;
+            IsEnabled = true;
+            await VpnDetails.RefreshProtectionAsync(ex.Message);
+            ShowNotification("Не удалось завершить работу", ex.Message, isError: true);
+            return;
+        }
+
+        _forceClose = true;
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         System.Windows.Application.Current.Shutdown();
@@ -3808,11 +3830,7 @@ public partial class MainWindow : Window
         ShowZapretWizard();
     }
 
-    public void ForceExit()
-    {
-        _forceClose = true;
-        System.Windows.Application.Current.Shutdown();
-    }
+    public void ForceExit() => ExitApp();
 
     private void FadeIn()
     {

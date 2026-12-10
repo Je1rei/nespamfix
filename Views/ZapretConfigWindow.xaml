@@ -226,6 +226,8 @@
                         </ScrollViewer>
                     </Border>
                     <Grid Grid.Row="6" Width="336" HorizontalAlignment="Left" Margin="0,12,0,0" Height="28">
+                        <Button x:Name="RemoveLegacyServiceBtn" HorizontalAlignment="Right" Content="Остановить и удалить службу"
+                                Style="{StaticResource PillButton}" Visibility="Collapsed" Click="RemoveLegacyServiceBtn_Click"/>
                         <Button x:Name="SaveTestResultBtn" HorizontalAlignment="Right" MinWidth="112"
                                 Content="Записать результат" Style="{StaticResource PillButton}" Visibility="Hidden"
                                 ToolTip="Конфиг займёт место в списке по итогам этой проверки" Click="SaveTestResultBtn_Click"/>

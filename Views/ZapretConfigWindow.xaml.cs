@@ -234,6 +234,7 @@ public partial class ZapretConfigWindow : Window
 
     private async Task StartTestingAsync()
     {
+        if (_isTesting || _legacyServiceRemovalInProgress) return;
         _isTesting = true;
         _introFromList = false;
         HideListMode();
@@ -245,7 +246,7 @@ public partial class ZapretConfigWindow : Window
 
         if (ZapretConfigService.CheckStockTestConflict() is { } conflict)
         {
-            ShowStockTestFailure("Проверка недоступна", conflict);
+            ShowLegacyServiceConflict(conflict);
             return;
         }
 
@@ -414,7 +415,11 @@ public partial class ZapretConfigWindow : Window
         }
         catch (Exception ex)
         {
-            if (_isTesting) ShowStockTestFailure("Проверка прервалась", ex.Message);
+            if (_isTesting)
+            {
+                if (ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName)) ShowLegacyServiceConflict(ex.Message);
+                else ShowStockTestFailure("Проверка прервалась", ex.Message);
+            }
         }
 
         _isTesting = false;
@@ -434,6 +439,57 @@ public partial class ZapretConfigWindow : Window
         SetMainButton(PrimaryBtn, SecondaryBtn);
         PrimaryBtn.Content = "Повторить тест";
         PrimaryBtn.Visibility = Visibility.Visible;
+    }
+
+    private const string RemoveLegacyServiceText = "Остановить и удалить службу";
+    private bool _legacyServiceRemovalInProgress;
+
+    private void ShowLegacyServiceConflict(string message)
+    {
+        ShowStockTestFailure("Проверка недоступна", message);
+        PrimaryBtn.Content = RemoveLegacyServiceText;
+    }
+
+    private void ConfirmLegacyServiceRemoval(bool singleTest)
+    {
+        if (_legacyServiceRemovalInProgress) return;
+        ShowDeleteConfirmation("Удалить службу «zapret»?",
+            "Nespamfix остановит и удалит службу Windows «zapret» из другой установки. Её файлы останутся на диске. Для запуска через ту установку службу потребуется создать снова.",
+            () => _ = RemoveLegacyServiceAsync(singleTest));
+    }
+
+    private async Task RemoveLegacyServiceAsync(bool singleTest)
+    {
+        _legacyServiceRemovalInProgress = true;
+        PrimaryBtn.IsEnabled = RemoveLegacyServiceBtn.IsEnabled = false;
+        string? error;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        try { error = await ZapretServiceController.RemoveLegacyServiceAsync(timeout.Token); }
+        catch (OperationCanceledException) { error = "Windows не подтвердила удаление службы «zapret» вовремя."; }
+        catch (Exception ex) { error = ex.Message; }
+        finally
+        {
+            _legacyServiceRemovalInProgress = false;
+            PrimaryBtn.IsEnabled = RemoveLegacyServiceBtn.IsEnabled = true;
+        }
+
+        const string ready = "Служба «zapret» удалена. Теперь можно запустить проверку.";
+        if (singleTest)
+        {
+            if (error is null)
+            {
+                RemoveLegacyServiceBtn.Visibility = Visibility.Collapsed;
+                TestProgressText.Text = "Служба удалена";
+                AppendColoredLog(ready, ColorWorking, TestLogBox, TestLogScroll);
+            }
+            else ShowSingleTestBlocked("Служба не удалена", error);
+        }
+        else if (error is null)
+        {
+            SetStatus("LucideCircleCheck", StatusNeutral, "Служба удалена", ready);
+            PrimaryBtn.Content = "Пройти тест";
+        }
+        else ShowLegacyServiceConflict(error);
     }
 
     private async void SecondaryBtn_Click(object sender, RoutedEventArgs e)
@@ -543,6 +599,12 @@ public partial class ZapretConfigWindow : Window
 
     private async void PrimaryBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (PrimaryBtn.Content?.ToString() == RemoveLegacyServiceText)
+        {
+            ConfirmLegacyServiceRemoval(singleTest: false);
+            return;
+        }
+
         if (PrimaryBtn.Content?.ToString() == "Отмена")
         {
             if (_introFromList && _cache?.HasAnyConfigs == true)
@@ -742,7 +804,11 @@ public partial class ZapretConfigWindow : Window
         };
     }
 
-    private void ShowConfigConfirmDelete(string configName, Action onConfirmed, Action? onClosed = null)
+    private void ShowConfigConfirmDelete(string configName, Action onConfirmed, Action? onClosed = null) =>
+        ShowDeleteConfirmation("Удалить конфиг?",
+            $"Конфиг \u00ab{configName}\u00bb будет удалён из списка. Вернуть можно только повторным тестированием.", onConfirmed, onClosed);
+
+    private void ShowDeleteConfirmation(string title, string message, Action onConfirmed, Action? onClosed = null)
     {
         var overlay = new Border
         {
@@ -768,7 +834,7 @@ public partial class ZapretConfigWindow : Window
 
         var titleBlock = new TextBlock
         {
-            Text = "Удалить конфиг?",
+            Text = title,
             FontSize = 16,
             FontWeight = FontWeights.SemiBold,
             Foreground = NetFix.Services.ThemeService.WhiteBrush,
@@ -778,7 +844,7 @@ public partial class ZapretConfigWindow : Window
 
         var messageBlock = new TextBlock
         {
-            Text = $"Конфиг \u00ab{configName}\u00bb будет удалён из списка. Вернуть можно только повторным тестированием.",
+            Text = message,
             FontSize = 13,
             Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0xA1, 0xA1, 0xAA)),
             TextWrapping = TextWrapping.Wrap,
