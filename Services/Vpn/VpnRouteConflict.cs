@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
 namespace NetFix.Services.Vpn;
@@ -17,11 +18,11 @@ internal static class VpnRouteConflict
 
     public static string? FindActiveIpv4Vpn(string ownAdapterName)
     {
-        if (!OperatingSystem.IsWindows() ||
-            GetBestInterface(FirstDestination, out uint firstIndex) != 0 ||
-            GetBestInterface(SecondDestination, out uint secondIndex) != 0 ||
-            firstIndex == 0 || firstIndex != secondIndex)
-            return null;
+        if (!OperatingSystem.IsWindows()) return null;
+        uint? bestIndex =
+            GetBestInterface(FirstDestination, out uint firstIndex) == 0 && firstIndex != 0 &&
+            GetBestInterface(SecondDestination, out uint secondIndex) == 0 && firstIndex == secondIndex
+                ? firstIndex : null;
 
         try
         {
@@ -32,7 +33,10 @@ internal static class VpnRouteConflict
                     !LooksLikeVpn(adapter.Description, adapter.NetworkInterfaceType))
                     continue;
 
-                if (adapter.GetIPProperties().GetIPv4Properties()?.Index == firstIndex)
+                var properties = adapter.GetIPProperties();
+                // A competing default route can remain installed even when Windows picks Ethernet for our samples.
+                if ((bestIndex.HasValue && properties.GetIPv4Properties()?.Index == bestIndex.Value) ||
+                    properties.GatewayAddresses.Any(gateway => gateway.Address.AddressFamily == AddressFamily.InterNetwork))
                     return adapter.Name;
             }
         }

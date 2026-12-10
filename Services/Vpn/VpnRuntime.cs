@@ -76,8 +76,8 @@ internal sealed class VpnRuntime
             await StopProcessesAsync();
             if (VpnRouteConflict.FindActiveIpv4Vpn(AdapterName) is { } anotherVpn)
             {
-                ServiceDebugLog.Write("vpn", "Другой VPN уже обслуживает основные маршруты IPv4.");
-                throw new InvalidOperationException($"Сейчас трафик идёт через «{anotherVpn}». Отключите в нём режим TUN и повторите подключение.");
+                ServiceDebugLog.Write("vpn", "У другого VPN уже есть маршрут IPv4 по умолчанию.");
+                throw new InvalidOperationException($"Адаптер «{anotherVpn}» уже занял маршрут VPN. Отключите TUN в другом клиенте и повторите подключение.");
             }
 
             bool preserveBlock = options.KillSwitchEnabled && await IsKillSwitchArmedAsync(token);
@@ -212,7 +212,7 @@ internal sealed class VpnRuntime
                 if (result is not { } check)
                 {
                     ServiceDebugLog.Write("vpn", $"Обе проверки через VPN остались без ответа за {stage.ElapsedMilliseconds} мс.");
-                    throw new IOException("Сервер VPN не прошёл проверку HTTPS. Проверьте задержку и выберите другой сервер.");
+                    throw new IOException("TUN запустился, но Xray не получил HTTPS-ответ через него. Подробности в журнале VPN.");
                 }
                 if (windows is not null && await windows is null)
                 {

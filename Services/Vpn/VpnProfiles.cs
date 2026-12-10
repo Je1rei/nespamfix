@@ -306,7 +306,7 @@ internal static class VpnProfiles
         .Where(name => Regex.IsMatch(name, @"^[\p{L}\p{N} _().+-]{1,120}\.exe$", RegexOptions.IgnoreCase))
         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-    internal static void ConfigureGuardedServerDns(JsonObject config, JsonObject proxy, VpnDnsProvider provider)
+    internal static void ConfigureServerDns(JsonObject config, JsonObject proxy, VpnDnsProvider provider)
     {
         string host = proxy["settings"]!["vnext"]![0]!["address"]!.GetValue<string>().TrimEnd('.');
         if (!host.Contains('.') || IPAddress.TryParse(host.Trim('[', ']'), out _) ||
@@ -407,7 +407,7 @@ internal static class VpnProfiles
             ["outbounds"] = new JsonArray(proxy, Outbound("direct", "freedom"), Outbound("block", "blackhole")),
             ["routing"] = new JsonObject { ["domainStrategy"] = routing?.DomainStrategy ?? "IPIfNonMatch", ["rules"] = rules },
         };
-        if (options.KillSwitchEnabled) ConfigureGuardedServerDns(config, proxy, options.DnsProvider);
+        if (useTun || options.KillSwitchEnabled) ConfigureServerDns(config, proxy, options.DnsProvider);
         return config;
 
         void AppendRules(IEnumerable<string> entries, string target)

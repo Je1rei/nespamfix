@@ -28,7 +28,7 @@ internal static class VpnProxyProbe
             var credentials = new NetworkCredential("probe", Guid.NewGuid().ToString("N"));
             var proxy = VpnProfiles.ParseServer(link);
             var configuration = BuildConfig(proxy, port, credentials);
-            if (guardedDns is { } provider) VpnProfiles.ConfigureGuardedServerDns(configuration, proxy, provider);
+            if (guardedDns is { } provider) VpnProfiles.ConfigureServerDns(configuration, proxy, provider);
             using var job = new EngineJob();
             using var process = new Process
             {
