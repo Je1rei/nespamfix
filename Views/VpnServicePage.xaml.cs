@@ -21,12 +21,22 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     private sealed class ServerRow(string link, bool selected, bool connected) : INotifyPropertyChanged
     {
         private readonly (string Name, System.Windows.Media.Imaging.BitmapSource? Flag) _label = VpnServerLabel.Read(VpnProfiles.DisplayName(link));
+        private string? _latency;
         public event PropertyChangedEventHandler? PropertyChanged;
         public string Link { get; } = link;
         public bool Selected { get; private set; } = selected;
         public string Label => _label.Name;
         public ImageSource? Flag => _label.Flag;
-        public string? Latency { get; init; }
+        public string? Latency
+        {
+            get => _latency;
+            set
+            {
+                if (_latency == value) return;
+                _latency = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Latency)));
+            }
+        }
         public string State => connected ? "Подключён" : "";
 
         public void UpdateSelection(bool selected)
@@ -37,10 +47,22 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         }
     }
 
-    private sealed record ServerGroup(VpnSubscription Subscription, string Label, ServerRow[] Servers, int Total, bool ExpandedInitially, string? UpdateInfo)
+    private sealed record ServerGroup(VpnSubscription Subscription, string Label, ServerRow[] Servers, int Total, bool ExpandedInitially,
+        string? UpdateInfo) : INotifyPropertyChanged
     {
+        private bool _expanded = ExpandedInitially;
+        public event PropertyChangedEventHandler? PropertyChanged;
         public string Source => Subscription.Source;
-        public bool Expanded { get; set; } = ExpandedInitially;
+        public bool Expanded
+        {
+            get => _expanded;
+            set
+            {
+                if (_expanded == value) return;
+                _expanded = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Expanded)));
+            }
+        }
         public string Count => $"· {Total}";
         public bool CanRefresh => Source.Length > 0;
         public string? Website => Subscription.Website;
@@ -155,13 +177,13 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         EmptyServers.Visibility = _groups.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    public async Task RefreshProtectionAsync(string? message = null)
+    public async Task RefreshProtectionAsync(string? message = null, bool refreshServers = true)
     {
         try { _armed = await _runtime.IsKillSwitchArmedAsync(_lifetime.Token); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
         catch (Exception ex) { if (string.IsNullOrEmpty(message)) message = ex.Message; }
         if (_lifetime.IsCancellationRequested) return;
-        RefreshServers();
+        if (refreshServers) RefreshServers();
         Render(message);
     }
 
@@ -432,21 +454,37 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
             VpnDnsProvider? guardedDns = armed ? _settings.DnsProvider : null;
             var links = _settings.Subscriptions.Where(item => item.Source == group.Source)
                 .SelectMany(item => item.Servers).Distinct(StringComparer.Ordinal).ToArray();
-            var results = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
-            await Parallel.ForEachAsync(links, new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = 4 },
-                async (link, cancellation) =>
-                {
-                    var latency = await VpnProxyProbe.MeasureAsync(corePath, link, guardedDns, cancellation);
-                    results[link] = latency is long milliseconds ? $"{milliseconds} мс" : "нет ответа";
-                });
-            foreach (var (link, delay) in results) _latencies[link] = delay;
             _expansion[group.Source] = true;
             group.Expanded = true;
-            var available = results.Values.Count(value => value != "нет ответа");
+            Feedback.Visibility = Visibility.Visible;
+            int available = 0;
+            for (int i = 0; i < links.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                string link = links[i];
+                var row = group.Servers.FirstOrDefault(server => server.Link == link);
+                Feedback.Text = $"Проверяю сервер {i + 1} из {links.Length} · ответили {available}";
+                if (row is not null) row.Latency = "проверяю…";
+
+                try
+                {
+                    var latency = await VpnProxyProbe.MeasureAsync(corePath, link, guardedDns, token);
+                    if (latency is long milliseconds)
+                    {
+                        _latencies[link] = $"{milliseconds} мс";
+                        available++;
+                    }
+                    else _latencies[link] = "нет ответа";
+                }
+                finally
+                {
+                    if (row is not null) row.Latency = _latencies.GetValueOrDefault(link);
+                }
+            }
             if (available == 0 && armed && !_runtime.IsConnected)
                 return "Серверы не ответили. После обрыва активен киллсвитч. Снимите блокировку в настройках VPN для повторной проверки.";
             return $"Ответили через прокси: {available} из {links.Length}.";
-        });
+        }, refreshServers: false);
     }
 
     private async Task AutoRefreshAsync()
@@ -541,7 +579,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         return errors.Count == 0 ? $"Обновлено подписок: {updates.Count}." : $"Обновлено: {updates.Count}. С ошибкой: {errors.Count}. {errors[0]}";
     }
 
-    private async Task RunServerActionAsync(string title, Func<CancellationToken, Task<string>> action)
+    private async Task RunServerActionAsync(string title, Func<CancellationToken, Task<string>> action, bool refreshServers = true)
     {
         if (IsBusy) return;
         _busy = true;
@@ -556,7 +594,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
             if (!string.IsNullOrEmpty(message)) ServiceDebugLog.Write("vpn", $"{title} {ServiceDebugLog.Compact(message)}");
             _busy = false;
             ConnectionPhase = "";
-            await RefreshProtectionAsync(message);
+            await RefreshProtectionAsync(message, refreshServers);
         }
     }
 

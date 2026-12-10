@@ -136,6 +136,8 @@ internal sealed class VpnRuntime
         {
             if (FindTun() is not null)
                 throw new InvalidOperationException("Адаптер Nespamfix уже активен. Завершите предыдущий запуск VPN.");
+            if (!preserveBlock)
+                await RunCheckedAsync(Guard, ["disarm"], "Не удалось снять блокировку перед подключением", token);
             _probePort = PickLoopbackPort();
             StatusChanged?.Invoke("Подготовка маршрутов…");
             var assets = await VpnGeoAssets.PrepareAsync(VpnProfiles.RoutingFor(options), corePath, token);
@@ -156,8 +158,6 @@ internal sealed class VpnRuntime
                 "Xray отклонил конфигурацию", token, assets);
             if (preserveBlock)
                 await ArmAsync(connection, descendants, token);
-            else
-                await RunCheckedAsync(Guard, ["disarm"], "Не удалось выключить киллсвитч", token);
             ServiceDebugLog.Write("vpn", $"Проверка конфигурации и подготовка фильтров заняли {stage.ElapsedMilliseconds} мс.");
             stage.Restart();
             StatusChanged?.Invoke("Запуск туннеля…");
@@ -175,16 +175,21 @@ internal sealed class VpnRuntime
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(25));
             int interfaceIndex;
-            while (true)
+            try
             {
-                if (_core.HasExited) throw new InvalidOperationException("Xray завершил запуск с ошибкой.");
-                if (FindTun() is int index)
+                while (true)
                 {
-                    interfaceIndex = index;
-                    break;
+                    if (_core.HasExited) throw new InvalidOperationException("Xray завершил запуск с ошибкой.");
+                    if (FindTun() is int index && !VpnRouteConflict.RoutesBypassAdapter(index))
+                    {
+                        interfaceIndex = index;
+                        break;
+                    }
+                    await Task.Delay(150, timeout.Token);
                 }
-                await Task.Delay(150, timeout.Token);
             }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && FindTun() is not null)
+            { throw new IOException("Windows создала адаптер, но не направила трафик через TUN."); }
             ServiceDebugLog.Write("vpn", $"Адаптер VPN поднялся за {stage.ElapsedMilliseconds} мс.");
             var permitInfo = StartInfo(Guard,
                 ["permit", interfaceIndex.ToString(CultureInfo.InvariantCulture), _core.Id.ToString(CultureInfo.InvariantCulture),
@@ -198,14 +203,21 @@ internal sealed class VpnRuntime
             StatusChanged?.Invoke("Проверка через VPN…");
             using (var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
             {
-                probeTimeout.CancelAfter(TimeSpan.FromSeconds(8));
-                VpnProxyProbe.Result? result;
-                try { result = await VpnProxyProbe.CheckAsync(_probePort, null, probeTimeout.Token); }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested) { result = null; }
+                probeTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+                var proxy = TryCheckAsync(VpnProxyProbe.CheckAsync(_probePort, null, probeTimeout.Token));
+                var windows = options.AppMode == VpnAppMode.All
+                    ? TryCheckAsync(VpnProxyProbe.CheckWindowsTrafficAsync(probeTimeout.Token)) : null;
+                if (windows is not null) await Task.WhenAll(proxy, windows);
+                var result = await proxy;
                 if (result is not { } check)
                 {
                     ServiceDebugLog.Write("vpn", $"Обе проверки через VPN остались без ответа за {stage.ElapsedMilliseconds} мс.");
                     throw new IOException("Сервер VPN не прошёл проверку HTTPS. Проверьте задержку и выберите другой сервер.");
+                }
+                if (windows is not null && await windows is null)
+                {
+                    ServiceDebugLog.Write("vpn", "Xray ответил через прокси, но системный HTTPS-трафик через TUN не прошёл.");
+                    throw new IOException("Сервер VPN ответил, но Windows не смогла отправить HTTPS-трафик через TUN.");
                 }
 
                 SetConnectionLatency(check.Milliseconds);
@@ -214,6 +226,12 @@ internal sealed class VpnRuntime
 
             if (options.KillSwitchEnabled && !preserveBlock)
                 await ArmAsync(connection, descendants, timeout.Token);
+
+            async Task<VpnProxyProbe.Result?> TryCheckAsync(Task<VpnProxyProbe.Result?> check)
+            {
+                try { return await check; }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+            }
         }
         finally { File.Delete(configPath); }
     }

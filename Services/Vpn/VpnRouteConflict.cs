@@ -10,6 +10,11 @@ internal static class VpnRouteConflict
     private static readonly uint FirstDestination = ToNativeAddress("104.16.0.1");
     private static readonly uint SecondDestination = ToNativeAddress("142.250.0.1");
 
+    public static bool RoutesBypassAdapter(int interfaceIndex) =>
+        OperatingSystem.IsWindows() &&
+        GetBestInterface(FirstDestination, out uint firstIndex) == 0 && firstIndex != interfaceIndex &&
+        GetBestInterface(SecondDestination, out uint secondIndex) == 0 && secondIndex != interfaceIndex;
+
     public static string? FindActiveIpv4Vpn(string ownAdapterName)
     {
         if (!OperatingSystem.IsWindows() ||

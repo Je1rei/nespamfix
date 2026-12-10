@@ -115,6 +115,15 @@ internal static class VpnProxyProbe
         }
     }
 
+    internal static async Task<Result?> CheckWindowsTrafficAsync(CancellationToken token)
+    {
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+        return await CheckSitesAsync(http, token).ConfigureAwait(false);
+    }
+
     private static JsonObject BuildConfig(JsonObject proxy, int port, NetworkCredential credentials) =>
         new()
         {
