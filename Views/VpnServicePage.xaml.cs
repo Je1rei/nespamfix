@@ -103,17 +103,19 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     private ServerGroup[] _groups = [];
     private bool _armed;
     private bool _busy;
+    private string _connectionPhase = "";
     private bool _searchOpen;
     private CancellationTokenSource? _pingCancellation;
     private Task? _pingWork;
 
     public event EventHandler? StateChanged;
-    public bool IsBusy => _busy || SettingsPage.IsBusy;
+    public bool IsBusy => _busy || SettingsPage.IsBusy || IsRecovering;
+    public bool IsRecovering => _runtime.IsRecovering;
     public bool IsConnected => _runtime.IsConnected;
     public bool IsArmed => _armed;
     public bool KillSwitchConfigured => _settings.KillSwitchEnabled;
     public long? ConnectionLatencyMs => _runtime.ConnectionLatencyMs;
-    public string ConnectionPhase { get; private set; } = "";
+    public string ConnectionPhase => IsRecovering ? "Восстановление VPN…" : _connectionPhase;
     public bool SplitTunnelingEnabled =>
         (IsConnected ? _runtime.ConnectedAppMode ?? _settings.AppMode : _settings.AppMode) != VpnAppMode.All;
     public bool InSettings => SettingsPage.Visibility == Visibility.Visible;
@@ -195,7 +197,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         if (_lifetime.IsCancellationRequested) return;
         if (_busy)
         {
-            if (ConnectionPhase.Length > 0) ConnectionPhase = message;
+            if (_connectionPhase.Length > 0) _connectionPhase = message;
             Render(message, pendingTitle: ServiceStatus);
         }
         else await RefreshProtectionAsync(message);
@@ -218,7 +220,8 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
             ? $"Сейчас подключён: {ServiceServer}\nПосле переподключения: {ServerName(nextServer)}"
             : ServiceServer;
         UpdateServerBanner(serverPending ? ServiceServerHint : connectedServer is not null ? $"Сейчас подключён: {ServiceServer}" : "");
-        ServiceStatus = pendingTitle ?? (connected ? "Включён" : _armed ? "Киллсвитч активен" : "Выключен");
+        ServiceStatus = pendingTitle ?? (IsRecovering ? ConnectionPhase
+            : connected ? "Включён" : _armed ? "Киллсвитч активен" : "Выключен");
         SettingsPage.UpdateProtection(connected, _armed);
         if (!preserveFeedback)
         {
@@ -276,7 +279,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
 
     private async void Settings_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || SettingsPage.IsBusy) return;
+        if (IsBusy) return;
         if (SettingsPage.Visibility == Visibility.Visible) await CloseSettingsAsync();
         else
         {
@@ -660,7 +663,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         {
             if (!string.IsNullOrEmpty(message)) ServiceDebugLog.Write("vpn", $"{title} {ServiceDebugLog.Compact(message)}");
             _busy = false;
-            ConnectionPhase = "";
+            _connectionPhase = "";
             await RefreshProtectionAsync(message, refreshServers);
         }
     }
@@ -671,7 +674,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     {
         if (IsBusy || NeedsServer) return;
         bool disconnect = _runtime.IsConnected;
-        ConnectionPhase = disconnect ? "Отключение…" : "Подключение…";
+        _connectionPhase = disconnect ? "Отключение…" : "Подключение…";
         await RunServerActionAsync(ConnectionPhase, async token =>
         {
             if (disconnect) await _runtime.DisconnectAsync(release: true, token);

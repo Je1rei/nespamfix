@@ -232,7 +232,7 @@ public partial class MainWindow
         VpnServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
         VpnPageTitle.Text = page.InSettings ? "Настройки VPN" : "VPN";
         UpdateServicesCard();
-        if (_loggedVpnConnected != page.IsConnected)
+        if (!page.IsRecovering && _loggedVpnConnected != page.IsConnected)
         {
             _loggedVpnConnected = page.IsConnected;
             if (page.IsConnected) AppendLog("VPN включён", "ok");

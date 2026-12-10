@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using Microsoft.Win32;
 using NetFix.Services;
 using NetFix.Services.Vpn;
 using Microsoft.Win32.SafeHandles;
@@ -24,6 +25,7 @@ public partial class App : Application
     private static Mutex? _mutex;
     private static CancellationTokenSource? _pipeCts;
     private CancellationTokenSource? _discordJournalCts;
+    private bool _watchingPower;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -76,6 +78,15 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         base.OnStartup(e);
+        try
+        {
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            _watchingPower = true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ExternalException)
+        {
+            ServiceDebugLog.Write("vpn", $"События питания Windows недоступны ({ex.GetType().Name}).");
+        }
         StartPipeServer();
         var main = new MainWindow();
         if (openVpn && SettingsService.IsOnboarded)
@@ -283,6 +294,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        if (_watchingPower) SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _discordJournalCts?.Cancel();
         _discordJournalCts?.Dispose();
         Services.Vpn.VpnRuntime.Instance.Shutdown();
@@ -290,4 +302,7 @@ public partial class App : Application
         try { _mutex?.ReleaseMutex(); } catch { }
         base.OnExit(e);
     }
+
+    private static void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e) =>
+        VpnRuntime.Instance.OnPowerModeChanged(e.Mode);
 }

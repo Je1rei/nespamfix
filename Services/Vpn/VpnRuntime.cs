@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace NetFix.Services.Vpn;
 
@@ -25,7 +26,12 @@ internal sealed class VpnRuntime
     private static readonly string PreviousFile = Path.Combine(Cores, "previous");
     private static readonly string Guard = Path.Combine(AppContext.BaseDirectory, "Vpn", "NespamfixVpnGuard.exe");
     private static readonly string BundledCore = Path.Combine(AppContext.BaseDirectory, "Vpn", "Xray", "xray.exe");
+    private const int WakeGraceMilliseconds = 12_000;
+    private const int WakeRecoveryMilliseconds = 90_000;
     private readonly SemaphoreSlim _operation = new(1, 1);
+    private readonly CancellationTokenSource _shutdown = new();
+    private volatile PowerState _power = new(false, 0, 0);
+    private volatile bool _isRecovering;
     private Process? _core;
     private Process? _permit;
     private EngineJob? _coreJob;
@@ -35,6 +41,8 @@ internal sealed class VpnRuntime
     private ConnectionPolicy? _connection;
     private VpnRoutingUpdate? _routingUpdate;
     private string? _probeUplink;
+
+    private sealed record PowerState(bool Suspended, long ProbeAfter, long RecoverUntil);
 
     private sealed class ConnectionPolicy(VpnOptions options, string corePath, string[] applications, VpnProcessTree? processTree, string[] paths)
     {
@@ -57,6 +65,7 @@ internal sealed class VpnRuntime
         File.Exists(Path.Combine(Path.GetDirectoryName(BundledCore)!, "wintun.dll"));
     internal static bool HasActiveTun => FindTun() is not null;
     public bool IsConnected => ConnectedServer is not null && _core is { HasExited: false } && _permit is { HasExited: false };
+    internal bool IsRecovering => _isRecovering;
     public string? ConnectedServer { get; private set; }
     public VpnAppMode? ConnectedAppMode { get; private set; }
     public long? ConnectionLatencyMs => Interlocked.Read(ref _connectionLatency) is var delay && delay >= 0 ? delay : null;
@@ -85,6 +94,13 @@ internal sealed class VpnRuntime
     public async Task ConnectAsync(VpnOptions options, CancellationToken token)
     {
         await _operation.WaitAsync(token);
+        try { await ConnectLockedAsync(options, token); }
+        finally { _operation.Release(); }
+    }
+
+    private async Task ConnectLockedAsync(VpnOptions options, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         string mode = options.AppMode switch
         {
             VpnAppMode.OnlySelected => "только выбранные приложения",
@@ -144,7 +160,6 @@ internal sealed class VpnRuntime
             }
             throw;
         }
-        finally { _operation.Release(); }
     }
 
     private int _probePort;
@@ -398,9 +413,29 @@ internal sealed class VpnRuntime
 
     public void Shutdown()
     {
+        _shutdown.Cancel();
         _health?.Cancel();
         _descendantWatch?.Cancel();
         _coreJob?.Dispose();
+    }
+
+    internal void OnPowerModeChanged(PowerModes mode)
+    {
+        if (mode == PowerModes.Suspend)
+        {
+            _power = new(true, 0, 0);
+            if (_health is not null)
+                ServiceDebugLog.Write("vpn", "Windows переходит в сон. Проверки VPN приостановлены.");
+        }
+        else if (mode == PowerModes.Resume)
+        {
+            long now = Environment.TickCount64;
+            // Windows can notify both automatic wake and later user activity.
+            if (!_power.Suspended && now < _power.RecoverUntil) return;
+            _power = new(false, now + WakeGraceMilliseconds, now + WakeRecoveryMilliseconds);
+            if (_health is not null)
+                ServiceDebugLog.Write("vpn", "Windows пробудилась. Жду восстановления сети перед проверкой VPN.");
+        }
     }
 
     private static async Task<VpnProxyProbe.Result?> ReadProbeAsync(Task<VpnProxyProbe.Result?> probe, CancellationToken token)
@@ -415,11 +450,23 @@ internal sealed class VpnRuntime
         int failedProbes = 0;
         int failedWindowsProbes = 0;
         bool windowsUnreachable = false;
-        try
+        var initialPower = _power;
+        var power = initialPower;
+        bool CanRestoreAfterWake() =>
+            !ReferenceEquals(power, initialPower) && Environment.TickCount64 < power.RecoverUntil;
+        while (!token.IsCancellationRequested)
         {
-            while (true)
+            try
             {
                 await Task.Delay(TimeSpan.FromSeconds(5), token);
+                var latest = _power;
+                if (!ReferenceEquals(power, latest))
+                {
+                    power = latest;
+                    failedProbes = failedWindowsProbes = 0;
+                    windowsUnreachable = false;
+                }
+                if (power.Suspended || Environment.TickCount64 < power.ProbeAfter) continue;
                 if (core.HasExited || permit.HasExited)
                     throw new InvalidOperationException("VPN завершил работу");
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -431,6 +478,7 @@ internal sealed class VpnRuntime
                 var check = await proxy;
                 bool windowsAnswered = windows is null || await windows is not null;
                 if (token.IsCancellationRequested || !ReferenceEquals(_core, core)) return;
+                if (!ReferenceEquals(power, _power)) continue;
                 if (check is { } success)
                 {
                     failedProbes = 0;
@@ -447,6 +495,8 @@ internal sealed class VpnRuntime
                     }
                     else if (!windowsUnreachable && ++failedWindowsProbes == maxFailedProbes)
                     {
+                        if (CanRestoreAfterWake())
+                            throw new IOException("Маршрут через TUN не восстановился после сна.");
                         windowsUnreachable = true;
                         SetConnectionLatency(-1);
                         StatusChanged?.Invoke("Xray отвечает, но сайты через туннель Windows не открываются.");
@@ -461,22 +511,50 @@ internal sealed class VpnRuntime
                         throw new IOException("VPN перестал отвечать на контрольные запросы.");
                 }
             }
-        }
-        catch (Exception) when (token.IsCancellationRequested) { }
-        catch (Exception)
-        {
-            await _operation.WaitAsync();
-            try
+            catch (Exception) when (token.IsCancellationRequested) { return; }
+            catch (Exception)
             {
-                if (!ReferenceEquals(_core, core)) return;
-                bool armed = _connection?.Options.KillSwitchEnabled == true;
-                await StopProcessesAsync(keepDescendantWatch: armed);
-                StatusChanged?.Invoke("Подключение VPN потеряно.");
-                ServiceDebugLog.Write("vpn", armed ? "Подключение VPN потеряно. Киллсвитч оставлен активным."
-                    : "Подключение VPN потеряно. Киллсвитч был выключен.");
+                await _operation.WaitAsync();
+                try
+                {
+                    if (token.IsCancellationRequested || !ReferenceEquals(_core, core)) return;
+                    if (!ReferenceEquals(power, _power)) continue;
+                    if (CanRestoreAfterWake() && _connection is { } connection)
+                    {
+                        await RestoreAfterWakeLockedAsync(connection.Options);
+                        return;
+                    }
+                    bool armed = _connection?.Options.KillSwitchEnabled == true;
+                    await StopProcessesAsync(keepDescendantWatch: armed);
+                    StatusChanged?.Invoke("Подключение VPN потеряно.");
+                    ServiceDebugLog.Write("vpn", armed ? "Подключение VPN потеряно. Киллсвитч оставлен активным."
+                        : "Подключение VPN потеряно. Киллсвитч был выключен.");
+                    return;
+                }
+                finally { _operation.Release(); }
             }
-            finally { _operation.Release(); }
         }
+    }
+
+    private async Task RestoreAfterWakeLockedAsync(VpnOptions options)
+    {
+        const string starting = "Восстанавливаю VPN после сна…";
+        string outcome = "VPN восстановлен после сна.";
+        _isRecovering = true;
+        try
+        {
+            ServiceDebugLog.Write("vpn", starting);
+            StatusChanged?.Invoke(starting);
+            await ConnectLockedAsync(options, _shutdown.Token);
+        }
+        catch (Exception) when (!_shutdown.IsCancellationRequested)
+        {
+            outcome = "Не удалось восстановить VPN после сна.";
+        }
+        catch (Exception) when (_shutdown.IsCancellationRequested) { return; }
+        finally { _isRecovering = false; }
+        ServiceDebugLog.Write("vpn", outcome);
+        StatusChanged?.Invoke(outcome);
     }
 
     private async Task TrackDescendantsAsync(ConnectionPolicy connection, CancellationToken token)
