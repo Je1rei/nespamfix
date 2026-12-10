@@ -168,7 +168,11 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     private void RuntimeStatus(string message) => Dispatcher.InvokeAsync(async () =>
     {
         if (_lifetime.IsCancellationRequested) return;
-        if (_busy) Render(message, pendingTitle: ServiceStatus);
+        if (_busy)
+        {
+            if (ConnectionPhase.Length > 0) ConnectionPhase = message;
+            Render(message, pendingTitle: ServiceStatus);
+        }
         else await RefreshProtectionAsync(message);
     });
 

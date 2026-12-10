@@ -243,6 +243,12 @@ public partial class ZapretConfigWindow : Window
         SetLoneCancelButton();
         PrimaryBtn.Visibility = Visibility.Collapsed;
 
+        if (ZapretConfigService.CheckStockTestConflict() is { } conflict)
+        {
+            ShowStockTestFailure("Проверка недоступна", conflict);
+            return;
+        }
+
         SetStatus("LucideRefreshCw", StatusNeutral, "Готовлю проверку", "Это займёт несколько секунд.");
 
         var st = DiagnosticsEngine.CheckAppStatus();
@@ -261,14 +267,8 @@ public partial class ZapretConfigWindow : Window
         SetStatus("LucideRefreshCw", StatusNeutral, "Удаляю службу Zapret", "Как «Remove Services» в service.bat. После проверки служба создастся заново с выбранным конфигом.");
         if (!await ZapretServiceController.RemoveServiceAsync())
         {
-            StatusPanel.Visibility = Visibility.Visible;
-            SetStatus("LucideCircleAlert", StatusError, "Служба не удалена",
+            ShowStockTestFailure("Служба не удалена",
                 ZapretServiceController.LastError ?? "Не удалось удалить службу zapret, поэтому проверка не запущена.");
-            SecondaryBtn.Content = "Закрыть";
-            SetMainButton(PrimaryBtn, SecondaryBtn);
-            PrimaryBtn.Content = "Повторить тест";
-            PrimaryBtn.Visibility = Visibility.Visible;
-            _isTesting = false;
             return;
         }
 
@@ -414,21 +414,26 @@ public partial class ZapretConfigWindow : Window
         }
         catch (Exception ex)
         {
-            ProgressBarContainer.Visibility = Visibility.Collapsed;
-            ProgressText.Visibility = Visibility.Collapsed;
-            TimeRemainingText.Visibility = Visibility.Collapsed;
-            LogContainer.Visibility = Visibility.Collapsed;
-            StatusPanel.Visibility = Visibility.Visible;
-            StopIndeterminateAnimation();
-            SetStatus("LucideCircleAlert", StatusError, "Проверка прервалась", ex.Message);
-
-            SecondaryBtn.Content = "Закрыть";
-            SetMainButton(PrimaryBtn, SecondaryBtn);
-            PrimaryBtn.Content = "Повторить тест";
-            PrimaryBtn.Visibility = Visibility.Visible;
+            if (_isTesting) ShowStockTestFailure("Проверка прервалась", ex.Message);
         }
 
         _isTesting = false;
+    }
+
+    private void ShowStockTestFailure(string title, string message)
+    {
+        _isTesting = false;
+        ProgressBarContainer.Visibility = Visibility.Collapsed;
+        ProgressText.Visibility = Visibility.Collapsed;
+        TimeRemainingText.Visibility = Visibility.Collapsed;
+        LogContainer.Visibility = Visibility.Collapsed;
+        StatusPanel.Visibility = Visibility.Visible;
+        StopIndeterminateAnimation();
+        SetStatus("LucideCircleAlert", StatusError, title, message);
+        SecondaryBtn.Content = "Закрыть";
+        SetMainButton(PrimaryBtn, SecondaryBtn);
+        PrimaryBtn.Content = "Повторить тест";
+        PrimaryBtn.Visibility = Visibility.Visible;
     }
 
     private async void SecondaryBtn_Click(object sender, RoutedEventArgs e)

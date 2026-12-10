@@ -14,6 +14,30 @@ namespace NetFix.Services;
 public class ZapretConfigService
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, Process> RunningTestProcesses = new();
+    private const string LegacyServiceError =
+        "В Windows зарегистрирована служба «zapret» из другой установки. Штатный скрипт проверки требует, чтобы этой службы не было, даже если она остановлена. Для обычной проверки используйте отдельную среду без этой службы.";
+
+    internal static string? CheckStockTestConflict()
+    {
+        return ZapretServiceController.ServiceExists("zapret") ? LogStockTestFailure(LegacyServiceError) : null;
+    }
+
+    private static string LogStockTestFailure(string message)
+    {
+        ServiceDebugLog.Write("scan", message);
+        return message;
+    }
+
+    private static string? GetStockTestExitError(int exitCode, string? scriptError)
+    {
+        if (scriptError?.Contains("Windows service 'zapret' is installed", StringComparison.OrdinalIgnoreCase) == true)
+            return LogStockTestFailure(LegacyServiceError);
+        if (exitCode != 0)
+            return LogStockTestFailure($"Штатный скрипт проверки завершился с ошибкой (код {exitCode}). Подробности в журнале проверки.");
+        if (scriptError is not null)
+            return LogStockTestFailure("Штатный скрипт проверки сообщил об ошибке. Подробности в журнале проверки.");
+        return null;
+    }
 
     public static void StopRunningTests()
     {
@@ -110,6 +134,9 @@ public class ZapretConfigService
         Action<string>? onProgress = null,
         Action<int, int>? onConfigTested = null)
     {
+        if (CheckStockTestConflict() is { } conflict)
+            throw new InvalidOperationException(conflict);
+
         var configs = new List<ZapretConfig>();
         Process? process = null;
 
@@ -150,12 +177,15 @@ public class ZapretConfigService
         ZapretConfig? currentConfig = null;
         int totalConfigs = 0;
         int testedConfigs = 0;
+        string? scriptError = null;
 
         process.OutputDataReceived += (sender, e) =>
         {
             if (string.IsNullOrEmpty(e.Data)) return;
 
             var line = e.Data;
+            if (line.TrimStart().StartsWith("[ERROR]", StringComparison.OrdinalIgnoreCase))
+                scriptError ??= line;
 
             var configMatch = ConfigRegex.Match(line);
             if (configMatch.Success)
@@ -312,6 +342,12 @@ public class ZapretConfigService
             RunningTestProcesses.TryRemove(process.Id, out _);
         }
 
+        if (GetStockTestExitError(process.ExitCode, scriptError) is { } error)
+        {
+            process.Dispose();
+            throw new InvalidOperationException(error);
+        }
+
         if (currentConfig != null)
         {
             var totalCountEnd = currentConfig.Tests.Count;
@@ -341,6 +377,10 @@ public class ZapretConfigService
         string configName,
         Action<string>? onProgress = null)
     {
+        LastSingleTestResult = null;
+        if (CheckStockTestConflict() is { } conflict)
+            return (false, conflict);
+
         var zapretDir = Path.GetDirectoryName(zapretPath);
         if (string.IsNullOrEmpty(zapretDir) || !Directory.Exists(zapretDir))
         {
@@ -354,6 +394,15 @@ public class ZapretConfigService
             onProgress?.Invoke("❌ Ошибка: скрипт test zapret.ps1 не найден");
             return (false, "Ошибка: скрипт test zapret.ps1 не найден");
         }
+
+        var configFiles = Directory.GetFiles(zapretDir, "*.bat")
+            .Where(f => !Path.GetFileName(f).StartsWith("service", StringComparison.OrdinalIgnoreCase))
+            .Select(Path.GetFileName)
+            .OrderBy(f => f, new NaturalStringComparer())
+            .ToList();
+        int configIndex = configFiles.IndexOf(configName) + 1;
+        if (configIndex == 0)
+            return (false, $"Не удалось найти конфиг {configName} в списке");
 
         onProgress?.Invoke("🚀 Начинаем тестирование конфига...");
         bool youtubeWsActive = ZapretYoutubeWs.IsActive(zapretDir);
@@ -373,18 +422,20 @@ public class ZapretConfigService
         };
         psi.Environment.Remove(CurrentDirectoryLookupVariable);
 
-        var process = new Process { StartInfo = psi };
+        using var process = new Process { StartInfo = psi };
 
         ZapretConfig? currentConfig = null;
         bool foundTargetConfig = false;
         bool configTestComplete = false;
-        LastSingleTestResult = null;
+        string? scriptError = null;
 
         process.OutputDataReceived += (sender, e) =>
         {
             if (string.IsNullOrEmpty(e.Data)) return;
 
             var line = e.Data;
+            if (line.TrimStart().StartsWith("[ERROR]", StringComparison.OrdinalIgnoreCase))
+                scriptError ??= line;
 
             var configMatch = ConfigRegex.Match(line);
             if (configMatch.Success)
@@ -503,31 +554,8 @@ public class ZapretConfigService
                 await process.StandardInput.WriteLineAsync("2");
                 await Task.Delay(1000);
 
-                var configFiles = Directory.GetFiles(zapretDir, "*.bat")
-                    .Where(f => !Path.GetFileName(f).StartsWith("service", StringComparison.OrdinalIgnoreCase))
-                    .Select(Path.GetFileName)
-                    .OrderBy(f => f, new NaturalStringComparer())
-                    .ToList();
-
-                int configIndex = configFiles.IndexOf(configName) + 1;
-
-                for (int i = 0; i < configFiles.Count; i++)
-                {
-                }
-
-                if (configIndex > 0)
-                {
-                    await process.StandardInput.WriteLineAsync(configIndex.ToString());
-                    await Task.Delay(1000);
-                }
-                else
-                {
-                    onProgress?.Invoke($"❌ Ошибка: не удалось найти конфиг {configName} в списке");
-                    // иначе powershell остаётся висеть и держит файлы
-                    try { process.StandardInput.Close(); } catch { }
-                    return (false, $"Не удалось найти конфиг {configName} в списке");
-                }
-
+                await process.StandardInput.WriteLineAsync(configIndex.ToString());
+                await Task.Delay(1000);
                 process.StandardInput.Close();
             }
             catch (IOException)
@@ -535,6 +563,8 @@ public class ZapretConfigService
             }
 
             await watchdog.WaitForExitAsync();
+            if (GetStockTestExitError(process.ExitCode, scriptError) is { } error)
+                return (false, error);
 
             if (currentConfig != null && foundTargetConfig)
             {

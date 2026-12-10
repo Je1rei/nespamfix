@@ -12,7 +12,10 @@ namespace NetFix.Services.Vpn;
 
 internal static class VpnProxyProbe
 {
-    private const string ProbeUrl = "https://www.gstatic.com/generate_204";
+    internal readonly record struct Result(long Milliseconds, string Site);
+
+    private static readonly Uri GoogleCheck = new("https://www.gstatic.com/generate_204");
+    private static readonly Uri CloudflareCheck = new("https://www.cloudflare.com/cdn-cgi/trace");
 
     public static async Task<long?> MeasureAsync(string corePath, string link, CancellationToken token)
     {
@@ -52,15 +55,7 @@ internal static class VpnProxyProbe
                 process.StandardInput.Close();
                 await WaitForListenerAsync(process, port, timeout.Token);
 
-                using var http = new HttpClient(new HttpClientHandler
-                {
-                    Proxy = new WebProxy($"socks5://127.0.0.1:{port}") { Credentials = credentials },
-                    UseProxy = true,
-                    AllowAutoRedirect = false,
-                });
-                var watch = Stopwatch.StartNew();
-                using var response = await http.GetAsync(ProbeUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-                return response.StatusCode == HttpStatusCode.NoContent ? watch.ElapsedMilliseconds : null;
+                return (await CheckAsync(port, credentials, timeout.Token).ConfigureAwait(false))?.Milliseconds;
             }
             finally { Stop(process); }
         }
@@ -69,6 +64,52 @@ internal static class VpnProxyProbe
                 OperationCanceledException or Win32Exception or InvalidOperationException)
         {
             return null;
+        }
+    }
+
+    internal static async Task<Result?> CheckAsync(int port, NetworkCredential? credentials, CancellationToken token)
+    {
+        using var http = new HttpClient(new HttpClientHandler
+        {
+            Proxy = new WebProxy($"socks5://127.0.0.1:{port}") { Credentials = credentials },
+            UseProxy = true,
+            AllowAutoRedirect = false,
+        }) { Timeout = Timeout.InfiniteTimeSpan };
+        return await CheckSitesAsync(http, token).ConfigureAwait(false);
+    }
+
+    internal static async Task<Result?> CheckSitesAsync(HttpClient http, CancellationToken token)
+    {
+        using var race = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task<Result?> google = TryGetAsync(GoogleCheck, HttpStatusCode.NoContent, "Google", 0);
+        Task<Result?> cloudflare = TryGetAsync(CloudflareCheck, HttpStatusCode.OK, "Cloudflare", 350);
+        try
+        {
+            var first = await Task.WhenAny(google, cloudflare).ConfigureAwait(false);
+            var result = await first.ConfigureAwait(false)
+                ?? await (first == google ? cloudflare : google).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return result;
+        }
+        finally
+        {
+            await race.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(google, cloudflare).ConfigureAwait(false);
+        }
+
+        async Task<Result?> TryGetAsync(Uri address, HttpStatusCode expected, string site, int delay)
+        {
+            try
+            {
+                await Task.Delay(delay, race.Token).ConfigureAwait(false);
+                var elapsed = Stopwatch.StartNew();
+                using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, race.Token).ConfigureAwait(false);
+                return response.StatusCode == expected ? new Result(elapsed.ElapsedMilliseconds, site) : null;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+            {
+                return null;
+            }
         }
     }
 

@@ -72,6 +72,12 @@ internal sealed class VpnRuntime
         try
         {
             await StopProcessesAsync();
+            if (VpnRouteConflict.FindActiveIpv4Vpn(AdapterName) is { } anotherVpn)
+            {
+                ServiceDebugLog.Write("vpn", "Другой VPN уже обслуживает основные маршруты IPv4.");
+                throw new InvalidOperationException($"Сейчас трафик идёт через «{anotherVpn}». Отключите в нём режим TUN и повторите подключение.");
+            }
+
             var coreVersion = ReadVersion(VersionFile);
             try
             {
@@ -117,12 +123,16 @@ internal sealed class VpnRuntime
             throw new InvalidOperationException("В сборке отсутствуют Xray или сетевой фильтр.");
         Directory.CreateDirectory(Folder);
         var configPath = Path.Combine(Folder, $"xray-{Guid.NewGuid():N}.json");
+        var stage = Stopwatch.StartNew();
         try
         {
             if (FindTun() is not null)
                 throw new InvalidOperationException("Адаптер Nespamfix уже активен. Завершите предыдущий запуск VPN.");
             _probePort = PickLoopbackPort();
+            StatusChanged?.Invoke("Подготовка маршрутов…");
             var assets = await VpnGeoAssets.PrepareAsync(VpnProfiles.RoutingFor(options), corePath, token);
+            ServiceDebugLog.Write("vpn", $"Подготовка правил маршрутизации заняла {stage.ElapsedMilliseconds} мс.");
+            stage.Restart();
             var applications = VpnProfiles.AppNames(options.Applications);
             VpnProcessTree? tracker = options.AppMode == VpnAppMode.All || applications.Length == 0 ? null : new(applications);
             var descendants = tracker is null ? [] : await Task.Run(tracker.ReadDescendantPaths, token);
@@ -140,6 +150,9 @@ internal sealed class VpnRuntime
                 await ArmAsync(connection, descendants, token);
             else
                 await RunCheckedAsync(Guard, ["disarm"], "Не удалось выключить киллсвитч", token);
+            ServiceDebugLog.Write("vpn", $"Проверка конфигурации и подготовка фильтров заняли {stage.ElapsedMilliseconds} мс.");
+            stage.Restart();
+            StatusChanged?.Invoke("Запуск туннеля…");
 
             var startInfo = StartInfo(corePath, ["run", "-config", configPath]);
             _routingUpdate?.ConfigureProcess(startInfo);
@@ -164,7 +177,24 @@ internal sealed class VpnRuntime
                 }
                 await Task.Delay(150, timeout.Token);
             }
-            SetConnectionLatency(await ProbeAsync(_probePort, timeout.Token));
+            ServiceDebugLog.Write("vpn", $"Адаптер VPN поднялся за {stage.ElapsedMilliseconds} мс.");
+            stage.Restart();
+            StatusChanged?.Invoke("Проверка через VPN…");
+            using (var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
+            {
+                probeTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+                VpnProxyProbe.Result? result;
+                try { result = await VpnProxyProbe.CheckAsync(_probePort, null, probeTimeout.Token); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { result = null; }
+                if (result is not { } check)
+                {
+                    ServiceDebugLog.Write("vpn", $"Обе проверки через VPN остались без ответа за {stage.ElapsedMilliseconds} мс.");
+                    throw new IOException("Сервер VPN не прошёл проверку HTTPS. Проверьте задержку и выберите другой сервер.");
+                }
+
+                SetConnectionLatency(check.Milliseconds);
+                ServiceDebugLog.Write("vpn", $"Проверка через VPN завершилась за {stage.ElapsedMilliseconds} мс ({check.Site}).");
+            }
 
             var permitInfo = StartInfo(Guard,
                 ["permit", interfaceIndex.ToString(CultureInfo.InvariantCulture), _core.Id.ToString(CultureInfo.InvariantCulture),
@@ -288,6 +318,8 @@ internal sealed class VpnRuntime
 
     private async Task MonitorAsync(Process core, Process permit, int port, CancellationToken token)
     {
+        const int maxFailedProbes = 3;
+        int failedProbes = 0;
         try
         {
             while (true)
@@ -299,8 +331,22 @@ internal sealed class VpnRuntime
                 timeout.CancelAfter(TimeSpan.FromSeconds(8));
                 if (_connection?.Options.KillSwitchEnabled == true)
                     await RunCheckedAsync(Guard, ["status"], "Фильтры киллсвитча недоступны", timeout.Token);
-                var delay = await ProbeAsync(port, timeout.Token);
-                if (!token.IsCancellationRequested && ReferenceEquals(_core, core)) SetConnectionLatency(delay);
+                VpnProxyProbe.Result? check;
+                try { check = await VpnProxyProbe.CheckAsync(port, null, timeout.Token); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { check = null; }
+                if (token.IsCancellationRequested || !ReferenceEquals(_core, core)) return;
+                if (check is { } success)
+                {
+                    failedProbes = 0;
+                    SetConnectionLatency(success.Milliseconds);
+                }
+                else
+                {
+                    SetConnectionLatency(-1);
+                    ServiceDebugLog.Write("vpn", $"Контрольный HTTPS-запрос не прошёл ({++failedProbes} из {maxFailedProbes}).");
+                    if (failedProbes >= maxFailedProbes)
+                        throw new IOException("VPN перестал отвечать на контрольные запросы.");
+                }
             }
         }
         catch (Exception) when (token.IsCancellationRequested) { }
@@ -458,22 +504,6 @@ internal sealed class VpnRuntime
     private void SetConnectionLatency(long milliseconds)
     {
         if (Interlocked.Exchange(ref _connectionLatency, milliseconds) != milliseconds) LatencyChanged?.Invoke();
-    }
-
-    internal static async Task<long> ProbeAsync(int port, CancellationToken token)
-    {
-        using var http = new HttpClient(new HttpClientHandler
-        {
-            Proxy = new WebProxy($"socks5://127.0.0.1:{port}"),
-            UseProxy = true,
-            AllowAutoRedirect = false,
-        });
-        var clock = Stopwatch.StartNew();
-        using var response = await http.GetAsync("https://www.gstatic.com/generate_204",
-            HttpCompletionOption.ResponseHeadersRead, token);
-        if (response.StatusCode != HttpStatusCode.NoContent)
-            throw new IOException("Сервер проверки VPN не ответил кодом 204.");
-        return clock.ElapsedMilliseconds;
     }
 
     private static int? FindTun() => NetworkInterface.GetAllNetworkInterfaces()

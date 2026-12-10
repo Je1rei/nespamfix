@@ -1,0 +1,54 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+
+namespace NetFix.Services.Vpn;
+
+internal static class VpnRouteConflict
+{
+    // Two unrelated destination networks reduce false positives from a single specific route.
+    private static readonly uint FirstDestination = ToNativeAddress("104.16.0.1");
+    private static readonly uint SecondDestination = ToNativeAddress("142.250.0.1");
+
+    public static string? FindActiveIpv4Vpn(string ownAdapterName)
+    {
+        if (!OperatingSystem.IsWindows() ||
+            GetBestInterface(FirstDestination, out uint firstIndex) != 0 ||
+            GetBestInterface(SecondDestination, out uint secondIndex) != 0 ||
+            firstIndex == 0 || firstIndex != secondIndex)
+            return null;
+
+        try
+        {
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up ||
+                    adapter.Name.Equals(ownAdapterName, StringComparison.OrdinalIgnoreCase) ||
+                    !LooksLikeVpn(adapter.Description, adapter.NetworkInterfaceType))
+                    continue;
+
+                if (adapter.GetIPProperties().GetIPv4Properties()?.Index == firstIndex)
+                    return adapter.Name;
+            }
+        }
+        catch (NetworkInformationException)
+        {
+            // Routing information can disappear while Windows changes network.
+        }
+        return null;
+    }
+
+    private static bool LooksLikeVpn(string description, NetworkInterfaceType type) =>
+        type == NetworkInterfaceType.Tunnel ||
+        description.Contains("Happ Tunnel", StringComparison.OrdinalIgnoreCase) ||
+        description.Contains("Wintun", StringComparison.OrdinalIgnoreCase) ||
+        description.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
+        description.Contains("TAP Adapter", StringComparison.OrdinalIgnoreCase);
+
+    private static uint ToNativeAddress(string ipAddress) =>
+        BitConverter.ToUInt32(IPAddress.Parse(ipAddress).GetAddressBytes());
+
+    [DllImport("iphlpapi.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint GetBestInterface(uint destinationAddress, out uint interfaceIndex);
+}

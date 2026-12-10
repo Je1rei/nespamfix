@@ -141,7 +141,7 @@ public partial class MainWindow
 
         var status = !_settings.EnableVpn ? "VPN отключён"
             : phase.Length > 0 ? phase
-            : page.IsConnected ? (page.ConnectionLatencyMs is long latency ? $"Пинг {latency} мс" : "Подключён")
+            : page.IsConnected ? (page.ConnectionLatencyMs is long latency ? $"Пинг {latency} мс" : "Пинг недоступен")
             : page.IsArmed ? "Блокировка" : "VPN выключен";
         HomeVpnStatus.Text = status;
         AutomationProperties.SetItemStatus(HomeVpnToggle, status);
@@ -149,7 +149,8 @@ public partial class MainWindow
             ? "BrushWarning" : page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
         var homeToggleTip = !_settings.EnableVpn ? serviceToggleTip
             : phase.Length > 0 ? phase
-            : page.IsConnected && page.ConnectionLatencyMs is long ms ? $"{action}. Проверка соединения заняла {ms} мс."
+            : page.IsConnected ? (page.ConnectionLatencyMs is long ms ? $"{action}. Проверка соединения заняла {ms} мс."
+                : $"{action}. Контрольные сайты временно не отвечают.")
             : page.NeedsServer ? "Выберите сервер, чтобы включить VPN." : action;
         UpdateVpnToggleToolTip(HomeVpnToggle, homeToggleTip);
     }

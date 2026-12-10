@@ -104,6 +104,12 @@ public partial class ZapretConfigWindow
         SecondaryBtn.IsEnabled = false;
         OpenTestPanel();
 
+        if (ZapretConfigService.CheckStockTestConflict() is { } conflict)
+        {
+            ShowSingleTestBlocked("Проверка недоступна", conflict);
+            return;
+        }
+
         if (!await RemoveServiceBeforeTestAsync(run)) return;
 
         (bool isWorking, string message) result;
@@ -186,12 +192,18 @@ public partial class ZapretConfigWindow
         RenderCurrentCard();
         if (removed) return true;
 
+        ShowSingleTestBlocked("Служба не удалена",
+            ZapretServiceController.LastError ?? "Не удалось удалить службу zapret, проверка не запущена.");
+        return false;
+    }
+
+    private void ShowSingleTestBlocked(string title, string message)
+    {
         _singleTestRunning = false;
         PrimaryBtn.IsEnabled = true;
         SecondaryBtn.IsEnabled = true;
-        TestProgressText.Text = "Служба не удалена";
-        AppendColoredLog(ZapretServiceController.LastError ?? "Не удалось удалить службу zapret, проверка не запущена.", LogRed, TestLogBox, TestLogScroll);
-        return false;
+        TestProgressText.Text = title;
+        AppendColoredLog(message, LogRed, TestLogBox, TestLogScroll);
     }
 
     private void SetTestProgress(int done, int total, Color fill)
