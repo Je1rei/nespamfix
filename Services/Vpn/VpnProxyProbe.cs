@@ -80,7 +80,8 @@ internal static class VpnProxyProbe
         return await CheckSitesAsync(http, token).ConfigureAwait(false);
     }
 
-    internal static async Task<Result?> CheckSitesAsync(HttpClient http, CancellationToken token)
+    internal static async Task<Result?> CheckSitesAsync(HttpClient http, CancellationToken token,
+        Action<string, HttpRequestError>? onRequestError = null)
     {
         using var race = CancellationTokenSource.CreateLinkedTokenSource(token);
         Task<Result?> google = TryGetAsync(GoogleCheck, HttpStatusCode.NoContent, "Google", 0);
@@ -108,20 +109,26 @@ internal static class VpnProxyProbe
                 using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, race.Token).ConfigureAwait(false);
                 return response.StatusCode == expected ? new Result(elapsed.ElapsedMilliseconds, site) : null;
             }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+            catch (HttpRequestException ex)
+            {
+                if (!race.IsCancellationRequested) onRequestError?.Invoke(site, ex.HttpRequestError);
+                return null;
+            }
+            catch (OperationCanceledException)
             {
                 return null;
             }
         }
     }
 
-    internal static async Task<Result?> CheckWindowsTrafficAsync(CancellationToken token)
+    internal static async Task<Result?> CheckWindowsTrafficAsync(CancellationToken token,
+        Action<string, HttpRequestError>? onRequestError = null)
     {
         using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };
-        return await CheckSitesAsync(http, token).ConfigureAwait(false);
+        return await CheckSitesAsync(http, token, onRequestError).ConfigureAwait(false);
     }
 
     private static JsonObject BuildConfig(JsonObject proxy, int port, NetworkCredential credentials) =>

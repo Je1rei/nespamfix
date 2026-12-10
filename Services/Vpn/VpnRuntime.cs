@@ -102,7 +102,7 @@ internal sealed class VpnRuntime
             ConnectedServer = options.ActiveServer;
             ConnectedAppMode = options.AppMode;
             _health = new CancellationTokenSource();
-            _ = MonitorAsync(_core!, _permit!, _probePort, _health.Token);
+            _ = MonitorAsync(_core!, _permit!, _probePort, options.AppMode == VpnAppMode.All, _health.Token);
             if (_connection is { ProcessTree: not null } connection)
             {
                 _descendantWatch = new CancellationTokenSource();
@@ -204,21 +204,23 @@ internal sealed class VpnRuntime
             using (var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
             {
                 probeTimeout.CancelAfter(TimeSpan.FromSeconds(15));
-                var proxy = TryCheckAsync(VpnProxyProbe.CheckAsync(_probePort, null, probeTimeout.Token));
+                var proxy = LogStartupProbeAsync("SOCKS Xray", VpnProxyProbe.CheckAsync(_probePort, null, probeTimeout.Token));
                 var windows = options.AppMode == VpnAppMode.All
-                    ? TryCheckAsync(VpnProxyProbe.CheckWindowsTrafficAsync(probeTimeout.Token)) : null;
-                if (windows is not null) await Task.WhenAll(proxy, windows);
+                    ? LogStartupProbeAsync("HTTPS из Windows", VpnProxyProbe.CheckWindowsTrafficAsync(probeTimeout.Token,
+                        (site, error) => ServiceDebugLog.Write("vpn", $"Windows HTTPS ({site}): {error}."))) : null;
+                if (windows is not null)
+                {
+                    var first = await Task.WhenAny(proxy, windows);
+                    if (await first is null) await probeTimeout.CancelAsync();
+                    await Task.WhenAll(proxy, windows);
+                    if (first == windows && await windows is null)
+                        throw new IOException("Windows не получила ответ через TUN. Подробности в журнале VPN.");
+                }
                 var result = await proxy;
                 if (result is not { } check)
-                {
-                    ServiceDebugLog.Write("vpn", $"Обе проверки через VPN остались без ответа за {stage.ElapsedMilliseconds} мс.");
                     throw new IOException("TUN запустился, но Xray не получил HTTPS-ответ через него. Подробности в журнале VPN.");
-                }
                 if (windows is not null && await windows is null)
-                {
-                    ServiceDebugLog.Write("vpn", "Xray ответил через прокси, но системный HTTPS-трафик через TUN не прошёл.");
                     throw new IOException("Сервер VPN ответил, но Windows не смогла отправить HTTPS-трафик через TUN.");
-                }
 
                 SetConnectionLatency(check.Milliseconds);
                 ServiceDebugLog.Write("vpn", $"Проверка через VPN завершилась за {stage.ElapsedMilliseconds} мс ({check.Site}).");
@@ -227,10 +229,12 @@ internal sealed class VpnRuntime
             if (options.KillSwitchEnabled && !preserveBlock)
                 await ArmAsync(connection, descendants, timeout.Token);
 
-            async Task<VpnProxyProbe.Result?> TryCheckAsync(Task<VpnProxyProbe.Result?> check)
+            async Task<VpnProxyProbe.Result?> LogStartupProbeAsync(string label, Task<VpnProxyProbe.Result?> probe)
             {
-                try { return await check; }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+                var result = await ReadProbeAsync(probe, token);
+                string outcome = result is { } success ? $"ответ от {success.Site}" : "ответа нет";
+                ServiceDebugLog.Write("vpn", $"{label}: {outcome}, {stage.ElapsedMilliseconds} мс.");
+                return result;
             }
         }
         finally { File.Delete(configPath); }
@@ -350,10 +354,18 @@ internal sealed class VpnRuntime
         _coreJob?.Dispose();
     }
 
-    private async Task MonitorAsync(Process core, Process permit, int port, CancellationToken token)
+    private static async Task<VpnProxyProbe.Result?> ReadProbeAsync(Task<VpnProxyProbe.Result?> probe, CancellationToken token)
+    {
+        try { return await probe; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+    }
+
+    private async Task MonitorAsync(Process core, Process permit, int port, bool checkWindows, CancellationToken token)
     {
         const int maxFailedProbes = 3;
         int failedProbes = 0;
+        int failedWindowsProbes = 0;
+        bool windowsUnreachable = false;
         try
         {
             while (true)
@@ -365,14 +377,32 @@ internal sealed class VpnRuntime
                 timeout.CancelAfter(TimeSpan.FromSeconds(8));
                 if (_connection?.Options.KillSwitchEnabled == true)
                     await RunCheckedAsync(Guard, ["status"], "Фильтры киллсвитча недоступны", timeout.Token);
-                VpnProxyProbe.Result? check;
-                try { check = await VpnProxyProbe.CheckAsync(port, null, timeout.Token); }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested) { check = null; }
+                var proxy = ReadProbeAsync(VpnProxyProbe.CheckAsync(port, null, timeout.Token), token);
+                var windows = checkWindows ? ReadProbeAsync(VpnProxyProbe.CheckWindowsTrafficAsync(timeout.Token), token) : null;
+                var check = await proxy;
+                bool windowsAnswered = windows is null || await windows is not null;
                 if (token.IsCancellationRequested || !ReferenceEquals(_core, core)) return;
                 if (check is { } success)
                 {
                     failedProbes = 0;
-                    SetConnectionLatency(success.Milliseconds);
+                    if (windowsAnswered)
+                    {
+                        failedWindowsProbes = 0;
+                        if (windowsUnreachable)
+                        {
+                            windowsUnreachable = false;
+                            StatusChanged?.Invoke("Доступ через туннель восстановлен.");
+                            ServiceDebugLog.Write("vpn", "HTTPS из Windows через туннель восстановился.");
+                        }
+                        SetConnectionLatency(success.Milliseconds);
+                    }
+                    else if (!windowsUnreachable && ++failedWindowsProbes == maxFailedProbes)
+                    {
+                        windowsUnreachable = true;
+                        SetConnectionLatency(-1);
+                        StatusChanged?.Invoke("Xray отвечает, но сайты через туннель Windows не открываются.");
+                        ServiceDebugLog.Write("vpn", "SOCKS Xray отвечает, HTTPS из Windows через туннель не отвечает три проверки подряд.");
+                    }
                 }
                 else
                 {
@@ -595,7 +625,10 @@ internal sealed class VpnRuntime
     private static void LogCoreDiagnostic(string? line)
     {
         // Keep connection destinations, identifiers and subscription tokens out of the journal.
-        if (line?.Contains("[Warning]", StringComparison.OrdinalIgnoreCase) == true)
+        if (line?.Contains("[Warning] core: Xray ", StringComparison.OrdinalIgnoreCase) == true &&
+            line.EndsWith(" started", StringComparison.Ordinal))
+            ServiceDebugLog.Write("vpn", "Ядро Xray запущено.");
+        else if (line?.Contains("[Warning]", StringComparison.OrdinalIgnoreCase) == true)
             ServiceDebugLog.Write("vpn", "Предупреждение Xray во время работы туннеля.");
         else if (line?.Contains("[Error]", StringComparison.OrdinalIgnoreCase) == true)
             ServiceDebugLog.Write("vpn", "Ошибка Xray во время работы туннеля.");
