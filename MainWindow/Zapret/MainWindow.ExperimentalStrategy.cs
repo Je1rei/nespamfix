@@ -17,27 +17,33 @@ public partial class MainWindow
         if (IsBypassBusy || IsZapretSwitching || _repairBusy) return;
         if (_configWindow is not null)
         {
-            ShowNotification("Автоподбор", "Сначала закройте окно проверки стратегий.", isError: true);
+            ShowNotification("Автогенерация", "Сначала закройте окно проверки стратегий.", isError: true);
             return;
         }
         if (VpnRuntime.Instance.IsConnected)
         {
-            ShowNotification("Автоподбор", "Отключите VPN, чтобы проверить соединение провайдера напрямую.", isError: true);
+            ShowNotification("Автогенерация", "Отключите VPN, чтобы проверить соединение провайдера напрямую.", isError: true);
+            return;
+        }
+        if (VpnRuntime.FindExternalVpn() is { } externalVpn)
+        {
+            ShowNotification("Автогенерация", $"Отключите «{externalVpn}», чтобы проверить соединение провайдера напрямую.", isError: true);
             return;
         }
         if (!ZapretPaths.IsInstalled(ZapretPaths.GenerationV2))
         {
-            ShowNotification("Автоподбор", "Для этой проверки нужен установленный Zapret 2.", isError: true);
+            ShowNotification("Автогенерация", "Для этой проверки нужен установленный Zapret 2.", isError: true);
             return;
         }
-        ShowDialogCard("Автоподбор стратегии",
-            "Nespamfix сформирует варианты разделения обычного TCP-потока и сравнит их с прямым подключением. " +
-            "Он повторит HTTPS-запросы к одним и тем же сайтам и сохранит локальный отчёт. " +
+        ShowDialogCard("Автогенерация",
+            "Nespamfix сравнит разные стратегии Zapret с прямым подключением. " +
+            $"Поиск займёт до {ExperimentalStrategyScan.SearchMinutes} минут и завершится раньше, если вариант подтвердится. " +
+            "Результат каждого HTTPS-запроса будет в общем журнале Nespamfix. " +
             "Если служба Zapret работает, она будет приостановлена на время проверки.",
             "LucideFlaskConical", DialogTone.Normal, "Начать", () => _ = RunExperimentalStrategyAsync());
     }
 
-    private async Task RunExperimentalStrategyAsync()
+    private async Task RunExperimentalStrategyAsync(int batch = 0)
     {
         if (IsBypassBusy || IsZapretSwitching || _repairBusy || _configWindow is not null) return;
         using var cancellation = new CancellationTokenSource();
@@ -50,11 +56,11 @@ public partial class MainWindow
         var progress = new Progress<string>(message => status.Text = message);
         var details = new StackPanel { Children = { progressBar, status } };
         void Cancel() => cancellation.Cancel();
-        ShowDialogCard("Проверяю стратегии", "Проверка идёт через текущий сетевой маршрут. Интернет может ненадолго прерываться.",
+        ShowDialogCard("Проверяю стратегии", $"Набор {batch + 1} из {ExperimentalStrategyCandidate.BatchCount}. До {ExperimentalStrategyScan.SearchMinutes} минут. Интернет может ненадолго прерываться.",
             "LucideFlaskConical", DialogTone.Normal, "Остановить", Cancel, secondaryText: null, onDismiss: Cancel, wideContent: details);
         try
         {
-            var report = await ExperimentalStrategyScan.RunAsync(ZapretPaths.ServiceBatFor(ZapretPaths.GenerationV2), progress, cancellation.Token);
+            var report = await ExperimentalStrategyScan.RunAsync(ZapretPaths.ServiceBatFor(ZapretPaths.GenerationV2), progress, cancellation.Token, batch);
             if (Dispatcher.HasShutdownStarted) return;
             ShowExperimentalStrategyResult(report);
         }
@@ -65,7 +71,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             if (!Dispatcher.HasShutdownStarted)
-                ShowDialogCard("Автоподбор прерван", ex.Message, "LucideTriangleAlert", DialogTone.Error,
+                ShowDialogCard("Автогенерация прервана", ex.Message, "LucideTriangleAlert", DialogTone.Error,
                     "Закрыть", null, secondaryText: null);
         }
         finally
@@ -79,7 +85,7 @@ public partial class MainWindow
     private void ShowExperimentalStrategyResult(ExperimentalStrategyScan.Report report)
     {
         var title = report.Cancelled ? "Проверка остановлена"
-            : report.Winner is not null ? "Рекомендация автоподбора"
+            : report.Winner is not null ? "Рекомендация автогенерации"
             : report.Baseline?.FullyPassed == true ? "Прямое соединение подходит" : "Рекомендации нет";
         var tone = !report.Restored ? DialogTone.Error
             : report.Cancelled ? DialogTone.Normal
@@ -92,10 +98,26 @@ public partial class MainWindow
             : null;
         Action? diagnose = canDiagnose ? () => ShowExperimentalDiagnosisQuestion(report, []) : null;
         const double resultWidth = 520;
-        if (report.WinnerStrategyPath is { Length: > 0 } winnerPath && File.Exists(winnerPath))
+        bool canRetry = report.Restored && !report.Cancelled && report.Winner is null && report.Baseline?.FullyPassed != true;
+        if (report.InstalledStrategy is { } installed)
+        {
+            ShowDialogCard(title, report.Summary + " Стратегия добавлена в список с отметкой «Автогенерация».",
+                "LucideFileText", tone, "Применить", () => _ = ActivateGeneratedStrategyAsync(installed),
+                secondaryText: "К списку стратегий",
+                onSecondary: () => ShowConfigWindow(testMode: false, onClosed: _ => UpdateSelectedConfigDisplay(), selectedConfig: installed),
+                linkText: "Открыть отчёт", onLink: reportAction, wideContent: resultContent, width: resultWidth);
+        }
+        else if (report.WinnerStrategyPath is { Length: > 0 } winnerPath && File.Exists(winnerPath))
         {
             ShowDialogCard(title, report.Summary, "LucideFileText", tone, "Показать файл",
                 () => ShowExperimentalStrategyFile(winnerPath), secondaryText: "Открыть отчёт", onSecondary: reportAction,
+                linkText: diagnosisLabel, onLink: diagnose, wideContent: resultContent, width: resultWidth);
+        }
+        else if (canRetry)
+        {
+            ShowDialogCard(title, report.Summary, "LucideFileText", tone, "Попробовать ещё раз",
+                () => _ = RunExperimentalStrategyAsync((report.Batch + 1) % ExperimentalStrategyCandidate.BatchCount),
+                secondaryText: "Открыть отчёт", onSecondary: reportAction,
                 linkText: diagnosisLabel, onLink: diagnose, wideContent: resultContent, width: resultWidth);
         }
         else
@@ -106,22 +128,59 @@ public partial class MainWindow
         }
     }
 
+    private async Task ActivateGeneratedStrategyAsync(string name)
+    {
+        if (IsBypassBusy || IsZapretSwitching || _repairBusy || _configWindow is not null)
+        {
+            ShowNotification("Автогенерация", "Дождитесь завершения текущей операции с Zapret.", isError: true);
+            return;
+        }
+
+        var cache = ZapretConfigService.LoadCache();
+        if (cache is null)
+        {
+            ShowNotification("Автогенерация", "Сохранённая стратегия не найдена.", isError: true);
+            return;
+        }
+
+        BeginZapretOperation(ServiceToggleState.Starting);
+        try
+        {
+            if (await ZapretConfigService.ActivateGeneratedAsync(_settings.ZapretPath, name, cache))
+            {
+                UpdateSelectedConfigDisplay();
+                AppendLog($"Стратегия изменена: {cache.GetDisplayName(name)}", "ok");
+                ShowNotification("Автогенерация", $"Стратегия «{cache.GetDisplayName(name)}» применена.", isError: false);
+            }
+            else
+            {
+                ShowNotification("Автогенерация", ZapretConfigService.LastApplyError ?? "Не удалось применить стратегию.", isError: true);
+            }
+        }
+        finally
+        {
+            EndZapretOperation();
+            UpdateActiveApps();
+        }
+    }
+
     private UIElement BuildExperimentalStrategyResult(ExperimentalStrategyScan.Report report)
     {
         var body = new StackPanel();
-        if (report.Baseline is not null || report.Candidates.Count > 0 || report.Confirmation.Count > 0)
+        if (report.CurrentStrategy is not null ||
+            report.Candidates.Count > 0 || report.Confirmation.Count > 0)
         {
             var explanation = FaqText(
-                "Сначала идут варианты, прошедшие все проверки. Затем учитываются число успешных запросов и медианное время до HTTP-заголовков. Рекомендацию нужно подтвердить повторным замером.",
+                "Рекомендуется первый вариант, который прошёл основной и повторный замеры. Результаты отсортированы по числу успешных запросов и медианному времени ответа.",
                 12, primary: false);
             explanation.Margin = new Thickness(0, 0, 0, 10);
             body.Children.Add(explanation);
         }
 
         var rows = new StackPanel();
-        int expectedChecks = report.Baseline?.Checks.Count ?? 0;
-        if (report.Baseline is { } baseline)
-            rows.Children.Add(CreateExperimentalStrategyResultRow(baseline, expectedChecks, recommended: false));
+        int expectedChecks = report.Baseline?.Checks.Count ?? report.CurrentStrategy?.Checks.Count ?? 0;
+        if (report.CurrentStrategy is { } currentStrategy)
+            rows.Children.Add(CreateExperimentalStrategyResultRow(currentStrategy, expectedChecks, recommended: false));
         if (report.Candidates.Count > 0)
         {
             rows.Children.Add(FaqGroupHeader("ВАРИАНТЫ", first: true));

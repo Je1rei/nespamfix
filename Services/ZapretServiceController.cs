@@ -57,10 +57,31 @@ public static class ZapretServiceController
     {
         using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{SERVICE_NAME}");
         if (key?.GetValue("ImagePath") is not string command) return false;
-        var parts = command.TrimStart().Split('"');
-        string executable = parts.Length > 1 && parts[0].Length == 0 ? parts[1] : parts[0].Split(' ', 2)[0];
+        string executable = ReadServiceExecutable(command);
         return Path.IsPathFullyQualified(executable) && ForkIdentity.IsOwnedPath(executable) &&
                WinwsProcessNames.Contains(Path.GetFileNameWithoutExtension(executable), StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal static bool StartsOnBoot()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{SERVICE_NAME}");
+        return key?.GetValue("Start") is 2;
+    }
+
+    internal static string? ReadLegacyZapretCommand()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{LegacyServiceName}");
+        if (key?.GetValue("ImagePath") is not string command) return null;
+        string executable = ReadServiceExecutable(command);
+        return Path.IsPathFullyQualified(executable) &&
+            WinwsProcessNames.Contains(Path.GetFileNameWithoutExtension(executable), StringComparer.OrdinalIgnoreCase) &&
+            Path.GetExtension(executable).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? command : null;
+    }
+
+    private static string ReadServiceExecutable(string command)
+    {
+        var parts = command.TrimStart().Split('"');
+        return parts.Length > 1 && parts[0].Length == 0 ? parts[1] : parts[0].Split(' ', 2)[0];
     }
 
     public static async Task<string?> QueryStateAsync(string serviceName = SERVICE_NAME, CancellationToken ct = default, bool quiet = false)
@@ -122,8 +143,10 @@ public static class ZapretServiceController
         return removed;
     }
 
-    internal static async Task<string?> RemoveLegacyServiceAsync(CancellationToken ct)
+    internal static async Task<string?> RemoveLegacyServiceAsync(CancellationToken ct, string? expectedCommand = null)
     {
+        if (expectedCommand is not null && ReadLegacyZapretCommand() != expectedCommand)
+            return "Регистрация службы изменилась. Проверьте конфликты снова.";
         const int serviceMissing = 1060;
         const int cannotAcceptControl = 1061;
         const int serviceNotActive = 1062;
@@ -143,6 +166,8 @@ public static class ZapretServiceController
         }
         if (state != "STOPPED") return "Windows не подтвердила остановку службы «zapret».";
 
+        if (expectedCommand is not null && ReadLegacyZapretCommand() != expectedCommand)
+            return "Регистрация службы изменилась. Проверьте конфликты снова.";
         var (deleteCode, _) = await RunScAsync($"delete {LegacyServiceName}", ct);
         if (deleteCode == serviceMissing) return null;
         if (deleteCode is not (0 or ERROR_SERVICE_MARKED_FOR_DELETE))
@@ -302,7 +327,7 @@ public static class ZapretServiceController
         Log($"ApplyBootStartAsync: start={BootStartMode()}, winws={IsWinwsRunning()}");
     }
 
-    public static async Task<bool> StartAsync(CancellationToken ct = default)
+    public static async Task<bool> StartAsync(CancellationToken ct = default, bool? bootStart = null)
     {
         LastError = null;
         Log($"StartAsync: начало (serviceExists={ServiceExists()}, winws={IsWinwsRunning()})");
@@ -313,7 +338,8 @@ public static class ZapretServiceController
             return false;
         }
 
-        await RunScAsync($"config {SERVICE_NAME} start= {BootStartMode()}", ct);
+        string startMode = bootStart is bool enabled ? enabled ? "auto" : "demand" : BootStartMode();
+        await RunScAsync($"config {SERVICE_NAME} start= {startMode}", ct);
         const int maxAttempts = 3;
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {

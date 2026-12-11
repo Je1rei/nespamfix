@@ -1,27 +1,56 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 
 namespace NetFix.Services;
 
-internal sealed class ExperimentalStrategyCandidate(int[] splitPoints)
+internal sealed class ExperimentalStrategyCandidate(string name, string fileSlug, params string[] profiles)
 {
-    private readonly string _positions = string.Join(",", splitPoints.Select(point => point.ToString(CultureInfo.InvariantCulture)));
+    public string Name { get; } = name;
+    public string FileSlug { get; } = fileSlug;
 
-    public string Name => $"TCP · {string.Join(" / ", splitPoints)} байт";
+    // A compact selection from bol-van/zapret2 blockcheck2.d/standard (20, 30, 35, 50).
+    private static readonly ExperimentalStrategyCandidate[][] Batches =
+    [
+        [
+            new("multisplit · SNI", "multisplit-sni", "multisplit:pos=sniext+1"),
+            new("multidisorder · домен", "multidisorder-domen", "multidisorder:pos=1,midsld"),
+            new("fake + multisplit · домен", "fake-multisplit-domen", "fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid", "multisplit:pos=1,midsld"),
+            new("hostfakesplit · домен", "hostfakesplit-domen", "hostfakesplit:midhost=midsld:nofake2:tcp_md5"),
+            new("fakedsplit · начало TLS", "fakedsplit-start-tls", "fakedsplit:pos=2:badsum"),
+            new("fakeddisorder · домен", "fakeddisorder-domen", "fakeddisorder:pos=midsld:tcp_md5"),
+            new("multisplit · 64 байта", "multisplit-64", "multisplit:pos=64"),
+        ],
+        [
+            new("multisplit · имя хоста", "multisplit-host", "multisplit:pos=host+1"),
+            new("multidisorder · SNI", "multidisorder-sni", "multidisorder:pos=sniext+4"),
+            new("fake + multidisorder · имя хоста", "fake-multidisorder-host", "fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid", "multidisorder:pos=host+1"),
+            new("hostfakesplit · обратный порядок", "hostfakesplit-reverse", "hostfakesplit:disorder_after:nofake1:midhost=midsld:badsum"),
+            new("fakedsplit · SNI", "fakedsplit-sni", "fakedsplit:pos=sniext+1:tcp_md5"),
+            new("fakeddisorder · начало TLS", "fakeddisorder-start-tls", "fakeddisorder:pos=2:badsum"),
+            new("multisplit · 128 байт", "multisplit-128", "multisplit:pos=128"),
+        ],
+        [
+            new("multisplit · три точки", "multisplit-three-points", "multisplit:pos=1,midsld,1220"),
+            new("multidisorder · начало TLS", "multidisorder-start-tls", "multidisorder:pos=2"),
+            new("fake + multisplit · SNI", "fake-multisplit-sni", "fake:blob=fake_default_tls:badsum:tls_mod=rnd,dupsid", "multisplit:pos=sniext+4"),
+            new("hostfakesplit · один ложный сегмент", "hostfakesplit-one-fake-segment", "hostfakesplit:nofake2:tcp_seq=-3000"),
+            new("multisplit · 256 байт", "multisplit-256", "multisplit:pos=256"),
+            new("multisplit · 512 байт", "multisplit-512", "multisplit:pos=512"),
+            new("multisplit · 64 / 128 байт", "multisplit-64-128", "multisplit:pos=64,128"),
+            new("multisplit · 128 / 256 байт", "multisplit-128-256", "multisplit:pos=128,256"),
+            new("multisplit · 256 / 512 байт", "multisplit-256-512", "multisplit:pos=256,512"),
+        ],
+    ];
 
-    public static ExperimentalStrategyCandidate[] Generate()
-    {
-        int[] points = [64, 128, 256, 512];
-        return [.. points.Select(point => new ExperimentalStrategyCandidate([point])),
-            .. points.Zip(points.Skip(1), (first, second) => new ExperimentalStrategyCandidate([first, second]))];
-    }
+    public static int BatchCount => Batches.Length;
+
+    public static IReadOnlyList<ExperimentalStrategyCandidate> Generate(int batch = 0) => Batches[batch];
 
     private string[] Arguments(string domains) =>
     [
         "--wf-tcp-out=443", @"--lua-init=@..\lua\zapret-lib.lua", @"--lua-init=@..\lua\zapret-antidpi.lua",
         "--filter-tcp=443", "--filter-l7=tls", $"--hostlist-domains={domains}", "--payload=tls_client_hello",
-        $"--lua-desync=multisplit:pos={_positions}",
+        .. profiles.Select(profile => $"--lua-desync={profile}"),
     ];
 
     public ProcessStartInfo CreateStart(string root, string domains, bool dryRun = false)

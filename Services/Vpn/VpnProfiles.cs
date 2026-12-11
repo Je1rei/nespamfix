@@ -36,6 +36,7 @@ internal sealed record VpnOptions(
     public int TunnelMtu { get; init; } = 1500;
     public bool SniffDomains { get; init; } = true;
     public bool KillSwitchEnabled { get; init; } = true;
+    internal bool UsesKillSwitch => AppMode == VpnAppMode.OnlySelected && KillSwitchEnabled;
     public bool UseSubscriptionRules { get; init; } = true;
     public bool AutoUpdateSubscriptions { get; init; } = true;
     public int SubscriptionUpdateHours { get; init; } = 6;
@@ -46,7 +47,7 @@ internal sealed record VpnOptions(
 internal static class VpnProfiles
 {
     private const int MaxSubscriptionBytes = 2 * 1024 * 1024;
-    private static readonly string[] DirectComponentPaths = new[]
+    internal static readonly string[] DirectComponentPaths = new[]
     {
         Path.Combine(ZapretPaths.RootV1, "bin", ZapretPaths.BinaryNameFor(ZapretPaths.GenerationV1)),
         Path.Combine(ZapretPaths.RootV2, "bin", ZapretPaths.BinaryNameFor(ZapretPaths.GenerationV2)),
@@ -347,10 +348,12 @@ internal static class VpnProfiles
         ? ["8.8.8.8", "2001:4860:4860::8888"]
         : ["1.1.1.1", "2606:4700:4700::1111"];
 
-    internal static JsonObject BuildConfig(VpnOptions options, int localPort, bool useTun, string[] descendantPaths)
+    internal static JsonObject BuildConfig(VpnOptions options, int localPort, bool useTun, string[] descendantPaths,
+        int? applicationRelayPort = null)
     {
         var proxy = ParseServer(options.ActiveServer);
         string[] dnsServers = TunnelDnsAddresses(options.DnsProvider);
+        bool relayOnlySelected = applicationRelayPort is not null && options.AppMode == VpnAppMode.OnlySelected;
         JsonArray inbounds = [new JsonObject
         {
             ["tag"] = "local-probe", ["listen"] = "127.0.0.1", ["port"] = localPort, ["protocol"] = "socks",
@@ -370,8 +373,33 @@ internal static class VpnProfiles
                 },
                 sniffing = new { enabled = options.SniffDomains, destOverride = new[] { "http", "tls", "quic" }, routeOnly = true },
             }));
+        if (applicationRelayPort is int relayPort)
+            inbounds.Add(JsonSerializer.SerializeToNode(new
+            {
+                tag = "local-app-relay", listen = "127.0.0.1", port = relayPort, protocol = "socks",
+                settings = new { udp = true },
+                sniffing = new { enabled = options.SniffDomains, destOverride = new[] { "http", "tls", "quic" }, routeOnly = true },
+            }));
 
         JsonArray rules = [Rule("proxy", "inboundTag", ["local-probe"])];
+        JsonArray outbounds = [proxy, Outbound("direct", "freedom"), Outbound("block", "blackhole")];
+        if (applicationRelayPort is not null)
+        {
+            var dns = Rule("app-dns", "inboundTag", ["local-app-relay"]);
+            dns["network"] = "tcp,udp";
+            dns["port"] = "53";
+            rules.Add(dns);
+            // Forward all query types with the configured DNS transport, including Windows TCP retries.
+            outbounds.Add(new JsonObject
+            {
+                ["tag"] = "app-dns", ["protocol"] = "freedom",
+                ["settings"] = new JsonObject { ["redirect"] = dnsServers[0] + ":53" },
+                ["streamSettings"] = new JsonObject
+                {
+                    ["sockopt"] = new JsonObject { ["dialerProxy"] = "proxy" },
+                },
+            });
+        }
         var apps = AppNames(options.Applications)
             .SelectMany(app => new[] { app, app.ToLowerInvariant(), app.ToUpperInvariant().Replace(".EXE", ".exe") })
             .Concat(descendantPaths.Select(path => path.Replace('\\', '/')))
@@ -392,7 +420,7 @@ internal static class VpnProfiles
                 rules.Add(components);
             }
         }
-        if (apps.Length > 0 && options.AppMode == VpnAppMode.ExceptSelected)
+        if (applicationRelayPort is null && apps.Length > 0 && options.AppMode == VpnAppMode.ExceptSelected)
             rules.Add(Rule("direct", "process", apps));
 
         var subscription = options.UseSubscriptionRules ? SubscriptionFor(options) : null;
@@ -408,7 +436,7 @@ internal static class VpnProfiles
             AppendRules(values, tag);
         }
 
-        if (options.AppMode == VpnAppMode.OnlySelected)
+        if (options.AppMode == VpnAppMode.OnlySelected && !relayOnlySelected)
         {
             rules.Add(Rule(routing?.GlobalProxy == false ? "direct" : "proxy", "process", apps));
             var driveRoots = Enumerable.Range('A', 26)
@@ -422,10 +450,11 @@ internal static class VpnProfiles
         {
             ["log"] = new JsonObject { ["loglevel"] = "warning" },
             ["inbounds"] = inbounds,
-            ["outbounds"] = new JsonArray(proxy, Outbound("direct", "freedom"), Outbound("block", "blackhole")),
+            ["outbounds"] = outbounds,
             ["routing"] = new JsonObject { ["domainStrategy"] = routing?.DomainStrategy ?? "IPIfNonMatch", ["rules"] = rules },
         };
-        if (useTun || options.KillSwitchEnabled) ConfigureServerDns(config, proxy, options.DnsProvider);
+        if (useTun || options.UsesKillSwitch || applicationRelayPort is not null)
+            ConfigureServerDns(config, proxy, options.DnsProvider);
         return config;
 
         void AppendRules(IEnumerable<string> entries, string target)
@@ -439,7 +468,8 @@ internal static class VpnProfiles
             {
                 if (items.Length == 0) continue;
                 var rule = Rule(target, key, items);
-                if (options.AppMode == VpnAppMode.OnlySelected) rule["process"] = JsonSerializer.SerializeToNode(apps);
+                if (options.AppMode == VpnAppMode.OnlySelected && !relayOnlySelected)
+                    rule["process"] = JsonSerializer.SerializeToNode(apps);
                 rules.Add(rule);
             }
         }

@@ -103,13 +103,16 @@ public class AppSettings
     public string TgWsProxyPath { get; set; } = "";
     public bool AutostartZapret { get; set; } = false;
     public bool SkipZapretOnBoot { get; set; } = false;
+    public string? ZapretRegistrationVersion { get; set; }
+    public bool? ZapretUpgradeResume { get; set; }
+    public bool ZapretUpgradeBootStart { get; set; }
+    public bool FirstZapretConflictCheckCompleted { get; set; }
     public bool AutostartTgWsProxy { get; set; } = false;
     public bool AutostartVpn { get; set; }
     public bool TgWsProxySilentStart { get; set; } = false;
     public bool AutostartApp { get; set; } = false;
     public bool AutoUpdates { get; set; } = true;
     public bool ShowLongCheckDialog { get; set; }
-    public bool ShowGameOfferDialog { get; set; } = false;
     public bool ShowDnsBrowserHint { get; set; } = true;
     public bool ShowHostsInfoDialog { get; set; } = true;
     public string AcknowledgedConflicts { get; set; } = "";
@@ -117,25 +120,16 @@ public class AppSettings
     public bool PerformanceMode { get; set; }
     public bool MaxPerformance { get; set; }
     public bool DiscordRpcEnabled { get; set; } = true;
-    public double GameVolume { get; set; } = 0.5;
     public bool UiSoundsEnabled { get; set; } = true;
     public double UiSoundsVolume { get; set; } = 0.1;
     public string UiSoundPack { get; set; } = "SndSine";
     public Dictionary<string, string> UiSoundChoices { get; set; } = [];
     public bool UiPanelsSwoosh { get; set; } = false;
-    public string FfmpegPath { get; set; } = "";
-    public bool DisableComboEffect { get; set; } = false;
-    public bool ExtremeMode { get; set; } = false;
     public FixMode Mode { get; set; } = FixMode.Fast;
     public bool FullModeConfirmed { get; set; } = false;
-    public string KeyLane0 { get; set; } = "S";
-    public string KeyLane1 { get; set; } = "D";
-    public string KeyLane2 { get; set; } = "K";
-    public string KeyLane3 { get; set; } = "L";
-    public List<GameTrackStats> TrackHistory { get; set; } = [];
-    public string StatsSortMode { get; set; } = "LastPlayedDesc";
-    public string UserSortMode { get; set; } = "DateAddedDesc";
-    public string OsuSortMode { get; set; } = "DateAddedDesc";
+    // Keep existing play history when saving settings after the game is removed.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public System.Text.Json.JsonElement? TrackHistory { get; set; }
     public bool TgWsProxyCheckUpdates { get; set; } = true;
     public bool StartMinimizedToTray { get; set; } = false;
     public bool EnableZapret { get; set; } = true;
@@ -146,7 +140,6 @@ public class AppSettings
     public List<PostStartAction> PostStopActions { get; set; } = [];
     public List<PostStartAction> AutoStartPrograms { get; set; } = [];
     public bool AutoRepair { get; set; } = false;
-    public bool EditorRandomMode { get; set; } = false;
     public string Theme { get; set; } = NetFix.Services.ThemeService.FollowSystem;
     public string HomeBackground { get; set; } = "Globe";
     public bool MouseTrail { get; set; }
@@ -160,7 +153,7 @@ public class AppSettings
     public List<string> ActiveHostsMods { get; set; } = [];
     public bool RecommendedModsOffered { get; set; }
     public bool Zapret2OfferShown { get; set; }
-    public bool AutostartTaskUpgraded { get; set; }
+    public string? AutostartTaskVersion { get; set; }
     public bool RememberWindowSize { get; set; } = false;
     public bool ShowActivityFeed { get; set; } = true;
     public string QuickLaunchTitle { get; set; } = "YouTube";
@@ -213,22 +206,4 @@ public class CustomDnsEntry
     public string Primary { get; set; } = "";
     public string Secondary { get; set; } = "";
     public string DohTemplate { get; set; } = "";
-}
-
-public record GameTrackStats
-{
-    public string TrackTitle { get; init; } = "";
-    public int TimesPlayed { get; set; }
-    public int BestScore { get; set; }
-    public int MinScore { get; set; } = int.MaxValue;
-    public double BestAccuracy { get; set; }
-    public double WorstAccuracy { get; set; } = 100;
-    public int BestCombo { get; set; }
-    public string BestRank { get; set; } = "F";
-    public int TotalKeyPresses { get; set; }
-    public int TotalHits { get; set; }
-    public int TotalMisses { get; set; }
-    public int TotalNotes { get; set; }
-    public DateTime LastPlayed { get; set; }
-    public DateTime FirstPlayed { get; set; } = DateTime.Now;
 }

@@ -12,10 +12,11 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
 {
     private enum Page { General, Tunnel, Apps }
     private sealed record AppRow(string Key, string[] Names, string Label, ImageSource? Icon,
-        bool? InitialSelection, int Running, VpnProcessTree.ChildProcess[] Children, bool Expanded)
+        bool? InitialSelection, int Running, VpnProcessTree.ChildProcess[] Children, bool InitiallyExpanded, string SearchLabels)
     {
         public bool? Selected { get; set; } = InitialSelection;
-        public string Executables => string.Join(", ", Names);
+        public bool Expanded { get; set; } = InitiallyExpanded;
+        public string Executables { get; } = string.Join(", ", Names);
         public bool HasChildren => Children.Length > 0;
         public string Details => Running == 0 ? "Сейчас не запущено" : $"В группе: {Running} · дочерних: {Children.Length}";
     }
@@ -24,6 +25,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     private readonly HashSet<string> _selectedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _applicationFiles = new(StringComparer.OrdinalIgnoreCase);
     private VpnApplication[] _catalog = [];
+    private AppRow[] _appRows = [];
     private ProcessItemModel[] _running = [];
     private ILookup<int, VpnProcessTree.ChildProcess>? _children;
     private readonly HashSet<string> _expandedApps = new(StringComparer.OrdinalIgnoreCase);
@@ -31,6 +33,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     private bool _busy;
     private bool _protectionConnected;
     private bool _protectionArmed;
+    private bool _killSwitchPreference;
     private bool _loadingApps;
     private bool _loadedApps;
     private VpnRoutingProfile? _importedRouting;
@@ -60,7 +63,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         Dns.SelectedIndex = options.DnsProvider == VpnDnsProvider.Google ? 1 : 0;
         Mtu.SelectedIndex = options.TunnelMtu == 1280 ? 1 : 0;
         SniffDomains.IsChecked = options.SniffDomains;
-        KillSwitchToggle.IsChecked = options.KillSwitchEnabled;
+        _killSwitchPreference = options.KillSwitchEnabled;
         SubscriptionRules.IsChecked = options.UseSubscriptionRules;
         AutoUpdateSubscriptions.IsChecked = options.AutoUpdateSubscriptions;
         int interval = Array.IndexOf(SubscriptionIntervals, options.SubscriptionUpdateHours);
@@ -98,7 +101,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
             DnsProvider = Dns.SelectedIndex == 1 ? VpnDnsProvider.Google : VpnDnsProvider.Cloudflare,
             TunnelMtu = Mtu.SelectedIndex == 1 ? 1280 : 1500,
             SniffDomains = SniffDomains.IsChecked == true,
-            KillSwitchEnabled = KillSwitchToggle.IsChecked == true,
+            KillSwitchEnabled = _killSwitchPreference,
             UseSubscriptionRules = SubscriptionRules.IsChecked == true,
             AutoUpdateSubscriptions = AutoUpdateSubscriptions.IsChecked == true,
             SubscriptionUpdateHours = SubscriptionIntervals[Math.Max(0, SubscriptionInterval.SelectedIndex)],
@@ -179,6 +182,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         _page = page;
         General.Visibility = page == Page.General ? Visibility.Visible : Visibility.Collapsed;
         Tunnel.Visibility = page == Page.Tunnel ? Visibility.Visible : Visibility.Collapsed;
+        Scroll.Visibility = page == Page.Apps ? Visibility.Collapsed : Visibility.Visible;
         Apps.Visibility = page == Page.Apps ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = page switch { Page.Tunnel => "Туннель", Page.Apps => "Приложения", _ => "Настройки VPN" };
         AppModeSummary.Text = ModeLabel(AppMode) + "  ›";
@@ -195,11 +199,16 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
 
     private void RenderProtection()
     {
-        bool configured = KillSwitchToggle.IsChecked == true;
+        bool supported = AppMode == VpnAppMode.OnlySelected;
+        bool configured = supported && _killSwitchPreference;
         bool blocking = _protectionArmed && !_protectionConnected;
-        KillSwitchStatus.Text = configured ? "Включён" : "Выключен";
+        KillSwitchToggle.IsChecked = configured;
+        KillSwitchStatus.Text = !supported ? "Недоступен" : configured ? "Включён" : "Выключен";
+        KillSwitchDescription.Text = supported
+            ? "Блокирует прямые соединения выбранных приложений, пока VPN восстанавливается."
+            : "Доступен только в режиме «Через VPN». При обрыве текущего режима трафик может пойти напрямую.";
         KillSwitchStatus.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
-            configured ? "BrushSuccess" : "BrushDanger");
+            !supported ? "BrushTextSecondary" : configured ? "BrushSuccess" : "BrushDanger");
         KillSwitchSessionStatus.Text = blocking ? "Блокировка активна."
             : _protectionConnected && configured != _protectionArmed
                 ? (_protectionArmed ? "В текущем подключении защита активна." : "В текущем подключении защита выключена.")
@@ -207,12 +216,10 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         KillSwitchSessionStatus.Visibility = KillSwitchSessionStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         KillSwitchSessionStatus.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
             blocking ? "BrushWarning" : "BrushTextSecondary");
-        KillSwitchToggle.IsEnabled = !_busy && ApplyKillSwitch is not null;
+        KillSwitchToggle.IsEnabled = supported && !_busy && ApplyKillSwitch is not null;
         DeferredSettingsNotice.Visibility = _protectionConnected ? Visibility.Visible : Visibility.Collapsed;
         ReleaseButton.Visibility = blocking ? Visibility.Visible : Visibility.Collapsed;
         ReleaseButton.IsEnabled = !_busy && blocking && ReleaseKillSwitch is not null;
-        DnsFallbackDescription.Visibility = AppMode == VpnAppMode.ExceptSelected && (configured || _protectionArmed)
-            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void SetFeedback(string message)
@@ -252,6 +259,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     private async void GoApps_Click(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Apps);
+        BuildAppRows();
         RenderApps();
         if (!_loadedApps) await LoadAppsAsync();
     }
@@ -262,13 +270,11 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         else ShowPage(_page == Page.Apps ? Page.Tunnel : Page.General);
     }
 
-    private void RenderApps()
+    private void BuildAppRows()
     {
-        if (AppList is null) return;
-        string search = AppSearch.Text.Trim();
         var running = _running.ToDictionary(group => group.AppKey, StringComparer.OrdinalIgnoreCase);
         var installed = _catalog.ToLookup(app => GroupKey(app.Name), StringComparer.OrdinalIgnoreCase);
-        var rows = VpnProfiles.AppNames(_catalog.Select(app => app.Name).Concat(_selectedApps)
+        _appRows = VpnProfiles.AppNames(_catalog.Select(app => app.Name).Concat(_selectedApps)
                 .Concat(_running.SelectMany(group => group.ExecutableNames)))
             .GroupBy(GroupKey, StringComparer.OrdinalIgnoreCase)
             .Select(group =>
@@ -283,15 +289,27 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
                     ? VpnProcessTree.ListChildren(live.ProcessIds, _children) : [];
                 return new AppRow(group.Key, names, label, live?.Icon ?? installedApp?.Icon,
                     selected == names.Length ? true : selected == 0 ? false : null,
-                    live?.ProcessIds.Count ?? 0, children, _expandedApps.Contains(group.Key) && children.Length > 0);
-            });
-        var visible = rows.Where(app => app.Executables.Contains(search, StringComparison.OrdinalIgnoreCase)
-            || app.Label.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+                    live?.ProcessIds.Count ?? 0, children, _expandedApps.Contains(group.Key) && children.Length > 0,
+                    string.Join("\n", installed[group.Key].Select(item => item.DisplayName)));
+            }).ToArray();
+    }
+
+    private void RenderApps()
+    {
+        string search = AppSearch.Text.Trim();
+        var visible = _appRows.Where(app => app.Executables.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || app.Label.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+            || app.SearchLabels.Contains(search, StringComparison.CurrentCultureIgnoreCase))
             .OrderByDescending(app => app.Selected != false).ThenByDescending(app => app.Running > 0)
             .ThenBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
         AppList.ItemsSource = visible;
         UpdateAppCount();
-        NoApps.Text = _loadingApps ? "Загружаю список приложений…" : visible.Length == 0 ? "Приложения не найдены." : "";
+        UpdateAppListMessage();
+    }
+
+    private void UpdateAppListMessage()
+    {
+        NoApps.Text = _loadingApps ? "Загружаю список приложений…" : AppList.Items.Count == 0 ? "Приложения не найдены." : "";
         NoApps.Visibility = NoApps.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -307,11 +325,12 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         if (_loadingApps) return;
         _loadingApps = true;
         RefreshAppsButton.IsEnabled = false;
-        RenderApps();
+        UpdateAppListMessage();
         try
         {
             var files = _applicationFiles.Values.ToArray();
             (_catalog, _running, _children) = await Task.Run(() => VpnApplications.List(files), Lifetime);
+            BuildAppRows();
             _loadedApps = true;
         }
         catch (OperationCanceledException) { }
@@ -323,15 +342,20 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     {
         if (sender != SplitApps) SplitApps.IsChecked = true;
         AppModeSummary.Text = ModeLabel(AppMode) + "  ›";
+        RenderProtection();
     }
 
-    private void AppSearch_Changed(object sender, RoutedEventArgs e) => RenderApps();
+    private void AppSearch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_page == Page.Apps) RenderApps();
+    }
     private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await LoadAppsAsync();
 
     private void AppDetails_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: AppRow row } toggle) return;
-        if (toggle.IsChecked == true) _expandedApps.Add(row.Key);
+        row.Expanded = toggle.IsChecked == true;
+        if (row.Expanded) _expandedApps.Add(row.Key);
         else _expandedApps.Remove(row.Key);
     }
 
@@ -374,26 +398,24 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
             var selected = await Task.Run(() => VpnApplications.Describe(dialog.FileName));
             _catalog = [selected, .. _catalog.Where(app => app.Image != selected.Image)];
         }
+        BuildAppRows();
         RenderApps();
     }
 
     private async void KillSwitch_Click(object sender, RoutedEventArgs e)
     {
         bool enabled = KillSwitchToggle.IsChecked == true;
-        if (_busy || ApplyKillSwitch is not { } apply)
+        if (_busy || AppMode != VpnAppMode.OnlySelected || ApplyKillSwitch is not { } apply)
         {
-            KillSwitchToggle.IsChecked = !enabled;
+            RenderProtection();
             return;
         }
 
         await RunAsync(async token =>
         {
-            try { return await apply(enabled, token); }
-            catch
-            {
-                KillSwitchToggle.IsChecked = !enabled;
-                throw;
-            }
+            string message = await apply(enabled, token);
+            _killSwitchPreference = enabled;
+            return message;
         });
     }
 

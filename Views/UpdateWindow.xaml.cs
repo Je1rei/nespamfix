@@ -12,7 +12,7 @@ namespace NetFix.Views;
 
 public partial class UpdateWindow : Window
 {
-    private enum UpdateState { Warning, Checking, Error, UpToDate, Available, ConfirmSkip, Downloading, DownloadError, Downloaded }
+    private enum UpdateState { Warning, Checking, Error, UpToDate, Available, Downloading, DownloadError, Downloaded }
 
     private const string NeutralColor = "#A1A1AA";
     private const string SuccessColor = "#22c55e";
@@ -110,18 +110,7 @@ public partial class UpdateWindow : Window
             hero: true);
         HideProgress();
         ShowVersions(SuccessColor);
-        SetButtons("Скачать ZIP", "Позже");
-    }
-
-    private void ShowConfirmSkipState()
-    {
-        _state = UpdateState.ConfirmSkip;
-        SetStatus("LucideTriangleAlert", WarningColor,
-            "Отложить загрузку?",
-            "К новой версии можно вернуться через настройки Nespamfix.");
-        HideProgress();
-        ShowVersions(WarningColor);
-        SetButtons("Скачать ZIP", "Закрыть");
+        SetButtons("Скачать ZIP", "Не сейчас");
     }
 
     private void ShowDownloadingState()
@@ -217,7 +206,6 @@ public partial class UpdateWindow : Window
                 await CheckWithRetriesAsync();
                 break;
             case UpdateState.Available:
-            case UpdateState.ConfirmSkip:
             case UpdateState.DownloadError:
                 await DownloadAsync();
                 break;
@@ -232,11 +220,6 @@ public partial class UpdateWindow : Window
 
     private void SecondaryBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_state == UpdateState.Available)
-        {
-            ShowConfirmSkipState();
-            return;
-        }
         if (_state == UpdateState.Error)
         {
             OpenLocation(ForkIdentity.SourceReleasesUrl);

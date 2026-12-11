@@ -29,6 +29,12 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (string.Equals(Path.GetFileName(Environment.ProcessPath), VpnAppRelay.WorkerFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            Environment.Exit(e.Args is [VpnAppRelay.WorkerArgument] ? VpnAppRelay.RunWorker() : 2);
+            return;
+        }
+
         bool openVpn = e.Args.Contains("--vpn", StringComparer.OrdinalIgnoreCase);
         bool fullCleanup = e.Args.Contains(CleanupService.FullArgument);
         if (fullCleanup || e.Args.Contains(CleanupService.BasicArgument))
@@ -51,6 +57,7 @@ public partial class App : Application
             return;
         }
         ServiceDebugLog.Write("app", $"Запуск Nespamfix {AppVersion.Display} из «{Environment.ProcessPath}».");
+        _ = CleanRelayRulesAfterInterruptedExitAsync();
 
         System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
             typeof(System.Windows.Media.Animation.Timeline),
@@ -91,7 +98,7 @@ public partial class App : Application
         var main = new MainWindow();
         if (openVpn && SettingsService.IsOnboarded)
             main.Loaded += (_, _) => main.Dispatcher.BeginInvoke(main.ShowVpnWindow);
-        if (resumeZapret || resumeVpn)
+        if (SettingsService.IsOnboarded)
             main.Loaded += ResumeServices;
         MainWindow = main;
         main.Show();
@@ -104,6 +111,12 @@ public partial class App : Application
             main.Loaded -= ResumeServices;
             await main.ResumeUpgradedServicesAsync(resumeZapret, resumeVpn);
         }
+    }
+
+    private static async Task CleanRelayRulesAfterInterruptedExitAsync()
+    {
+        try { await VpnAppRelay.CleanupStaleAsync(CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception e) { ServiceDebugLog.Write("vpn", $"Не удалось проверить правила маршрутизации прошлого запуска ({e.GetType().Name})."); }
     }
 
     private void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)

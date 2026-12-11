@@ -264,22 +264,6 @@
                             </ItemsControl>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="НАСТРОЙКИ" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextSecondary}" Margin="8,14,0,7"/>
-                    <Border Background="{DynamicResource BrushSurface}" CornerRadius="20" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" Padding="4">
-                        <Button x:Name="SettingsButton" Style="{StaticResource ServiceRowButton}" Click="Settings_Click"
-                                Foreground="{DynamicResource BrushTextPrimary}" Focusable="True" AutomationProperties.Name="Настройки VPN">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <Viewbox Width="22" Height="22" HorizontalAlignment="Left">
-                                    <Path Data="{StaticResource LucideSlidersHorizontal}" Style="{StaticResource VpnIcon}"/>
-                                </Viewbox>
-                                <TextBlock Grid.Column="1" Text="Туннель и приложения" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <Viewbox Grid.Column="2" Style="{StaticResource RowChevron}"><Viewbox.RenderTransform><TranslateTransform/></Viewbox.RenderTransform>
-                                    <Path Data="{StaticResource LucideChevronRight}" Style="{StaticResource VpnIcon}"/>
-                                </Viewbox>
-                            </Grid>
-                        </Button>
-                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

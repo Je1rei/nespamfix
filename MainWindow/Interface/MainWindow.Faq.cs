@@ -255,16 +255,12 @@ public partial class MainWindow
         }
 
         StopConnectionAnalysis();
-        StopGame();
-        StopEditorRecording();
 
         MainPage.Visibility = Visibility.Collapsed;
-        GamePage.Visibility = Visibility.Collapsed;
         DiagPage.Visibility = Visibility.Collapsed;
         ModsPage.Visibility = Visibility.Collapsed;
         FaqPage.Visibility = Visibility.Visible;
         FaqNavBtn.Foreground = NetFix.Services.ThemeService.WhiteBrush;
-        GameNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         DiagNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         ModsNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         SetCornerGlow(FaqCornerGlow);
@@ -506,7 +502,7 @@ public partial class MainWindow
         Grid.SetColumn(chevron, 2);
         grid.Children.Add(chevron);
 
-        var btn = new Button { Style = (Style)FindResource("GameTileButton"), Tag = GrayTileGlow(), Padding = new Thickness(8, 8, 16, 8), Content = grid };
+        var btn = new Button { Style = (Style)FindResource("NavigationTileButton"), Tag = GrayTileGlow(), Padding = new Thickness(8, 8, 16, 8), Content = grid };
         WindowChrome.SetIsHitTestVisibleInChrome(btn, true);
         btn.Click += (_, _) => ShowFaqMobile();
         return btn;
@@ -576,7 +572,7 @@ public partial class MainWindow
         if (_cornerGlowConnected == connected) return;
         _cornerGlowConnected = connected;
         var next = CornerGlowFor(connected);
-        foreach (var glow in new[] { FaqCornerGlow, DiagCornerGlow, ModsCornerGlow, GameCornerGlow })
+        foreach (var glow in new[] { FaqCornerGlow, DiagCornerGlow, ModsCornerGlow })
         {
             if (glow.Source is null || !glow.IsVisible)
             {
@@ -826,7 +822,7 @@ public partial class MainWindow
 
         var btn = new Button
         {
-            Style = (Style)FindResource("GameTileButton"), Tag = TileGlow(tint, 28), Content = grid,
+            Style = (Style)FindResource("NavigationTileButton"), Tag = TileGlow(tint, 28), Content = grid,
             Padding = new Thickness(16, 14, 14, 14), Margin = new Thickness(5, 0, 5, 10)
         };
         WindowChrome.SetIsHitTestVisibleInChrome(btn, true);

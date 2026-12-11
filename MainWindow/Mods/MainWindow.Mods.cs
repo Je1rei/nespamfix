@@ -192,7 +192,7 @@ public partial class MainWindow
         Grid.SetColumn(chevron, 2);
         grid.Children.Add(chevron);
 
-        var btn = new Button { Style = (Style)FindResource("GameTileButton"), Tag = TileGlow(tint, 28), Padding = new Thickness(16, 14, 14, 14), Margin = new Thickness(5, 0, 5, 10), Content = grid };
+        var btn = new Button { Style = (Style)FindResource("NavigationTileButton"), Tag = TileGlow(tint, 28), Padding = new Thickness(16, 14, 14, 14), Margin = new Thickness(5, 0, 5, 10), Content = grid };
         WindowChrome.SetIsHitTestVisibleInChrome(btn, true);
         btn.Click += (_, _) => onClick();
         return btn;

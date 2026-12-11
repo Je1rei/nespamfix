@@ -141,6 +141,8 @@ public partial class ZapretConfigWindow
         RenderRows();
 
         if (animateEntrance) PlayEnter(ListModeHost);
+        if (_selectedConfig is not null && _rows.TryGetValue(_selectedConfig, out var selected))
+            selected.Row.BringIntoView();
 
         SetMainButton(SecondaryBtn, PrimaryBtn);
         SecondaryBtn.Content = "Применить";
@@ -162,7 +164,7 @@ public partial class ZapretConfigWindow
     {
         var current = FindConfig(_cache?.CurrentConfig);
         bool running = IsZapretRunning();
-        Color accent = current is null || !running ? ColorNeutral : current.IsValid || current.IsFromMod ? ColorWorking : ColorPartial;
+        Color accent = current is null || !running ? ColorNeutral : current.IsValid || current.IsFromMod || current.IsGenerated ? ColorWorking : ColorPartial;
 
         CurrentIconTile.Background = new SolidColorBrush(Color.FromArgb(0x1F, accent.R, accent.G, accent.B));
         CurrentIcon.Stroke = new SolidColorBrush(accent);
@@ -187,7 +189,7 @@ public partial class ZapretConfigWindow
         string? tested = LastTestedText();
         if (tested is not null) parts.Add(tested);
         CurrentDetails.Text = string.Join(" · ", parts);
-        CurrentBadgeText.Text = !running ? "Выключен" : current.IsValid || current.IsFromMod ? "Работает" : "Частично";
+        CurrentBadgeText.Text = !running ? "Выключен" : current.IsValid || current.IsFromMod || current.IsGenerated ? "Работает" : "Частично";
     }
 
     private static bool IsZapretRunning()
@@ -289,7 +291,7 @@ public partial class ZapretConfigWindow
         source = _filter switch
         {
             ConfigFilter.Favorites => source.Where(c => favorites.Contains(c.Name)),
-            ConfigFilter.Partial => source.Where(c => !c.IsValid && !c.IsFromMod),
+            ConfigFilter.Partial => source.Where(c => !c.IsValid && !c.IsFromMod && !c.IsGenerated),
             _ => source
         };
         var ordered = source.OrderByDescending(c => favorites.Contains(c.Name));
@@ -297,7 +299,7 @@ public partial class ZapretConfigWindow
         {
             ConfigSort.Tests => ordered.ThenByDescending(c => c.IsFromMod ? -1 : c.SuccessCount).ThenBy(c => c.PingSortKey),
             ConfigSort.Name => ordered.ThenBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase),
-            _ => ordered.ThenByDescending(c => c.IsValid || c.IsFromMod).ThenBy(c => c.IsFromMod ? int.MaxValue : c.PingSortKey)
+            _ => ordered.ThenByDescending(c => c.IsValid || c.IsFromMod || c.IsGenerated).ThenBy(c => c.IsFromMod ? int.MaxValue : c.PingSortKey)
         };
         return ordered.ToList();
     }
@@ -437,13 +439,16 @@ public partial class ZapretConfigWindow
             });
         }
 
-        var status = config.IsFromMod ? Badge("Мод", ColorNeutral)
+        var status = config.IsGenerated ? Badge("Автогенерация", ColorWorking)
+            : config.IsFromMod ? Badge("Мод", ColorNeutral)
             : config.IsValid ? Badge("Работает", ColorWorking)
             : Badge("Частично", ColorPartial);
         status.HorizontalAlignment = HorizontalAlignment.Center;
 
         var ping = CellText(config.IsFromMod || config.AveragePing <= 0 ? "-" : $"{config.AveragePing} мс");
-        var tests = CellText(config.IsFromMod ? "-" : $"{config.SuccessCount}/{config.TotalTests}");
+        if (config.IsGenerated && config.Tests.Count == 0 && config.AveragePing > 0)
+            ping.ToolTip = "Среднее время ответа HTTPS в повторной проверке";
+        var tests = CellText(config.IsFromMod || config.IsGenerated && config.TotalTests == 0 ? "-" : $"{config.SuccessCount}/{config.TotalTests}");
 
         var more = new Button
         {
@@ -529,6 +534,7 @@ public partial class ZapretConfigWindow
 
     private static string? ConfigSubtitle(ZapretConfig config)
     {
+        if (config.IsGenerated) return config.Name;
         if (config.IsFromMod) return $"Из мода «{config.ModName ?? "без названия"}»";
         if (!string.IsNullOrWhiteSpace(config.CustomName) && config.CustomName != config.Name) return config.Name;
         return null;
@@ -566,7 +572,7 @@ public partial class ZapretConfigWindow
             ShowConfigEditDialog(config, onClosed: CloseRowDialog(row, hoverLayer, config.Name));
         });
         Item("LucideStar", isFavorite ? "Убрать из избранного" : "В избранное", () => ToggleFavorite(config.Name));
-        if (!config.IsFromMod)
+        if (!config.IsFromMod && !config.IsGenerated)
         {
             Item("LucideTrash", "Удалить из списка", () =>
             {

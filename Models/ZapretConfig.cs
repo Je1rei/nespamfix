@@ -20,6 +20,7 @@ public class ZapretConfig
     public bool IsPartiallyUsable => !IsValid && SuccessCount > 0;
     [System.Text.Json.Serialization.JsonIgnore]
     public int TotalTests => Tests.Count > 0 ? Tests.Count : SuccessCount + ErrorCount;
+    public bool IsGenerated { get; set; }
     public bool IsFromMod { get; set; } = false;
     public string? ModName { get; set; } = null;
 }

@@ -35,19 +35,34 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
 
     internal sealed record ChildProcess(int Pid, int ParentPid, string Name, string ImagePath);
 
-    internal static ILookup<int, ChildProcess> ReadLiveChildren()
+    internal static ILookup<int, ChildProcess> ReadLiveChildren() =>
+        ReadLiveProcessTree().Where(process => process.ParentPid != 0).ToLookup(process => process.ParentPid);
+
+    internal static HashSet<int> FindLiveApplicationTree(IEnumerable<string> executablePaths)
+    {
+        var exactPaths = executablePaths.ToHashSet(IgnoreCase);
+        var processes = ReadLiveProcessTree();
+        var roots = processes.Where(process => exactPaths.Contains(process.ImagePath))
+            .Select(process => process.Pid).ToHashSet();
+        var children = processes.Where(process => process.ParentPid != 0).ToLookup(process => process.ParentPid);
+        roots.UnionWith(ListChildren(roots, children).Select(child => child.Pid));
+        return roots;
+    }
+
+    private static List<ChildProcess> ReadLiveProcessTree()
     {
         GetSystemTimePreciseAsFileTime(out long snapshotTime);
         var entries = Snapshot();
         var images = entries.Values.ToDictionary(entry => entry.Pid, entry => ReadImage(entry, snapshotTime));
-        var children = new List<ChildProcess>();
+        var processes = new List<ChildProcess>();
         foreach (var entry in entries.Values)
         {
-            if (images[entry.Pid] is { } child && images.GetValueOrDefault(entry.ParentPid) is { } parent &&
-                parent.CreationTime < child.CreationTime)
-                children.Add(new ChildProcess((int)entry.Pid, (int)entry.ParentPid, entry.Name, child.Path));
+            if (images[entry.Pid] is not { } child) continue;
+            int parentPid = images.GetValueOrDefault(entry.ParentPid) is { } parent &&
+                parent.CreationTime < child.CreationTime ? (int)entry.ParentPid : 0;
+            processes.Add(new ChildProcess((int)entry.Pid, parentPid, entry.Name, child.Path));
         }
-        return children.ToLookup(child => child.ParentPid);
+        return processes;
     }
 
     internal static ChildProcess[] ListChildren(IEnumerable<int> group, ILookup<int, ChildProcess> children)

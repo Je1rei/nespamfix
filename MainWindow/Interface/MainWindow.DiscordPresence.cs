@@ -59,7 +59,7 @@ public partial class MainWindow
 
     private void UpdateDiscordSection()
     {
-        if (_discord.IsScanning || _isInGame) return;
+        if (_discord.IsScanning) return;
 
         var (key, details, state) = CurrentDiscordSection();
         if (key == _discordSection) return;
@@ -74,7 +74,6 @@ public partial class MainWindow
         if (_configWindow is not null && _configWindow.IsVisible) return ("config", "Подбирает стратегию Zapret", "Перебирает конфиги");
         if (_settingsOpen) return ("settings", "Крутит настройки", null);
         if (_servicesOpen) return ("services", "Настраивает сервисы", "Zapret, TgWsProxy и DNS");
-        if (GamePage.Visibility == Visibility.Visible) return ("game", "Выбирает трек", "Ритм-игра в NetFix");
         if (ModsPage.Visibility == Visibility.Visible) return ("mods", "Копается в модах", null);
         if (FaqPage.Visibility == Visibility.Visible) return ("faq", "Читает FAQ", "Редкое явление");
         if (DiagPage.Visibility == Visibility.Visible) return ("diag", "Смотрит диагностику", null);

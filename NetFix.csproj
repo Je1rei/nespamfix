@@ -12,7 +12,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <RollForward>LatestMajor</RollForward>
-    <Version>1.2.1.9</Version>
+    <Version>1.2.1.25</Version>
     <Copyright>© 2024-2026 rupleide</Copyright>
     <Product>Nespamfix</Product>
     <Description>Nespamfix (fork of NetFix by rupleide)</Description>
@@ -42,15 +42,6 @@
     <Resource Include="Assets\noise.png" />
     <Resource Include="Assets\Fonts\*.ttf" />
     <Resource Include="Assets\Flags\*.png" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="Tracks\**\*.*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
   </ItemGroup>
 
   <ItemGroup>

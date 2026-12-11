@@ -1,10 +1,19 @@
 using System.Net;
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace NetFix.Services.Vpn;
+
+internal sealed class VpnConflictException(string adapterName)
+    : InvalidOperationException($"Активно подключение «{adapterName}». Отключите его, чтобы включить VPN Nespamfix.")
+{
+    internal string AdapterName { get; } = adapterName;
+}
 
 internal static class VpnRouteConflict
 {
@@ -17,9 +26,11 @@ internal static class VpnRouteConflict
         GetBestInterface(FirstDestination, out uint firstIndex) == 0 && firstIndex != interfaceIndex &&
         GetBestInterface(SecondDestination, out uint secondIndex) == 0 && secondIndex != interfaceIndex;
 
-    public static string? FindActiveIpv4Vpn(string ownAdapterName)
+    public static string? FindActiveVpn(string ownAdapterName)
     {
         if (!OperatingSystem.IsWindows()) return null;
+        if (FindConnectedWindowsVpn() is { } windowsVpn)
+            return string.IsNullOrWhiteSpace(windowsVpn.EntryName) ? "VPN Windows" : windowsVpn.EntryName;
         uint? bestIndex =
             GetBestInterface(FirstDestination, out uint firstIndex) == 0 && firstIndex != 0 &&
             GetBestInterface(SecondDestination, out uint secondIndex) == 0 && firstIndex == secondIndex
@@ -32,14 +43,16 @@ internal static class VpnRouteConflict
             {
                 if (adapter.OperationalStatus != OperationalStatus.Up ||
                     adapter.Name.Equals(ownAdapterName, StringComparison.OrdinalIgnoreCase) ||
-                    !LooksLikeVpn(adapter))
+                    !LooksLikeVpn(adapter) || IsWindowsTransitionAdapter(adapter))
                     continue;
 
                 var properties = adapter.GetIPProperties();
                 var index = properties.GetIPv4Properties()?.Index;
                 // A competing default route can remain installed even when Windows picks Ethernet for our samples.
                 if ((index is int ifIndex && (bestIndex == (uint)ifIndex || defaultRoutes.Contains((uint)ifIndex))) ||
-                    properties.GatewayAddresses.Any(gateway => gateway.Address.AddressFamily == AddressFamily.InterNetwork))
+                    properties.GatewayAddresses.Any(gateway => !gateway.Address.Equals(IPAddress.Any) &&
+                        !gateway.Address.Equals(IPAddress.IPv6Any)) ||
+                    IsKnownVpnAdapter(adapter) && properties.UnicastAddresses.Any(entry => IsUsableVpnAddress(entry.Address)))
                     return adapter.Name;
             }
         }
@@ -82,15 +95,164 @@ internal static class VpnRouteConflict
         return [];
     }
 
+    private static bool IsWindowsTransitionAdapter(NetworkInterface adapter) =>
+        new[] { "Teredo", "ISATAP", "6to4" }.Any(name =>
+            adapter.Name.Contains(name, StringComparison.OrdinalIgnoreCase) ||
+            adapter.Description.Contains(name, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsUsableVpnAddress(IPAddress address) =>
+        !IPAddress.IsLoopback(address) && !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any) &&
+        !address.IsIPv6LinkLocal && !address.IsIPv6Multicast &&
+        !(address.AddressFamily == AddressFamily.InterNetwork &&
+            address.GetAddressBytes() is [169, 254, _, _]);
+
     internal static bool LooksLikeVpn(NetworkInterface adapter) =>
-        adapter.NetworkInterfaceType == NetworkInterfaceType.Tunnel ||
+        adapter.NetworkInterfaceType == NetworkInterfaceType.Tunnel || IsKnownVpnAdapter(adapter);
+
+    private static bool IsKnownVpnAdapter(NetworkInterface adapter) =>
         adapter.Name.Equals("Nespamfix VPN", StringComparison.OrdinalIgnoreCase) ||
         adapter.Name.StartsWith("happ-", StringComparison.OrdinalIgnoreCase) ||
+        IsThroneTunName(adapter.Name) ||
+        HasKnownVpnDriver(adapter);
+
+    private static bool IsThroneTunName(string name)
+    {
+        const string prefix = "throne-tun";
+        return name.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith(prefix + " ", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(name.AsSpan(prefix.Length + 1), out int suffix) && suffix > 0;
+    }
+
+    private static bool HasKnownVpnDriver(NetworkInterface adapter) =>
         adapter.Description.Contains("Happ Tunnel", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("Throne Tunnel", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("sing-tun", StringComparison.OrdinalIgnoreCase) ||
         adapter.Description.Contains("WireGuard", StringComparison.OrdinalIgnoreCase) ||
         adapter.Description.Contains("Wintun", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("OpenVPN", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase) ||
+        adapter.Description.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase) ||
         adapter.Description.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
         adapter.Description.Contains("TAP Adapter", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool CanDisconnectWindowsVpn(string name) =>
+        FindConnectedWindowsVpn(name) is not null;
+
+    internal static Guid? GetExternalAdapterForDisconnect(string name)
+    {
+        if (!AdminRights.IsElevated || name.Equals("Nespamfix VPN", StringComparison.OrdinalIgnoreCase)) return null;
+        var matches = NetworkInterface.GetAllNetworkInterfaces().Where(adapter =>
+            adapter.OperationalStatus == OperationalStatus.Up && HasKnownVpnDriver(adapter) &&
+            adapter.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return matches is [var adapter] && Guid.TryParse(adapter.Id, out var id) ? id : null;
+    }
+
+    internal static async Task DisableExternalAdapterAsync(string name, Guid id)
+    {
+        if (GetExternalAdapterForDisconnect(name) != id)
+            throw new InvalidOperationException("Сетевой адаптер изменился. Повторите проверку.");
+
+        string script = $$"""
+            $ErrorActionPreference = 'Stop'
+            $adapter = @(Get-NetAdapter -IncludeHidden | Where-Object {
+                $_.InterfaceGuid -and ([guid]$_.InterfaceGuid) -eq [guid]'{{id:D}}'
+            })
+            if ($adapter.Count -ne 1 -or $adapter[0].HardwareInterface) { throw 'Expected a virtual VPN adapter.' }
+            Disable-NetAdapter -InputObject $adapter[0] -Confirm:$false
+            """;
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-EncodedCommand",
+            Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Windows не запустила отключение адаптера.");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var standardError = process.StandardError.ReadToEndAsync(timeout.Token);
+        try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            if (!process.HasExited) process.Kill();
+            throw new InvalidOperationException($"Windows не подтвердила отключение адаптера «{name}».");
+        }
+        if (process.ExitCode != 0 || GetExternalAdapterForDisconnect(name) == id)
+        {
+            ServiceDebugLog.Write("vpn", $"Отключение адаптера «{name}»: {ServiceDebugLog.Compact(await standardError.ConfigureAwait(false))}");
+            throw new InvalidOperationException($"Не удалось отключить адаптер «{name}». Проверьте его состояние в сетевых подключениях.");
+        }
+    }
+
+    internal static async Task DisconnectWindowsVpnAsync(string name)
+    {
+        const uint invalidHandle = 6;
+        if (FindConnectedWindowsVpn(name) is not { } target) return;
+        uint result = RasHangUpW(target.Handle);
+        if (result == invalidHandle) return;
+        if (result != 0) throw new InvalidOperationException($"Windows не отключила «{name}» (код {result}).");
+        for (int attempt = 0; attempt < 30; attempt++)
+        {
+            if (FindConnectedWindowsVpn(name) is null) return;
+            await Task.Delay(200).ConfigureAwait(false);
+        }
+        throw new InvalidOperationException($"Подключение «{name}» всё ещё активно.");
+    }
+
+    private static RasConnection? FindConnectedWindowsVpn(string? name = null)
+    {
+        const uint bufferTooSmall = 603;
+        const uint maximumBufferSize = 1024 * 1024;
+        int entrySize = Marshal.SizeOf<RasConnection>();
+        uint bytes = (uint)entrySize;
+        for (int attempt = 0; attempt < 2 && bytes <= maximumBufferSize; attempt++)
+        {
+            uint capacity = bytes;
+            nint buffer = Marshal.AllocHGlobal((int)capacity);
+            try
+            {
+                Marshal.WriteInt32(buffer, entrySize);
+                uint result = RasEnumConnectionsW(buffer, ref bytes, out uint count);
+                if (result == bufferTooSmall) continue;
+                if (result != 0 || count > capacity / (uint)entrySize) return null;
+                for (int i = 0; i < count; i++)
+                {
+                    var connection = Marshal.PtrToStructure<RasConnection>(buffer + i * entrySize);
+                    if (string.Equals(connection.DeviceType, "vpn", StringComparison.OrdinalIgnoreCase) &&
+                        (name is null || string.Equals(name, connection.EntryName, StringComparison.OrdinalIgnoreCase)))
+                        return connection;
+                }
+                return null;
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+        return null;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+    private struct RasConnection
+    {
+        public uint Size;
+        public nint Handle;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 257)] public string EntryName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 17)] public string DeviceType;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 129)] public string DeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Phonebook;
+        public uint SubEntry;
+        public Guid EntryGuid;
+        public uint Flags;
+        public long Luid;
+        public Guid CorrelationGuid;
+    }
+
+    [DllImport("rasapi32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint RasEnumConnectionsW(nint connections, ref uint bytes, out uint count);
+
+    [DllImport("rasapi32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint RasHangUpW(nint connection);
 
     internal static string? FindProbeUplink(string? previousName = null)
     {

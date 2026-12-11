@@ -94,6 +94,7 @@ public class ZapretConfigService
                     ?? cache.PartialConfigs.FirstOrDefault(c => c.Name == result.Name);
         if (previous is not null)
         {
+            result.IsGenerated = previous.IsGenerated;
             result.IsFromMod = previous.IsFromMod;
             result.ModName = previous.ModName;
         }
@@ -108,30 +109,44 @@ public class ZapretConfigService
 
     public static ZapretConfigCache? LoadCache()
     {
+        ZapretConfigCache? cache = null;
         try
         {
-            if (!File.Exists(CacheFile)) return null;
-            var json = File.ReadAllText(CacheFile);
-            return JsonSerializer.Deserialize<ZapretConfigCache>(json);
+            if (File.Exists(CacheFile))
+                cache = JsonSerializer.Deserialize<ZapretConfigCache>(File.ReadAllText(CacheFile));
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return null;
+            ServiceDebugLog.Write("zapret", $"Не удалось прочитать список стратегий · {ex.Message}");
         }
+
+        return GeneratedZapretStrategies.MergeInto(cache);
     }
 
     public static void SaveCache(ZapretConfigCache cache)
     {
+        try { SaveCacheChecked(cache); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ServiceDebugLog.Write("zapret", $"Не удалось сохранить список стратегий · {ex.Message}");
+        }
+    }
+
+    private static void SaveCacheChecked(ZapretConfigCache cache)
+    {
+        var path = CacheFile;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            var dir = Path.GetDirectoryName(CacheFile);
-            if (dir != null && !Directory.Exists(dir))
-                Directory.CreateDirectory(dir);
-
             var json = JsonSerializer.Serialize(cache, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(CacheFile, json);
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, path, overwrite: true);
         }
-        catch { }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     public static async Task<(List<ZapretConfig> configs, Process? process)> TestAllConfigsAsync(
@@ -672,7 +687,76 @@ public class ZapretConfigService
         return ok;
     }
 
-    private static async Task<bool> ApplyConfigCoreAsync(string zapretPath, string configName)
+    internal static async Task<bool> ActivateGeneratedAsync(string zapretPath, string name, ZapretConfigCache cache)
+    {
+        if (ZapretPaths.Active != ZapretPaths.GenerationV2
+            || !string.Equals(zapretPath, ZapretPaths.ServiceBatFor(ZapretPaths.GenerationV2), StringComparison.OrdinalIgnoreCase)
+            || !GeneratedZapretStrategies.IsGeneratedName(name)
+            || !cache.GetSelectableConfigs().Any(config => config.Name == name && config.IsGenerated))
+        {
+            LastApplyError = "Сохранённая стратегия недоступна в выбранной установке Zapret 2.";
+            return false;
+        }
+
+        if ((CheckStockTestVpn() ?? CheckStockTestConflict()) is { } conflict)
+        {
+            LastApplyError = conflict;
+            return false;
+        }
+
+        bool wasRegistered = ZapretServiceController.ServiceExists();
+        bool wasRunning = ZapretServiceController.IsWinwsRunning();
+        var previous = cache.CurrentConfig;
+        if (wasRegistered && (string.IsNullOrEmpty(previous) || Path.GetFileName(previous) != previous
+            || !File.Exists(Path.Combine(ZapretPaths.RootV2, previous))))
+        {
+            LastApplyError = "Не удалось определить исходную стратегию для восстановления.";
+            return false;
+        }
+
+        bool bootStart = !SettingsService.Load().SkipZapretOnBoot;
+        if ((wasRegistered && !ZapretServiceController.IsOwnServiceRegistered()) || (wasRunning && !wasRegistered))
+        {
+            LastApplyError = "Обнаружена работающая конфигурация из другой установки. Остановите её и повторите.";
+            return false;
+        }
+
+        if (await ApplyConfigCoreAsync(zapretPath, name, bootStart: bootStart, requireOwnedService: true))
+        {
+            cache.CurrentConfig = name;
+            try
+            {
+                SaveCacheChecked(cache);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                cache.CurrentConfig = previous;
+                LastApplyError = "Не удалось сохранить выбранную стратегию.";
+            }
+        }
+
+        var error = LastApplyError ?? "Не удалось запустить стратегию.";
+        bool restored = true;
+        if (wasRegistered && !string.IsNullOrEmpty(previous))
+        {
+            restored = await ApplyConfigCoreAsync(zapretPath, previous, start: wasRunning,
+                bootStart: bootStart, requireOwnedService: true);
+        }
+        else if (!wasRegistered && ZapretServiceController.IsOwnServiceRegistered())
+        {
+            restored = await ZapretServiceController.RemoveServiceAsync();
+        }
+
+        LastApplyError = restored ? error : $"{error} Не удалось восстановить исходную службу Zapret.";
+        return false;
+    }
+
+    internal static Task<bool> RecreateServiceForUpgradeAsync(string zapretPath, string configName, bool start, bool bootStart) =>
+        ApplyConfigCoreAsync(zapretPath, configName, start, bootStart, requireOwnedService: true);
+
+    private static async Task<bool> ApplyConfigCoreAsync(string zapretPath, string configName, bool start = true,
+        bool bootStart = true, bool requireOwnedService = false)
     {
         LastApplyError = null;
         try
@@ -690,7 +774,7 @@ public class ZapretConfigService
                 return false;
             }
 
-            if (string.IsNullOrEmpty(configName))
+            if (string.IsNullOrEmpty(configName) || requireOwnedService && Path.GetFileName(configName) != configName)
             {
                 LastApplyError = "Стратегия Zapret не выбрана. Выберите её: «Сервисы» → «Стратегия».";
                 return false;
@@ -729,6 +813,12 @@ public class ZapretConfigService
             }
             ServiceDebugLog.Write("apply", $"Аргументы winws ({args.Length} симв.): {ServiceDebugLog.Compact(args, 500)}");
 
+            if (requireOwnedService && ZapretServiceController.ServiceExists() && !ZapretServiceController.IsOwnServiceRegistered())
+            {
+                LastApplyError = "Существующая служба NespamfixZapret не принадлежит этой установке.";
+                return false;
+            }
+
             if (!await ZapretServiceController.RemoveServiceAsync())
             {
                 LastApplyError = ZapretServiceController.LastError;
@@ -737,13 +827,13 @@ public class ZapretConfigService
 
             EnableTcpTimestamps();
 
-            if (!await CreateServiceAsync(ZapretServiceController.SERVICE_NAME, winwsExe, args, configName))
+            if (!await CreateServiceAsync(ZapretServiceController.SERVICE_NAME, winwsExe, args, configName, bootStart))
             {
                 LastApplyError ??= "Не удалось создать службу zapret.";
                 return false;
             }
 
-            if (!await ZapretServiceController.StartAsync())
+            if (start && !await ZapretServiceController.StartAsync(bootStart: requireOwnedService ? bootStart : null))
             {
                 LastApplyError = ZapretServiceController.LastError;
                 return false;
@@ -927,7 +1017,8 @@ public class ZapretConfigService
         catch { }
     }
 
-    private static async Task<bool> CreateServiceAsync(string serviceName, string exePath, string args, string configName)
+    private static async Task<bool> CreateServiceAsync(string serviceName, string exePath, string args, string configName,
+        bool bootStart)
     {
         try
         {
@@ -936,7 +1027,7 @@ public class ZapretConfigService
             var createPsi = new ProcessStartInfo
             {
                 FileName = "sc",
-                Arguments = $"create {serviceName} binPath= \"{binPathValue}\" DisplayName= \"zapret\" start= auto",
+                Arguments = $"create {serviceName} binPath= \"{binPathValue}\" DisplayName= \"zapret\" start= {(bootStart ? "auto" : "demand")}",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,

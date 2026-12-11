@@ -110,10 +110,12 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
 
     public event EventHandler? StateChanged;
     public bool IsBusy => _busy || SettingsPage.IsBusy || IsRecovering;
+    public bool CanToggleConnection => !_busy && !SettingsPage.IsBusy;
     public bool IsRecovering => _runtime.IsRecovering;
     public bool IsConnected => _runtime.IsConnected;
+    public bool WantsConnection => IsConnected || IsRecovering;
     public bool IsArmed => _armed;
-    public bool KillSwitchConfigured => _settings.KillSwitchEnabled;
+    public bool KillSwitchConfigured => _settings.UsesKillSwitch;
     public long? ConnectionLatencyMs => _runtime.ConnectionLatencyMs;
     public string ConnectionPhase => IsRecovering ? "Восстановление VPN…" : _connectionPhase;
     public bool SplitTunnelingEnabled =>
@@ -123,6 +125,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     public string ServiceServer { get; private set; } = "не выбран";
     public string ServiceServerHint { get; private set; } = "не выбран";
     public string Notice => Feedback.Text;
+    internal VpnConflictException? ConnectionConflict { get; private set; }
 
     public VpnServicePage()
     {
@@ -231,7 +234,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
                 : _armed && pendingTitle is null ? "Повторите подключение или снимите блокировку в настройках." : "";
             Feedback.Visibility = Feedback.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        SettingsButton.IsEnabled = AddButton.IsEnabled = ImportButton.IsEnabled = ServerGroups.IsEnabled = !_busy;
+        AddButton.IsEnabled = ImportButton.IsEnabled = ServerGroups.IsEnabled = !_busy;
         RefreshAllButton.IsEnabled = !_busy && _settings.Subscriptions.Any(item => item.Source.Length > 0);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -253,6 +256,30 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     {
         VpnSettingsStore.Save(options);
         _settings = options;
+        if (!_runtime.IsConnected) PrewarmNativeBypass();
+    }
+
+    private void PrewarmNativeBypass()
+    {
+        if (Window.GetWindow(this) is MainWindow { CanPrewarmNativeBypass: true })
+            _ = UpdateNativeBypassAsync(true);
+    }
+
+    internal async Task<bool> UpdateNativeBypassAsync(bool enabled)
+    {
+        try
+        {
+            if (enabled) await _runtime.PrepareNativeBypassAsync(_settings, _lifetime.Token);
+            else await _runtime.ReleaseNativeBypassAsync(_lifetime.Token);
+            return true;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return false; }
+        catch (Exception ex)
+        {
+            string action = enabled ? "подготовить" : "освободить";
+            ServiceDebugLog.Write("vpn", $"Не удалось {action} прямой маршрут: {ServiceDebugLog.Compact(ex.Message)}");
+            return false;
+        }
     }
 
     private async Task<string> ApplyKillSwitchAsync(bool enabled, CancellationToken token)
@@ -277,17 +304,13 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         return "Текущая блокировка снята.";
     }
 
-    private async void Settings_Click(object sender, RoutedEventArgs e)
+    internal void OpenSettings()
     {
-        if (IsBusy) return;
-        if (SettingsPage.Visibility == Visibility.Visible) await CloseSettingsAsync();
-        else
-        {
-            SettingsPage.Open(_settings);
-            SettingsPage.Visibility = Visibility.Visible;
-            ServersPage.Visibility = Visibility.Collapsed;
-            StateChanged?.Invoke(this, EventArgs.Empty);
-        }
+        if (IsBusy || InSettings) return;
+        SettingsPage.Open(_settings);
+        SettingsPage.Visibility = Visibility.Visible;
+        ServersPage.Visibility = Visibility.Collapsed;
+        StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private bool SaveSettings()
@@ -645,17 +668,20 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         return errors.Count == 0 ? $"Обновлено подписок: {updates.Count}." : $"Обновлено: {updates.Count}. С ошибкой: {errors.Count}. {errors[0]}";
     }
 
-    private async Task RunServerActionAsync(string title, Func<CancellationToken, Task<string>> action, bool refreshServers = true)
+    private async Task RunServerActionAsync(string title, Func<CancellationToken, Task<string>> action,
+        bool refreshServers = true, bool allowDuringRecovery = false)
     {
-        if (IsBusy) return;
+        if (!CanToggleConnection || IsRecovering && !allowDuringRecovery) return;
         _busy = true;
         Render(pendingTitle: title);
         string? message = null;
+        ConnectionConflict = null;
         try
         {
             await CancelPingAsync();
             message = await action(_lifetime.Token);
         }
+        catch (VpnConflictException ex) { ConnectionConflict = ex; message = ex.Message; }
         catch (OperationCanceledException) { message = "Истекло время ожидания. Попробуйте ещё раз."; }
         catch (HttpRequestException) { message = "Не удалось связаться с сервером."; }
         catch (Exception ex) { message = ex.Message; }
@@ -668,19 +694,19 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         }
     }
 
-    public bool NeedsServer => !_runtime.IsConnected && _settings.ActiveServer.Length == 0;
+    public bool NeedsServer => !WantsConnection && _settings.ActiveServer.Length == 0;
 
     public async Task ToggleConnectionAsync()
     {
-        if (IsBusy || NeedsServer) return;
-        bool disconnect = _runtime.IsConnected;
+        if (!CanToggleConnection || NeedsServer) return;
+        bool disconnect = WantsConnection;
         _connectionPhase = disconnect ? "Отключение…" : "Подключение…";
-        await RunServerActionAsync(ConnectionPhase, async token =>
+        await RunServerActionAsync(_connectionPhase, async token =>
         {
             if (disconnect) await _runtime.DisconnectAsync(release: true, token);
             else await _runtime.ConnectAsync(_settings, token);
             return "";
-        });
+        }, allowDuringRecovery: disconnect);
     }
 
     public async Task StartOnWindowsLaunchAsync()

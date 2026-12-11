@@ -995,72 +995,6 @@
             </Setter>
         </Style>
         <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}"/>
-        <ControlTemplate x:Key="SliderDecreaseBtn" TargetType="RepeatButton">
-            <Border Height="3" CornerRadius="1.5,0,0,1.5" VerticalAlignment="Center">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                        <GradientStop Color="{DynamicResource Nc_FF6366F1}" Offset="0"/>
-                        <GradientStop Color="{DynamicResource Nc_FF818CF8}" Offset="1"/>
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
-        </ControlTemplate>
-        <ControlTemplate x:Key="SliderIncreaseBtn" TargetType="RepeatButton">
-            <Border Height="3" CornerRadius="0,1.5,1.5,0" Background="{DynamicResource Nb_FF2A2A2A}" VerticalAlignment="Center"/>
-        </ControlTemplate>
-        <Style x:Key="VolumeSliderStyle" TargetType="Slider">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Slider">
-                        <Grid VerticalAlignment="Center">
-                            <Track x:Name="PART_Track">
-                                <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="Slider.DecreaseLarge"
-                                                  Focusable="False"
-                                                  Template="{StaticResource SliderDecreaseBtn}"/>
-                                </Track.DecreaseRepeatButton>
-                                <Track.Thumb>
-                                    <Thumb>
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Grid Width="18" Height="18">
-                                                    <Ellipse Fill="{DynamicResource Nb_FF1A1A2E}" Width="18" Height="18"/>
-                                                    <Ellipse Fill="White" Width="10" Height="10"/>
-                                                </Grid>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                                <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="Slider.IncreaseLarge"
-                                                  Focusable="False"
-                                                  Template="{StaticResource SliderIncreaseBtn}"/>
-                                </Track.IncreaseRepeatButton>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <ContextMenu x:Key="StatsSortContextMenu" Style="{StaticResource ActionMenuBelow}" ItemContainerStyle="{StaticResource ActionMenuItem}" HasDropShadow="False">
-            <MenuItem Header="По названию (А-Я)" Tag="TitleAsc" Click="SortMenuItem_Click"/>
-            <MenuItem Header="По дате игры (Новые)" Tag="LastPlayedDesc" Click="SortMenuItem_Click"/>
-            <MenuItem Header="По дате игры (Старые)" Tag="LastPlayedAsc" Click="SortMenuItem_Click"/>
-            <Separator Style="{StaticResource ActionMenuSeparator}"/>
-            <MenuItem Header="По кол-ву игр (Больше → Меньше)" Tag="TimesPlayedDesc" Click="SortMenuItem_Click"/>
-            <MenuItem Header="По кол-ву игр (Меньше → Больше)" Tag="TimesPlayedAsc" Click="SortMenuItem_Click"/>
-            <Separator Style="{StaticResource ActionMenuSeparator}"/>
-            <MenuItem Header="По очкам (Больше → Меньше)" Tag="BestScoreDesc" Click="SortMenuItem_Click"/>
-            <MenuItem Header="По точности (Больше → Меньше)" Tag="BestAccuracyDesc" Click="SortMenuItem_Click"/>
-        </ContextMenu>
-        <ContextMenu x:Key="SortContextMenu" Style="{StaticResource ActionMenuBelow}" ItemContainerStyle="{StaticResource ActionMenuItem}" HasDropShadow="False">
-            <MenuItem Header="По названию (А-Я)" Tag="TitleAsc" Click="SortMenuItem_Click"/>
-            <MenuItem Header="По дате добавления (Новые)" Tag="DateAddedDesc" Click="SortMenuItem_Click"/>
-            <MenuItem Header="По дате добавления (Старые)" Tag="DateAddedAsc" Click="SortMenuItem_Click"/>
-            <Separator Style="{StaticResource ActionMenuSeparator}"/>
-            <MenuItem Header="По кол-ву нот (Меньше → Больше)" Tag="NotesAsc" Click="SortMenuItem_Click"/>
-            <MenuItem Header="По кол-ву нот (Больше → Меньше)" Tag="NotesDesc" Click="SortMenuItem_Click"/>
-        </ContextMenu>
     </Window.Resources>
     <Border Background="{DynamicResource Nb_FF161616}" x:Name="RootBorder" CornerRadius="0" BorderBrush="{DynamicResource Nb_FF2A2A2E}" BorderThickness="1">
             <Grid x:Name="MainGrid">
@@ -1078,10 +1012,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="AppLogoTitle" Text="Nespamfix" FontFamily="{StaticResource FontText}" FontSize="19"
-                                   FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}"/>
-                        <TextBlock x:Name="AppAuthorTitle" Text="  by je1rei" FontFamily="{StaticResource FontText}" FontSize="11"
-                                   Foreground="{DynamicResource Nb_FF888888}" VerticalAlignment="Center" Margin="0,0,15,0"/>
+                        <Border Width="{Binding ActualWidth, ElementName=HomeLogoButton}" Margin="0,0,15,0"/>
                         <Border Width="1" Height="22" Background="{DynamicResource Nb_24FFFFFF}" VerticalAlignment="Center" Margin="0,0,15,0"/>
                         <Ellipse x:Name="NetDot" Width="8" Height="8" Fill="{DynamicResource Nb_FF888888}" VerticalAlignment="Center"/>
                         <TextBlock x:Name="NetLbl" Text="Сеть" FontFamily="{StaticResource FontText}" FontSize="12" FontWeight="SemiBold"
@@ -1093,13 +1024,13 @@
                                 <ToolTip Style="{StaticResource NfRichToolTip}" MaxWidth="340">
                                     <StackPanel>
                                         <TextBlock Text="Индикатор VPN" Style="{StaticResource NfToolTipTitle}"/>
-                                        <TextBlock Text="Индикатор показывает наличие активного VPN-адаптера Windows. Настройки встроенного VPN доступны в «Сервисах»." Style="{StaticResource NfToolTipBody}"/>
+                                        <TextBlock Text="Показывает состояние VPN Nespamfix и активного VPN-адаптера Windows." Style="{StaticResource NfToolTipBody}"/>
                                         <TextBlock x:Name="VpnAdapterTipText" Style="{StaticResource NfToolTipBody}" Foreground="{DynamicResource BrushToolTipTitle}" Margin="0,8,0,0" Visibility="Collapsed"/>
                                     </StackPanel>
                                 </ToolTip>
                             </StackPanel.ToolTip>
                             <Ellipse x:Name="VpnDot" Width="8" Height="8" Fill="{DynamicResource Nb_FF888888}" VerticalAlignment="Center"/>
-                            <TextBlock Text="VPN" FontFamily="{StaticResource FontText}" FontSize="12" FontWeight="SemiBold"
+                            <TextBlock x:Name="HeaderVpnLabel" Text="VPN" FontFamily="{StaticResource FontText}" FontSize="12" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Nb_FF888888}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                         </StackPanel>
                         <Ellipse x:Name="ZapretDot" Width="8" Height="8" Fill="{DynamicResource Nb_FF888888}" VerticalAlignment="Center"/>
@@ -1110,14 +1041,17 @@
                                    Foreground="{DynamicResource Nb_FF888888}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="ServicesBtn"
-        Style="{StaticResource HeaderNavButton}" Foreground="{DynamicResource Nb_FFA1A1AA}" VerticalAlignment="Center"
-        Width="24" Height="17" Margin="5,0,15,0" ToolTip="Сервисы"
-        WindowChrome.IsHitTestVisibleInChrome="True"
-        Click="ServicesBtn_Click">
-                            <Path Data="{StaticResource BoltIcon}" Width="14" Height="14" Stretch="Uniform"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Button x:Name="ServicesBtn" Style="{StaticResource HeaderNavButton}"
+                                FontFamily="{StaticResource FontText}" FontWeight="SemiBold" FontSize="13"
+                                Foreground="{DynamicResource Nb_FFA1A1AA}" VerticalAlignment="Center"
+                                Padding="12,6" Margin="0,0,10,0" AutomationProperties.Name="Сервисы"
+                                WindowChrome.IsHitTestVisibleInChrome="True" Click="ServicesBtn_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{StaticResource BoltIcon}" Width="14" Height="14" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="Сервисы" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
 <Button x:Name="ModsNavBtn" VerticalAlignment="Center" Content="Моды"
         Style="{StaticResource HeaderNavButton}" FontFamily="{StaticResource FontText}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource Nb_FFA1A1AA}"
@@ -1134,14 +1068,6 @@
         Padding="12,6" Margin="0,0,10,0"
         WindowChrome.IsHitTestVisibleInChrome="True"
         Click="DiagNavBtn_Click"/>
-                        <Button x:Name="GameNavBtn" VerticalAlignment="Center"
-        Style="{StaticResource HeaderNavButton}" FontFamily="{StaticResource FontText}" FontWeight="SemiBold" FontSize="13"
-        Foreground="{DynamicResource Nb_FFA1A1AA}"
-        Padding="12,6" Margin="0,0,10,0"
-        WindowChrome.IsHitTestVisibleInChrome="True"
-        Click="GameNavBtn_Click">
-                            <TextBlock Text="Игра" VerticalAlignment="Center"/>
-                        </Button>
                         <Border Width="1" Height="22" Background="{DynamicResource Nb_24FFFFFF}" VerticalAlignment="Center" Margin="2,0,8,0"/>
                         <Button x:Name="SettingsBtn" Style="{StaticResource HeaderIconButton}"
                                 Width="36" Height="30" VerticalAlignment="Center" Padding="0"
@@ -1431,17 +1357,23 @@
                                                             <RowDefinition Height="26"/>
                                                             <RowDefinition Height="*"/>
                                                         </Grid.RowDefinitions>
-                                                        <DockPanel Margin="0,0,49,0">
+                                                        <DockPanel Margin="0,0,42,0">
                                                             <TextBlock DockPanel.Dock="Left" Text="СЕРВЕР" FontSize="12" FontWeight="SemiBold"
                                                                        Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                             <Ellipse x:Name="HomeVpnStatusDot" DockPanel.Dock="Left" Width="5" Height="5" Margin="0,0,4,0"
                                                                      VerticalAlignment="Center" Fill="{DynamicResource BrushTextSecondary}"/>
+                                                            <TextBlock x:Name="HomeVpnElapsed" DockPanel.Dock="Right" FontSize="11" Margin="5,0,3,0"
+                                                                       VerticalAlignment="Center" Visibility="Collapsed" Typography.NumeralAlignment="Tabular"
+                                                                       Foreground="{DynamicResource BrushTextSecondary}" ToolTip="Время активного VPN в текущем сеансе"/>
                                                             <TextBlock x:Name="HomeVpnStatus" Text="VPN выключен" FontSize="11" Foreground="{DynamicResource BrushTextSecondary}"
                                                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                                         </DockPanel>
                                                         <DockPanel Grid.Row="1">
                                                             <Path DockPanel.Dock="Right" Data="{StaticResource IconChevronRight}" Fill="{DynamicResource BrushTextSecondary}"
                                                                   Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                            <TextBlock x:Name="HomeVpnLatency" DockPanel.Dock="Right" FontSize="11" Margin="8,0,0,0"
+                                                                       Visibility="Collapsed" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                                                       Foreground="{DynamicResource BrushTextSecondary}"/>
                                                             <TextBlock x:Name="HomeVpnServerName" Text="не выбран" FontSize="14" FontWeight="Bold"
                                                                        Foreground="{DynamicResource BrushTextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                                         </DockPanel>
@@ -1641,963 +1573,6 @@
                         </Grid>
                     </Grid>
                 </Border>
-                <Grid x:Name="GamePage" Visibility="Collapsed" ClipToBounds="True">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <Image x:Name="GameCornerGlow" Grid.RowSpan="3" Width="360" Height="360" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-160,-160,0" IsHitTestVisible="False" Stretch="Fill"/>
-                    <Grid Grid.Row="0" Margin="24,12,32,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Orientation="Horizontal">
-                            <Button x:Name="GameBackBtn" Style="{StaticResource IconButton}" Width="36" Height="36" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="GameBackBtn_Click" ToolTip="Назад">
-                                <Viewbox Width="24" Height="24" Style="{StaticResource BackChevron}"><Viewbox.RenderTransform><TranslateTransform/></Viewbox.RenderTransform>
-                                    <Path Data="{StaticResource LucideChevronLeft}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                </Viewbox>
-                            </Button>
-                            <TextBlock x:Name="GameHeaderTitle" Text="Игра" FontFamily="{StaticResource FontAccent}" FontSize="26" FontWeight="Bold"
-                                       Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center" Margin="8,0,0,2"
-                                       TextTrimming="CharacterEllipsis" MaxWidth="340"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <StackPanel x:Name="GameHeaderActions" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" Visibility="Collapsed"/>
-                            <StackPanel x:Name="GameEditorActions" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" Visibility="Collapsed">
-                                <Button x:Name="EditorStartBtn" Style="{StaticResource PillButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="EditorStartBtn_Click"><TextBlock Text="Начать запись"/></Button>
-                                <Button x:Name="EditorStopBtn" Style="{StaticResource PillButton}" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True" Click="EditorStopBtn_Click"><TextBlock Text="Остановить"/></Button>
-                            </StackPanel>
-                            <StackPanel x:Name="GameVolumePanel" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Viewbox Width="18" Height="18" VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <Path Data="{StaticResource LucideVolume2}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                </Viewbox>
-                                <Slider x:Name="VolumeSlider" Minimum="0" Maximum="1" Value="0.5" Width="110" VerticalAlignment="Center"
-                                        IsMoveToPointEnabled="True" ValueChanged="VolumeSlider_Changed" Style="{StaticResource SettingsSlider}" WindowChrome.IsHitTestVisibleInChrome="True"/>
-                                <TextBlock x:Name="VolumePercent" Text="50%" FontFamily="{StaticResource FontText}" FontSize="12.5"
-                                           Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" Width="40" TextAlignment="Right"/>
-                            </StackPanel>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" x:Name="GameHUDPanel"
-                                    Orientation="Horizontal" HorizontalAlignment="Center"
-                                    Visibility="Collapsed">
-                            <StackPanel Margin="0,0,24,0" HorizontalAlignment="Center">
-                                <TextBlock Text="СЧЁТ" FontFamily="{StaticResource FontText}" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{StaticResource BrushTextSecondary}" HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="GameScore" Text="0" FontFamily="{StaticResource FontText}" FontSize="16"
-                                           FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,24,0" HorizontalAlignment="Center">
-                                <TextBlock Text="BPM" FontFamily="{StaticResource FontText}" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{StaticResource BrushTextSecondary}" HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="GameBpm" Text="-" FontFamily="{StaticResource FontText}" FontSize="16"
-                                           FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,24,0">
-                                <TextBlock Text="КОМБО" FontFamily="{StaticResource FontText}" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{StaticResource BrushTextSecondary}" HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="GameCombo" Text="0x" FontFamily="{StaticResource FontText}" FontSize="16"
-                                           FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel>
-                                <TextBlock Text="ТОЧНОСТЬ" FontFamily="{StaticResource FontText}" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{StaticResource BrushTextSecondary}" HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="GameAccuracy" Text="100%" FontFamily="{StaticResource FontText}" FontSize="16"
-                                           FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
-                    <Border Grid.Row="1" x:Name="GameHeaderLine" Height="1" Background="{StaticResource BrushBorder}" Margin="32,12,32,0"/>
-                    <Grid Grid.Row="2" x:Name="GameAuroraLayer" IsHitTestVisible="False" Panel.ZIndex="-1">
-                        <Rectangle IsHitTestVisible="False" Opacity="0" Visibility="Collapsed"
-                                   RenderOptions.BitmapScalingMode="NearestNeighbor">
-                            <Rectangle.Fill>
-                                <ImageBrush ImageSource="Assets/noise.png"
-                                            TileMode="Tile" ViewportUnits="Absolute"
-                                            Viewport="0,0,512,512" Stretch="None"/>
-                            </Rectangle.Fill>
-                        </Rectangle>
-                    </Grid>
-                    <Grid Grid.Row="2" x:Name="GameContent">
-                        <Grid x:Name="GameMenuView">
-                            <ScrollViewer x:Name="GameHomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="32,0,26,0" Padding="0,0,6,0">
-                                <StackPanel x:Name="GameHomeContent" Margin="0,16,0,24"/>
-                            </ScrollViewer>
-                        </Grid>
-            <ScrollViewer x:Name="GameStatsView" Visibility="Collapsed" Focusable="True"
-                          KeyDown="GameStatsView_KeyDown"
-                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          Margin="32,0,32,0">
-                <StackPanel HorizontalAlignment="Center" Width="498.68">
-                    <StackPanel HorizontalAlignment="Center" Margin="0,24,0,20">
-                        <TextBlock Text="ИСТОРИЯ ИГР" FontFamily="Segoe UI" FontSize="24"
-                                   FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}" HorizontalAlignment="Center"
-                                   Margin="0,0,0,6"/>
-                        <TextBlock Text="Выбери трек для детального анализа" FontFamily="Segoe UI"
-                                   FontSize="13" Foreground="{DynamicResource Nb_FF666666}" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                    <Border Background="{DynamicResource Nb_FF1A1A1A}" CornerRadius="6" Padding="6,2"
-                            Margin="0,0,0,8" BorderBrush="{DynamicResource Nb_FF2A2A2A}" BorderThickness="1">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid Grid.Column="0">
-                                <Path Data="M11,19 A8,8 0 1 1 11,3 A8,8 0 1 1 11,19 Z M21,21 L16.65,16.65"
-                                      Stroke="{DynamicResource Nb_FF555555}" StrokeThickness="2" Width="12" Height="12"
-                                      Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                <TextBox x:Name="StatsSearchBox"
-                                         Background="Transparent" Foreground="{DynamicResource Nb_FFDDDDDD}" FontFamily="Segoe UI" FontSize="11.5"
-                                         BorderThickness="0" Padding="26,3,8,3" VerticalContentAlignment="Center"
-                                         TextChanged="StatsSearchBox_TextChanged"
-                                         GotFocus="TrackSearchBox_GotFocus" LostFocus="TrackSearchBox_LostFocus"
-                                         CaretBrush="{DynamicResource Nb_FF3B82F6}"/>
-                                <TextBlock x:Name="StatsSearchPlaceholder" Text="Поиск треков..." IsHitTestVisible="False"
-                                           Foreground="{DynamicResource Nb_FF555555}" FontSize="11.5" Margin="28,0,0,0" VerticalAlignment="Center"/>
-                            </Grid>
-                            <Button x:Name="StatsSortMenuBtn" Grid.Column="1" Style="{StaticResource FlatBtn}"
-                                    Padding="4" MinWidth="38" MinHeight="38" Click="SortMenuBtn_Click"
-                                    Tag="{StaticResource StatsSortContextMenu}" ToolTip="Сортировка">
-                                <Border Background="Transparent" Width="18" Height="18">
-                                    <Path Data="M3,6 L21,6 M3,12 L17,12 M3,18 L13,18"
-                                          Stroke="{DynamicResource Nb_FF888888}" StrokeThickness="2" Stretch="Uniform"/>
-                                </Border>
-                            </Button>
-                        </Grid>
-                    </Border>
-                    <StackPanel x:Name="StatsListPanel" Margin="0,0,0,24"/>
-                    <StackPanel x:Name="StatsEmptyState" VerticalAlignment="Center"
-                                HorizontalAlignment="Center" Visibility="Collapsed">
-                        <Path Data="M12,2 A10,10 0 1 1 11.999,2 Z M12,8 L12,12 M12,15 L12,16"
-                              Stroke="{DynamicResource Nb_FF333333}" StrokeThickness="2" Width="48" Height="48"
-                              Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,16"/>
-                        <TextBlock Text="Пока нет сыгранных уровней" FontSize="14"
-                                   Foreground="{DynamicResource Nb_FF555555}" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                </StackPanel>
-            </ScrollViewer>
-            <ScrollViewer x:Name="GameStatsDetailView" Visibility="Collapsed" Focusable="True"
-                          KeyDown="GameStatsDetailView_KeyDown"
-                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          Margin="32,0,32,0">
-                <StackPanel HorizontalAlignment="Center" Width="498.68">
-                    <Border Background="{DynamicResource Nb_FF1A1A1A}" Padding="20,24" BorderBrush="{DynamicResource Nb_FF2A2A2A}" BorderThickness="0,0,0,1"
-                            Margin="0,0,0,16">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock x:Name="StatsDetailTitle" FontFamily="Segoe UI" FontSize="22"
-                                       FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}" HorizontalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Border Background="{DynamicResource Nb_FF2A2A2A}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
-                                    <TextBlock x:Name="StatsDetailPlays" FontSize="11" Foreground="{DynamicResource Nb_FFAAAAAA}"/>
-                                </Border>
-                                <TextBlock x:Name="StatsDetailDates" FontSize="11" Foreground="{DynamicResource Nb_FF666666}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <StackPanel x:Name="StatsDetailPanel" Margin="0,0,0,24"/>
-                </StackPanel>
-            </ScrollViewer>
-            <Grid x:Name="OszDifficultyView" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" HorizontalAlignment="Center" MinWidth="320" Margin="0,24,0,16">
-                    <TextBlock Text="Выбор сложности" FontFamily="Segoe UI" FontSize="22"
-                               FontWeight="SemiBold" Foreground="{DynamicResource Nb_FFFFFFFF}"
-                               HorizontalAlignment="Center" Margin="0,0,0,8"/>
-                    <TextBlock x:Name="OszDifficultySubtext"
-                               FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource Nb_FF888888}"
-                               HorizontalAlignment="Center"/>
-                </StackPanel>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="OszDifficultyPanel"
-                                HorizontalAlignment="Center" MinWidth="320" Margin="0,0,0,24"/>
-                </ScrollViewer>
-            </Grid>
-            <Grid x:Name="GameSettingsView" Visibility="Collapsed" Focusable="True" KeyDown="GameSettingsView_KeyDown">
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MinWidth="320">
-                    <TextBlock Text="Настройки управления" FontFamily="Segoe UI" FontSize="22"
-                               FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}" HorizontalAlignment="Center"
-                               Margin="0,0,0,8"/>
-                    <TextBlock Text="Нажми на клавишу и затем нажми новую кнопку" FontFamily="Segoe UI"
-                               FontSize="13" Foreground="{DynamicResource Nb_FF888888}" HorizontalAlignment="Center"
-                               Margin="0,0,0,32"/>
-                    <Border CornerRadius="10" Background="{DynamicResource Nb_FF1E1E1E}" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                            Padding="20,14" Margin="0,0,0,8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Дорожка 1 (красная)" FontFamily="Segoe UI" FontSize="13"
-                                       Foreground="{DynamicResource Nb_FFF43F5E}" VerticalAlignment="Center"/>
-                            <Border Grid.Column="1" x:Name="KeyBtnLane0"
-                                    Background="{DynamicResource Nb_FF2A0A12}" CornerRadius="6" Padding="16,6"
-                                    Cursor="Hand" MinWidth="48"
-                                    services:SoundService.Clickable="True" MouseLeftButtonUp="KeyBtn_Click" Tag="0">
-                                <TextBlock x:Name="KeyLabelLane0" Text="S" FontFamily="Segoe UI"
-                                           FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FFF43F5E}"
-                                           HorizontalAlignment="Center"/>
-                            </Border>
-                        </Grid>
-                    </Border>
-                    <Border CornerRadius="10" Background="{DynamicResource Nb_FF1E1E1E}" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                            Padding="20,14" Margin="0,0,0,8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Дорожка 2 (жёлтая)" FontFamily="Segoe UI" FontSize="13"
-                                       Foreground="{DynamicResource Nb_FFF59E0B}" VerticalAlignment="Center"/>
-                            <Border Grid.Column="1" x:Name="KeyBtnLane1"
-                                    Background="{DynamicResource Nb_FF2A1E00}" CornerRadius="6" Padding="16,6"
-                                    Cursor="Hand" MinWidth="48"
-                                    services:SoundService.Clickable="True" MouseLeftButtonUp="KeyBtn_Click" Tag="1">
-                                <TextBlock x:Name="KeyLabelLane1" Text="D" FontFamily="Segoe UI"
-                                           FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FFF59E0B}"
-                                           HorizontalAlignment="Center"/>
-                            </Border>
-                        </Grid>
-                    </Border>
-                    <Border CornerRadius="10" Background="{DynamicResource Nb_FF1E1E1E}" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                            Padding="20,14" Margin="0,0,0,8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Дорожка 3 (зелёная)" FontFamily="Segoe UI" FontSize="13"
-                                       Foreground="{DynamicResource Nb_FF22C55E}" VerticalAlignment="Center"/>
-                            <Border Grid.Column="1" x:Name="KeyBtnLane2"
-                                    Background="{DynamicResource Nb_FF002A0F}" CornerRadius="6" Padding="16,6"
-                                    Cursor="Hand" MinWidth="48"
-                                    services:SoundService.Clickable="True" MouseLeftButtonUp="KeyBtn_Click" Tag="2">
-                                <TextBlock x:Name="KeyLabelLane2" Text="K" FontFamily="Segoe UI"
-                                           FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FF22C55E}"
-                                           HorizontalAlignment="Center"/>
-                            </Border>
-                        </Grid>
-                    </Border>
-                    <Border CornerRadius="10" Background="{DynamicResource Nb_FF1E1E1E}" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                            Padding="20,14" Margin="0,0,0,8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Дорожка 4 (синяя)" FontFamily="Segoe UI" FontSize="13"
-                                       Foreground="{DynamicResource Nb_FF6366F1}" VerticalAlignment="Center"/>
-                            <Border Grid.Column="1" x:Name="KeyBtnLane3"
-                                    Background="{DynamicResource Nb_FF0D0020}" CornerRadius="6" Padding="16,6"
-                                    Cursor="Hand" MinWidth="48"
-                                    services:SoundService.Clickable="True" MouseLeftButtonUp="KeyBtn_Click" Tag="3">
-                                <TextBlock x:Name="KeyLabelLane3" Text="L" FontFamily="Segoe UI"
-                                           FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FF6366F1}"
-                                           HorizontalAlignment="Center"/>
-                            </Border>
-                        </Grid>
-                    </Border>
-                    <Border CornerRadius="10" Background="{DynamicResource Nb_FF1E1E1E}" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                            Padding="20,14" Margin="0,0,0,24">
-                        <CheckBox x:Name="ComboEffectCB" Style="{StaticResource Toggle}"
-                                  Content="Отключить комбо-эффект при 3 нажатых"
-                                  Checked="ComboEffectCB_Checked"
-                                  Unchecked="ComboEffectCB_Unchecked"/>
-                    </Border>
-                    <Button Style="{StaticResource OutlineBtn}" HorizontalAlignment="Stretch"
-                            Padding="12,10" Content="Сбросить по умолчанию"
-                            WindowChrome.IsHitTestVisibleInChrome="True"
-                            Click="ResetKeysBtn_Click"/>
-                </StackPanel>
-            </Grid>
-                        <Grid x:Name="GameTrackSelectView" Visibility="Collapsed">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel VerticalAlignment="Top" HorizontalAlignment="Center" Margin="40">
-                                    <TextBlock Text="Выбор трека" FontFamily="Segoe UI" FontSize="22"
-                                               FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}" HorizontalAlignment="Center"
-                                               Margin="0,0,0,6"/>
-                                    <TextBlock Text="Выбери встроенный трек NetFix или свой уровень" FontFamily="Segoe UI"
-                                               FontSize="13" Foreground="{DynamicResource Nb_FF888888}" TextAlignment="Center"
-                                               TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,0,0,12"/>
-                                    <Border Background="{DynamicResource Nb_FF1A1A1A}" CornerRadius="8" Padding="12,10" Margin="0,0,0,24" MaxWidth="600">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Path Grid.Column="0" Data="M12,2 L22,20 L2,20 Z M12,9 L12,14 M12,16 L12,18"
-                                                  Stroke="{DynamicResource Nb_FFF59E0B}" StrokeThickness="2" Width="20" Height="20"
-                                                  Stretch="Uniform" Margin="0,4,10,0" VerticalAlignment="Top"/>
-                                            <TextBlock Grid.Column="1" FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource Nb_FF888888}" TextWrapping="Wrap">
-                                                <Run Text="ВНИМАНИЕ" Foreground="{DynamicResource Nb_FFF59E0B}" FontWeight="Bold"/>
-                                                <LineBreak/>
-                                                <Run Text="Игра содержит мигающие эффекты и не рекомендуется лицам, подверженным эпилептическим припадкам."/>
-                                                <LineBreak/>
-                                                <Run Text="Продолжительное использование может привести к головокружению и возникновению зрительных иллюзий. Пожалуйста, соблюдайте режим отдыха и ограничьте время непрерывной игры."/>
-                                            </TextBlock>
-                                        </Grid>
-                                    </Border>
-                                    <Grid MaxWidth="800">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="20"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="ТРЕКИ NETFIX" FontFamily="Segoe UI" FontSize="11"
-                                                       Foreground="{DynamicResource Nb_FF666666}" FontWeight="Bold" Margin="0,0,0,10"/>
-                                            <StackPanel x:Name="BuiltInTracksList"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="ПОЛЬЗОВАТЕЛЬСКИЕ ТРЕКИ" FontFamily="Segoe UI" FontSize="11"
-                                                       Foreground="{DynamicResource Nb_FF666666}" FontWeight="Bold" Margin="0,0,0,10"/>
-                                            <Button x:Name="ImportLevelBtn" Style="{StaticResource OutlineBtn}"
-                                                     Padding="14,12" Margin="0,0,0,6"
-                                                     Click="ImportLevel_Click" Cursor="Hand">
-                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                     <Path Data="M12,2 L12,14 M7,9 L12,14 L17,9"
-                                                           Stroke="{DynamicResource Nb_FF3B82F6}" StrokeThickness="2"
-                                                           Width="16" Height="16" Stretch="Uniform"
-                                                           Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                     <TextBlock Text="Загрузить трек" FontFamily="Segoe UI"
-                                                                FontSize="13" Foreground="{DynamicResource Nb_FF3B82F6}" FontWeight="SemiBold"
-                                                                VerticalAlignment="Center"/>
-                                                 </StackPanel>
-                                             </Button>
-                                                <Button x:Name="OsuModeBtn"
-                                                        Padding="14,12" Margin="0,0,0,12"
-                                                        Click="OsuModeBtn_Click" Cursor="Hand"
-                                                        Loaded="OsuModeBtn_Loaded"
-                                                        Background="Transparent" BorderThickness="0">
-                                                   <Button.Template>
-                                                       <ControlTemplate TargetType="Button">
-                                                           <Grid>
-                                                               <Border x:Name="GlowBorder" CornerRadius="6" Opacity="0.5"/>
-                                                                <Border x:Name="Face" CornerRadius="5"
-                                                                        Margin="1.5" Background="{DynamicResource Nb_FF1A1A1A}"
-                                                                        BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                                                                        Padding="{TemplateBinding Padding}">
-                                                                   <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                               </Border>
-                                                           </Grid>
-                                                           <ControlTemplate.Triggers>
-                                                               <Trigger Property="IsMouseOver" Value="True">
-                                                                   <Setter TargetName="GlowBorder" Property="Opacity" Value="1"/>
-                                                                    <Setter TargetName="Face" Property="Background" Value="{DynamicResource Nb_FF252525}"/>
-                                                               </Trigger>
-                                                               <Trigger Property="IsEnabled" Value="False">
-                                                                   <Setter Property="Opacity" Value="0.45"/>
-                                                               </Trigger>
-                                                           </ControlTemplate.Triggers>
-                                                       </ControlTemplate>
-                                                   </Button.Template>
-                                                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                         <Viewbox Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                            <Canvas Width="24" Height="24">
-                                                                <Path Fill="{DynamicResource Nb_FFE84D8A}"
-                                                                      Data="M7.698 10.362c-.1855-.2184-.4189-.3905-.7002-.5162-.2813-.1257-.6104-.1885-.9874-.1885s-.7046.0628-.9829.1885-.5088.2978-.6912.5162c-.1827.2185-.3203.4773-.413.7765-.0928.2993-.1391.6194-.1391.9605 0 .3412.0463.6584.1391.9516.0927.2933.2303.5491.413.7675.1824.2185.4129.3891.6912.5116.2783.1226.6059.1841.9829.1841s.7061-.0615.9875-.1841c.2813-.1226.5146-.2931.7002-.5116.1855-.2184.3231-.4742.413-.7675.0897-.2931.1346-.6104.1346-.9516 0-.3411-.0449-.6612-.1346-.9605-.0899-.2992-.2276-.558-.4131-.7765zm-.965 2.8096c-.1467.2484-.3875.3725-.7227.3725-.3291 0-.567-.1241-.7136-.3725-.1467-.2483-.2199-.6059-.2199-1.0727s.0732-.8243.2199-1.0727c.1466-.2482.3844-.3725.7136-.3725.3352 0 .5759.1243.7227.3725.1466.2484.2199.6059.2199 1.0727.0001.4668-.0733.8245-.2199 1.0727zm11.8894-.8303-.0898-4.3896a4.5409 4.5409 0 0 1 .6912-.0539c.2334 0 .4668.0179.7002.0539l-.0898 4.3896c-.2096.0359-.41.0538-.6015.0538a3.4957 3.4957 0 0 1-.6103-.0538zm1.3196 1.4003c0 .2215-.0179.443-.0538.6643a4.2055 4.2055 0 0 1-.6553.0538 4.1414 4.1414 0 0 1-.6642-.0538 4.0882 4.0882 0 0 1-.0539-.6553c0-.2154.018-.4367.0539-.6643a4.0876 4.0876 0 0 1 .6552-.0538c.2155 0 .4368.018.6643.0538.0359.2276.0538.446.0538.6553zm-3.2226-4.0305c.2095 0 .422.018.6373.0539v4.4614c-.1916.0659-.4443.1302-.7585.193-.3141.0629-.6418.0943-.9829.0943-.3052 0-.5985-.024-.8798-.0718-.2813-.0479-.5282-.1495-.7405-.3052-.2125-.1555-.3815-.3829-.5072-.6823-.1257-.2991-.1885-.697-.1885-1.1938V9.765a3.8725 3.8725 0 0 1 .6373-.0539c.2094 0 .4219.018.6373.0539v2.4596c0 .2455.0194.4474.0584.6059.0388.1586.0988.2843.1795.377a.6606.6606 0 0 0 .3007.1974c.1197.0391.2603.0584.4219.0584.2214 0 .407-.0209.5566-.0628V9.765a3.8218 3.8218 0 0 1 .6284-.0539zm-4.3625 2.6841c.0538.1497.0808.3321.0808.5476 0 .2215-.0464.428-.1392.6194-.0928.1916-.2274.3577-.4039.4982-.1766.1407-.3905.2514-.6418.3322-.2514.0808-.5356.1212-.8528.1212a5.2984 5.2984 0 0 1-.395-.0135 3.1226 3.1226 0 0 1-.3456-.0448 4.0482 4.0482 0 0 1-.3277-.0763 3.9336 3.9336 0 0 1-.35-.1166 2.5768 2.5768 0 0 1 .0852-.4893 3.0737 3.0737 0 0 1 .1751-.4802c.1975.0779.3844.1362.561.1751.1765.039.3605.0584.5521.0584.0838 0 .175-.0075.2738-.0225a.9945.9945 0 0 0 .2737-.0808.6467.6467 0 0 0 .2109-.1526c.0569-.0628.0853-.145.0853-.2469 0-.1436-.0434-.2469-.1302-.3097-.0868-.0628-.208-.1181-.3636-.1661l-.5565-.1616c-.3352-.0956-.5969-.2379-.7855-.4263-.1885-.1886-.2827-.4713-.2827-.8484 0-.4547.163-.8108.4892-1.0682.3261-.2573.7705-.386 1.333-.386.2334 0 .4638.0211.6913.0629.2273.0419.4578.1048.6912.1885-.012.1557-.0419.3173-.0897.4847-.048.1676-.1048.3142-.1706.4398a3.58 3.58 0 0 0-.4757-.1571 2.18 2.18 0 0 0-.5477-.0673c-.2034 0-.3621.0314-.4758.0943-.1137.0629-.1705.1631-.1705.3007 0 .1317.0403.2244.1211.2783.0809.0538.1959.1048.3456.1526l.5117.1526c.1675.048.3187.1063.4533.1751.1347.0688.2498.1541.3456.2558.0958.1016.1707.2272.2246.3768zM12 0C5.3726 0 0 5.3726 0 12.0001 0 18.6273 5.3726 24 12 24c6.6275 0 12-5.3727 12-11.9999C24 5.3726 18.6275 0 12 0zm0 22.8c-5.9647 0-10.8-4.8354-10.8-10.7999C1.2 6.0353 6.0353 1.2 12 1.2s10.8 4.8353 10.8 10.8001C22.8 17.9646 17.9647 22.8 12 22.8z"/>
-                                                            </Canvas>
-                                                        </Viewbox>
-                                                       <TextBlock Text="Osu! режим" FontFamily="Segoe UI"
-                                                                  FontSize="13" Foreground="{DynamicResource Nb_FFE84D8A}" FontWeight="SemiBold"
-                                                                  VerticalAlignment="Center"/>
-                                                   </StackPanel>
-                                                </Button>
-                                              <Border Background="{DynamicResource Nb_FF1A1A1A}" CornerRadius="8" Padding="14,10" Margin="0,0,0,12"
-                                                     BorderBrush="{DynamicResource Nb_FF2A2A3A}" BorderThickness="1">
-                                                 <StackPanel>
-                                                     <StackPanel Orientation="Horizontal">
-                                                         <Path Data="{StaticResource ImportIcon}"
-                                                               Fill="{DynamicResource Nb_FF3B82F6}" Width="14" Height="14"
-                                                               Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                         <TextBlock Text="ИНСТРУКЦИЯ ПО ЗАГРУЗКЕ ТРЕКОВ" FontFamily="Segoe UI" FontSize="11"
-                                                                    Foreground="{DynamicResource Nb_FF3B82F6}" FontWeight="Bold" VerticalAlignment="Center"/>
-                                                     </StackPanel>
-                                                     <TextBlock FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource Nb_FFAAAAAA}"
-                                                                TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,10">
-                                                         <Run Text="Для загрузки собственного трека вам потребуется "/>
-                                                         <Run Text="ZIP или RAR архив" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FFDDDDDD}"/>
-                                                         <Run Text=". Такой архив создается автоматически при экспорте ваших кастомных уровней. Вы можете создавать уровни самостоятельно или использовать файлы, полученные от друзей."/>
-                                                     </TextBlock>
-                                                     <Border Background="{DynamicResource Nb_FF0F1419}" CornerRadius="6" Padding="10,8"
-                                                             BorderBrush="{DynamicResource Nb_FF3B82F6}" BorderThickness="1" Opacity="0.8">
-                                                         <Grid>
-                                                             <Grid.ColumnDefinitions>
-                                                                 <ColumnDefinition Width="Auto"/>
-                                                                 <ColumnDefinition Width="*"/>
-                                                             </Grid.ColumnDefinitions>
-                                                            <Path Grid.Column="0" Data="{StaticResource TelegramIcon}"
-                                                                  Fill="{DynamicResource Nb_FF3B82F6}" Width="14" Height="14"
-                                                                  Stretch="Uniform" Margin="0,2,8,0" VerticalAlignment="Top"/>
-                                                            <TextBlock Grid.Column="1" FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource Nb_FFAAAAAA}"
-                                                                       TextWrapping="Wrap" LineHeight="16">
-                                                                <Run Text="Вы можете отправлять архивы со своими уровнями в комментарии под постами в нашем "/>
-                                                                <Hyperlink NavigateUri="https://t.me/NetFixRuBi" RequestNavigate="Hyperlink_RequestNavigate"
-                                                                           TextDecorations="None" Foreground="{DynamicResource Nb_FF3B82F6}">
-                                                                    <Run Text="Telegram-канале NetFix" FontWeight="SemiBold"/>
-                                                                </Hyperlink>
-                                                                <Run Text=". Я обязательно посмотрю каждую работу!"/>
-                                                                <LineBreak/>
-                                                                <Run Text="Лучшие кастомные уровни будут опубликованы в канале, а самые качественные из них я добавлю в список официальных треков "/>
-                                                                <Hyperlink NavigateUri="https://t.me/NetFixRuBi" RequestNavigate="Hyperlink_RequestNavigate"
-                                                                           TextDecorations="None" Foreground="{DynamicResource Nb_FF3B82F6}">
-                                                                    <Run Text="NetFix" FontWeight="SemiBold"/>
-                                                                </Hyperlink>
-                                                                <Run Text=" с указанием вашего авторства."/>
-                                                                <LineBreak/>
-                                                                <Run Text="Подписывайтесь, чтобы играть в классные новинки и делиться своим творчеством!"/>
-                                                            </TextBlock>
-                                                        </Grid>
-                                                     </Border>
-                                                         <StackPanel Margin="0,4,0,0">
-                                                            <TextBlock HorizontalAlignment="Center">
-                                                                <Hyperlink x:Name="AudioFaqToggleBtn"
-                                                                           Click="AudioFaqToggleBtn_Click"
-                                                                           TextDecorations="None" Foreground="{DynamicResource Nb_FF666666}" FontSize="11">
-                                                                    Нет звука в треках?
-                                                                </Hyperlink>
-                                                            </TextBlock>
-                                                            <Border x:Name="AudioFaqPanel"
-                                                                    Background="Transparent" CornerRadius="6"
-                                                                    Padding="12" Margin="0,4,0,0"
-                                                                   BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                                                                   Visibility="Collapsed">
-                                                               <StackPanel>
-                                                                   <TextBlock FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource Nb_FF999999}"
-                                                                              TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,10">
-                                                                       <Run>Если в ритм-игре нет звука, включите Windows Media Player:</Run>
-                                                                       <LineBreak/>
-                                                                       <Run Foreground="{DynamicResource Nb_FFDDDDDD}">Параметры, Приложения, Дополнительные компоненты, Добавить компонент, Windows Media Player</Run>
-                                                                       <LineBreak/><LineBreak/>
-                                                                       <Run>Или выполните команду в PowerShell (от администратора):</Run>
-                                                                       <LineBreak/>
-                                                                       <Run Foreground="{DynamicResource Nb_FF7C6AF7}" FontFamily="Consolas">Enable-WindowsOptionalFeature -Online -FeatureName "WindowsMediaPlayer"</Run>
-                                                                   </TextBlock>
-                                                                   <Button Content="Отправить в PowerShell"
-                                                                           Style="{StaticResource OutlineBtn}"
-                                                                           HorizontalAlignment="Left"
-                                                                           Click="OpenPowerShellCmd_Click"
-                                                                           Foreground="{DynamicResource Nb_FF7C6AF7}"
-                                                                           BorderBrush="{DynamicResource Nb_FF7C6AF7}"
-                                                                           Padding="12,6"
-                                                                           FontSize="11"/>
-                                                               </StackPanel>
-                                                           </Border>
-                                                       </StackPanel>
-                                                  </StackPanel>
-                                              </Border>
-                                            <Border Background="{DynamicResource Nb_FF1A1A1A}" CornerRadius="6" Padding="6,2" Margin="0,0,0,8"
-                                                    BorderBrush="{DynamicResource Nb_FF2A2A2A}" BorderThickness="1">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Grid Grid.Column="0">
-                                                        <Path Data="M11,19 A8,8 0 1 1 11,3 A8,8 0 1 1 11,19 Z M21,21 L16.65,16.65"
-                                                              Stroke="{DynamicResource Nb_FF555555}" StrokeThickness="2" Width="12" Height="12"
-                                                              Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                                        <TextBox x:Name="TrackSearchBox"
-                                                                 Background="Transparent" Foreground="{DynamicResource Nb_FFDDDDDD}" FontFamily="Segoe UI" FontSize="11.5"
-                                                                 BorderThickness="0" Padding="26,3,8,3" VerticalContentAlignment="Center"
-                                                                 TextChanged="TrackSearchBox_TextChanged"
-                                                                 GotFocus="TrackSearchBox_GotFocus" LostFocus="TrackSearchBox_LostFocus"
-                                                                 CaretBrush="{DynamicResource Nb_FF3B82F6}"/>
-                                                        <TextBlock x:Name="SearchPlaceholder" Text="Поиск треков..." IsHitTestVisible="False"
-                                                                   Foreground="{DynamicResource Nb_FF555555}" FontSize="11.5" Margin="28,0,0,0" VerticalAlignment="Center"/>
-                                                    </Grid>
-                                                    <Button x:Name="SortMenuBtn" Grid.Column="1" Style="{StaticResource FlatBtn}"
-                                                            Padding="4" MinWidth="38" MinHeight="38" Click="SortMenuBtn_Click"
-                                                            Tag="{StaticResource SortContextMenu}" ToolTip="Сортировка">
-                                                        <Border Background="Transparent" Width="18" Height="18">
-                                                            <Path Data="M3,6 L21,6 M3,12 L17,12 M3,18 L13,18"
-                                                                  Stroke="{DynamicResource Nb_FF888888}" StrokeThickness="2" Stretch="Uniform"/>
-                                                        </Border>
-                                                    </Button>
-                                                </Grid>
-                                            </Border>
-                                            <Border x:Name="UserLevelsEmpty" Background="{DynamicResource Nb_FF1A1A1A}" CornerRadius="8"
-                                                    Padding="16" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1">
-                                                <TextBlock Text="Нет сохранённых уровней" FontFamily="Segoe UI"
-                                                           FontSize="12" Foreground="{DynamicResource Nb_FF555555}" HorizontalAlignment="Center"/>
-                                            </Border>
-                                            <ItemsControl x:Name="UserLevelsList" Visibility="Collapsed">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Border Background="{DynamicResource Nb_FF1E1E1E}" CornerRadius="8" Margin="0,0,0,6"
-                                                                Padding="12,10" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                                                                Cursor="Hand" Tag="{Binding}"
-                                                                services:SoundService.Clickable="True" MouseLeftButtonUp="UserLevelCard_Click"
-                                                                MouseEnter="UserLevelCard_MouseEnter"
-                                                                MouseLeave="UserLevelCard_MouseLeave">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="Auto"/>
-                                                                </Grid.ColumnDefinitions>
-                                                                <StackPanel VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding Title}" FontFamily="Segoe UI"
-                                                                               FontSize="13" Foreground="{DynamicResource Nb_FFFFFFFF}" FontWeight="SemiBold"/>
-                                                                    <TextBlock Text="{Binding NoteCount, StringFormat='{}{0} нот'}"
-                                                                               FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource Nb_FF666666}"/>
-                                                                </StackPanel>
-                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                                    <Button Style="{StaticResource FlatBtn}"
-                                                                            Padding="10" Margin="0,0,4,0"
-                                                                            MinWidth="40" MinHeight="40"
-                                                                            Tag="{Binding}" Click="ExportUserLevel_Click" Cursor="Hand">
-                                                                        <Border Background="Transparent" Width="20" Height="20">
-                                                                            <Path Data="{StaticResource ExportIcon}"
-                                                                                  Stroke="{DynamicResource Nb_FF777777}" StrokeThickness="2" Stretch="Uniform"/>
-                                                                        </Border>
-                                                                    </Button>
-                                                                    <Button Style="{StaticResource FlatBtn}"
-                                                                            Padding="10" MinWidth="40" MinHeight="40"
-                                                                            Tag="{Binding}" Click="DeleteUserLevel_Click" Cursor="Hand">
-                                                                        <Border Background="Transparent" Width="20" Height="20">
-                                                                            <Path Data="{StaticResource CloseIcon}"
-                                                                                  Stroke="{DynamicResource Nb_FFEF4444}" StrokeThickness="2" Stretch="Uniform"/>
-                                                                        </Border>
-                                                                    </Button>
-                                                                </StackPanel>
-                                                            </Grid>
-                                                        </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                            </ScrollViewer>
-                        </Grid>
-                        <Grid x:Name="OsuModeView" Visibility="Collapsed">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel VerticalAlignment="Top" HorizontalAlignment="Center" Margin="40">
-                                    <TextBlock Text="Osu! режим" FontFamily="Segoe UI" FontSize="22"
-                                               FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}" HorizontalAlignment="Center"
-                                               Margin="0,0,0,6"/>
-                                    <TextBlock Text="Играй карты osu!mania в NetFix" FontFamily="Segoe UI"
-                                               FontSize="13" Foreground="{DynamicResource Nb_FF888888}" TextAlignment="Center"
-                                               HorizontalAlignment="Center" Margin="0,0,0,20"/>
-                                    <Grid MaxWidth="800">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="20"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <Border Background="Transparent" CornerRadius="8" Padding="12" Margin="0,0,0,10"
-                                                    BorderBrush="{DynamicResource Nb_FFF59E0B}" BorderThickness="1" Opacity="0.9">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Path Grid.Column="0" Data="M12,2 L22,20 L2,20 Z M12,9 L12,14 M12,16 L12,18"
-                                                          Stroke="{DynamicResource Nb_FFF59E0B}" StrokeThickness="2" Width="16" Height="16"
-                                                          Stretch="Uniform" Margin="0,2,10,0" VerticalAlignment="Top"/>
-                                                    <TextBlock Grid.Column="1" FontFamily="Segoe UI" FontSize="11" LineHeight="16" TextWrapping="Wrap">
-                                                        <Run Text="ВНИМАНИЕ" Foreground="{DynamicResource Nb_FFF59E0B}" FontWeight="Bold"/>
-                                                        <LineBreak/>
-                                                        <Run Text="Игра содержит мигающие эффекты. Не рекомендуется лицам, подверженным фоточувствительной эпилепсии." Foreground="{DynamicResource Nb_FFA8A29E}"/>
-                                                    </TextBlock>
-                                                </Grid>
-                                            </Border>
-                                            <Border Background="Transparent" CornerRadius="8" Padding="14" Margin="0,0,0,10"
-                                                    BorderBrush="{DynamicResource Nb_FF2A2A2A}" BorderThickness="1">
-                                                <StackPanel>
-                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                                        <Path Data="M12,2 A10,10 0 1 1 11.999,2 Z M12,8 L12,12 M12,15 L12,16"
-                                                              Stroke="{DynamicResource Nb_FF3B82F6}" StrokeThickness="2" Width="14" Height="14"
-                                                              Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="СОВМЕСТИМОСТЬ КАРТ" FontFamily="Segoe UI" FontSize="11"
-                                                                   Foreground="{DynamicResource Nb_FF3B82F6}" FontWeight="Bold" VerticalAlignment="Center"/>
-                                                    </StackPanel>
-                                                    <TextBlock FontFamily="Segoe UI" FontSize="11.5" Foreground="{DynamicResource Nb_FFCCCCCC}" TextWrapping="Wrap" LineHeight="18">
-                                                        <Run Text="NetFix работает только с режимом "/>
-                                                        <Run Text="osu!mania (4K)" Foreground="{DynamicResource Nb_FFE84D8A}" FontWeight="SemiBold"/>
-                                                        <Run Text=". Другие режимы не поддерживаются."/>
-                                                    </TextBlock>
-                                                    <Border Background="{DynamicResource Nb_FF222222}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
-                                                        <StackPanel>
-                                                            <TextBlock FontSize="11" LineHeight="18" TextWrapping="Wrap">
-                                                                <Run Text="✓ " Foreground="{DynamicResource Nb_FF22C55E}" FontWeight="Bold"/>
-                                                                <Run Text="Easy / Normal (4 кнопки)" Foreground="{DynamicResource Nb_FFDDDDDD}"/>
-                                                            </TextBlock>
-                                                            <TextBlock FontSize="11" LineHeight="18" TextWrapping="Wrap" Margin="0,2,0,0">
-                                                                <Run Text="✗ " Foreground="{DynamicResource Nb_FFEF4444}" FontWeight="Bold"/>
-                                                                <Run Text="5K, 6K, 7K+ и стандартные карты" Foreground="{DynamicResource Nb_FF777777}"/>
-                                                            </TextBlock>
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <TextBlock Margin="0,10,0,0" FontSize="11">
-                                                        <Run Text="Найти карты: " Foreground="{DynamicResource Nb_FF888888}"/>
-                                                        <Hyperlink NavigateUri="https://osu.ppy.sh/beatmapsets?m=3&amp;s=any"
-                                                                   RequestNavigate="Hyperlink_RequestNavigate"
-                                                                   TextDecorations="None" Foreground="{DynamicResource Nb_FFE84D8A}" FontWeight="SemiBold">
-                                                            osu.ppy.sh/beatmapsets
-                                                        </Hyperlink>
-                                                    </TextBlock>
-                                                </StackPanel>
-                                            </Border>
-                                            <Border x:Name="FfmpegBlock" Background="Transparent" CornerRadius="8" Padding="14"
-                                                    BorderBrush="{DynamicResource Nb_FF2A2A3A}" BorderThickness="1">
-                                                <StackPanel>
-                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                                        <Path Data="M9,3 L9,21 M15,3 L15,21 M3,9 L21,9 M3,15 L21,15"
-                                                              Stroke="{DynamicResource Nb_FFA855F7}" StrokeThickness="2" Width="14" Height="14"
-                                                              Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="АУДИО-КОНВЕРТАЦИЯ" FontFamily="Segoe UI" FontSize="11"
-                                                                   Foreground="{DynamicResource Nb_FFA855F7}" FontWeight="Bold" VerticalAlignment="Center"/>
-                                                    </StackPanel>
-                                                    <TextBlock FontFamily="Segoe UI" FontSize="11.5" Foreground="{DynamicResource Nb_FFAAAAAA}"
-                                                               TextWrapping="Wrap" Margin="0,0,0,12" LineHeight="18">
-                                                        <Run Text="Для воспроизведения треков требуется "/>
-                                                        <Run Text="ffmpeg" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FFEEEEEE}"/>
-                                                        <Run Text=". Обычно он скачивается автоматически."/>
-                                                    </TextBlock>
-                                                    <Border x:Name="FfmpegOkBadge" Background="{DynamicResource Nb_FF052E16}" CornerRadius="6"
-                                                            Padding="10,8" BorderBrush="{DynamicResource Nb_FF14532D}" BorderThickness="1"
-                                                            Visibility="Collapsed">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="M20,6 L9,17 L4,12" Stroke="{DynamicResource Nb_FF22C55E}" StrokeThickness="2.5"
-                                                                  Width="12" Height="12" Stretch="Uniform" Margin="0,0,8,0"/>
-                                                            <TextBlock Text="ffmpeg установлен и готов к работе"
-                                                                       FontFamily="Segoe UI" FontSize="11.5" Foreground="{DynamicResource Nb_FF4ADE80}" FontWeight="SemiBold"/>
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <Button x:Name="DownloadFfmpegBtn" Style="{StaticResource OutlineBtn}"
-                                                            HorizontalAlignment="Stretch" Padding="12,10"
-                                                WindowChrome.IsHitTestVisibleInChrome="True"
-                                                            Click="DownloadFfmpegBtn_Click">
-                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                            <Path Data="M12,2 L12,14 M7,9 L12,14 L17,9 M3,17 L3,20 L21,20 L21,17"
-                                                                  Stroke="{DynamicResource Nb_FFA855F7}" StrokeThickness="2" Width="14" Height="14"
-                                                                  Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                            <TextBlock x:Name="FfmpegBtnText" Text="Скачать ffmpeg автоматически"
-                                                                       FontFamily="Segoe UI" FontSize="12.5"
-                                                                       Foreground="{DynamicResource Nb_FFA855F7}" FontWeight="SemiBold"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                    <StackPanel Margin="0,8,0,0">
-                                                        <TextBlock HorizontalAlignment="Center">
-                                                            <Hyperlink x:Name="ManualFfmpegLink"
-                                                                       Click="ManualFfmpegLink_Click"
-                                                                       TextDecorations="None" Foreground="{DynamicResource Nb_FF666666}" FontSize="11">
-                                                                Не скачивается? Установить вручную
-                                                            </Hyperlink>
-                                                        </TextBlock>
-<Border x:Name="ManualInstallPanel" Background="Transparent" CornerRadius="6"
-                                                                        Padding="12" Margin="0,8,0,0" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                                                                        Visibility="Collapsed">
-                                                            <StackPanel>
-                                                                <TextBlock Text="Ручная установка:" Foreground="{DynamicResource Nb_FFDDDDDD}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                                                <TextBlock FontSize="11" Foreground="{DynamicResource Nb_FF999999}" TextWrapping="Wrap" LineHeight="18">
-                                                                    <Run Text="1. Скачайте архив с "/>
-                                                                    <Hyperlink NavigateUri="https://github.com/BtbN/FFmpeg-Builds/releases"
-                                                                               RequestNavigate="Hyperlink_RequestNavigate"
-                                                                               TextDecorations="None" Foreground="{DynamicResource Nb_FFA855F7}">
-                                                                        GitHub BtbN
-                                                                    </Hyperlink>
-                                                                    <LineBreak/>
-                                                                    <Run Text="2. Распакуйте "/>
-                                                                    <Run Text="ffmpeg.exe" Foreground="{DynamicResource Nb_FFEEEEEE}" FontWeight="SemiBold"/>
-                                                                    <Run Text=" в папку:"/>
-                                                                    <LineBreak/>
-                                                                    <Run Text="%APPDATA%\NetFix\ffmpeg\" Foreground="{DynamicResource Nb_FF22C55E}" FontWeight="SemiBold" FontFamily="Consolas" FontSize="10.5"/>
-                                                                    <LineBreak/>
-                                                                    <Run Text="3. Перезапустите приложение или нажмите проверку ниже."/>
-                                                                </TextBlock>
-                                                                <Button Content="Проверить наличие файла"
-                                                                        Style="{StaticResource OutlineBtn}"
-                                                                        Padding="8,6" Margin="0,10,0,0"
-                                                                        HorizontalAlignment="Left" FontSize="11"
-                                                                        Click="CheckFfmpegStatus_Click"/>
-                                                            </StackPanel>
-                                                        </Border>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                            </Border>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="OSU! ТРЕКИ" FontFamily="Segoe UI" FontSize="11"
-                                                       Foreground="{DynamicResource Nb_FF666666}" FontWeight="Bold" Margin="0,0,0,10"/>
-                                            <Button x:Name="ImportOszBtn" Style="{StaticResource OutlineBtn}"
-                                                    Padding="14,12" Margin="0,0,0,12"
-                                                    Click="ImportOszBtn_Click" Cursor="Hand">
-                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                     <Border Width="16" Height="16" CornerRadius="8"
-                                                             Background="{DynamicResource Nb_FFE84D8A}" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                         <Path Data="M8,3 L8,13 M3,8 L13,8"
-                                                               Stroke="White" StrokeThickness="2" Stretch="Uniform"
-                                                               Width="8" Height="8"/>
-                                                     </Border>
-                                                    <TextBlock Text="Импорт .osz файла" FontFamily="Segoe UI"
-                                                               FontSize="13" Foreground="{DynamicResource Nb_FFE84D8A}" FontWeight="SemiBold"
-                                                               VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Button>
-                                            <Border Background="{DynamicResource Nb_FF1A1A1A}" CornerRadius="6" Padding="6,2" Margin="0,0,0,8"
-                                                    BorderBrush="{DynamicResource Nb_FF2A2A2A}" BorderThickness="1">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Grid Grid.Column="0">
-                                                        <Path Data="M11,19 A8,8 0 1 1 11,3 A8,8 0 1 1 11,19 Z M21,21 L16.65,16.65"
-                                                              Stroke="{DynamicResource Nb_FF555555}" StrokeThickness="2" Width="12" Height="12"
-                                                              Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                                        <TextBox x:Name="OsuTrackSearchBox"
-                                                                 Background="Transparent" Foreground="{DynamicResource Nb_FFDDDDDD}" FontFamily="Segoe UI" FontSize="11.5"
-                                                                 BorderThickness="0" Padding="26,3,8,3" VerticalContentAlignment="Center"
-                                                                 TextChanged="TrackSearchBox_TextChanged"
-                                                                 GotFocus="TrackSearchBox_GotFocus" LostFocus="TrackSearchBox_LostFocus"
-                                                                 CaretBrush="{DynamicResource Nb_FF3B82F6}"/>
-                                                        <TextBlock x:Name="OsuSearchPlaceholder" Text="Поиск osu! треков..." IsHitTestVisible="False"
-                                                                   Foreground="{DynamicResource Nb_FF555555}" FontSize="11.5" Margin="28,0,0,0" VerticalAlignment="Center"/>
-                                                    </Grid>
-                                                    <Button x:Name="OsuSortMenuBtn" Grid.Column="1" Style="{StaticResource FlatBtn}"
-                                                            Padding="4" MinWidth="38" MinHeight="38" Click="SortMenuBtn_Click"
-                                                            Tag="{StaticResource SortContextMenu}" ToolTip="Сортировка">
-                                                        <Border Background="Transparent" Width="18" Height="18">
-                                                            <Path Data="M3,6 L21,6 M3,12 L17,12 M3,18 L13,18"
-                                                                  Stroke="{DynamicResource Nb_FF888888}" StrokeThickness="2" Stretch="Uniform"/>
-                                                        </Border>
-                                                    </Button>
-                                                </Grid>
-                                            </Border>
-                                            <Border x:Name="OsuLevelsEmpty" Background="{DynamicResource Nb_FF1A1A1A}" CornerRadius="8"
-                                                    Padding="16" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1">
-                                                <TextBlock Text="Нет импортированных osu! треков"
-                                                           FontFamily="Segoe UI" FontSize="12"
-                                                           Foreground="{DynamicResource Nb_FF555555}" HorizontalAlignment="Center"/>
-                                            </Border>
-                                            <ItemsControl x:Name="OsuLevelsList" Visibility="Collapsed">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Border Background="{DynamicResource Nb_FF1E1E1E}" CornerRadius="8" Margin="0,0,0,6"
-                                                                Padding="12,10" BorderBrush="{DynamicResource Nb_FF333333}" BorderThickness="1"
-                                                                Cursor="Hand" Tag="{Binding}"
-                                                                services:SoundService.Clickable="True" MouseLeftButtonUp="OsuLevelCard_Click"
-                                                                MouseEnter="UserLevelCard_MouseEnter"
-                                                                MouseLeave="UserLevelCard_MouseLeave">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="Auto"/>
-                                                                </Grid.ColumnDefinitions>
-                                                                <StackPanel VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding Title}" FontFamily="Segoe UI"
-                                                                               FontSize="13" Foreground="{DynamicResource Nb_FFFFFFFF}" FontWeight="SemiBold"
-                                                                               TextTrimming="CharacterEllipsis"/>
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <TextBlock Text="{Binding NoteCount, StringFormat='{}{0} нот'}"
-                                                                                   FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource Nb_FF666666}"/>
-                                                                        <Border Background="{DynamicResource Nb_FF2A0A1A}" CornerRadius="4" Padding="6,1" Margin="6,0,0,0">
-                                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                                 <Viewbox Width="10" Height="10" Margin="0,0,3,0" VerticalAlignment="Center">
-                                                                                     <Canvas Width="24" Height="24">
-                                                                                         <Path Fill="{DynamicResource Nb_FFE84D8A}"
-                                                                                               Data="M7.698 10.362c-.1855-.2184-.4189-.3905-.7002-.5162-.2813-.1257-.6104-.1885-.9874-.1885s-.7046.0628-.9829.1885-.5088.2978-.6912.5162c-.1827.2185-.3203.4773-.413.7765-.0928.2993-.1391.6194-.1391.9605 0 .3412.0463.6584.1391.9516.0927.2933.2303.5491.413.7675.1824.2185.4129.3891.6912.5116.2783.1226.6059.1841.9829.1841s.7061-.0615.9875-.1841c.2813-.1226.5146-.2931.7002-.5116.1855-.2184.3231-.4742.413-.7675.0897-.2931.1346-.6104.1346-.9516 0-.3411-.0449-.6612-.1346-.9605-.0899-.2992-.2276-.558-.4131-.7765zm-.965 2.8096c-.1467.2484-.3875.3725-.7227.3725-.3291 0-.567-.1241-.7136-.3725-.1467-.2483-.2199-.6059-.2199-1.0727s.0732-.8243.2199-1.0727c.1466-.2482.3844-.3725.7136-.3725.3352 0 .5759.1243.7227.3725.1466.2484.2199.6059.2199 1.0727.0001.4668-.0733.8245-.2199 1.0727zm11.8894-.8303-.0898-4.3896a4.5409 4.5409 0 0 1 .6912-.0539c.2334 0 .4668.0179.7002.0539l-.0898 4.3896c-.2096.0359-.41.0538-.6015.0538a3.4957 3.4957 0 0 1-.6103-.0538zm1.3196 1.4003c0 .2215-.0179.443-.0538.6643a4.2055 4.2055 0 0 1-.6553.0538 4.1414 4.1414 0 0 1-.6642-.0538 4.0882 4.0882 0 0 1-.0539-.6553c0-.2154.018-.4367.0539-.6643a4.0876 4.0876 0 0 1 .6552-.0538c.2155 0 .4368.018.6643.0538.0359.2276.0538.446.0538.6553zm-3.2226-4.0305c.2095 0 .422.018.6373.0539v4.4614c-.1916.0659-.4443.1302-.7585.193-.3141.0629-.6418.0943-.9829.0943-.3052 0-.5985-.024-.8798-.0718-.2813-.0479-.5282-.1495-.7405-.3052-.2125-.1555-.3815-.3829-.5072-.6823-.1257-.2991-.1885-.697-.1885-1.1938V9.765a3.8725 3.8725 0 0 1 .6373-.0539c.2094 0 .4219.018.6373.0539v2.4596c0 .2455.0194.4474.0584.6059.0388.1586.0988.2843.1795.377a.6606.6606 0 0 0 .3007.1974c.1197.0391.2603.0584.4219.0584.2214 0 .407-.0209.5566-.0628V9.765a3.8218 3.8218 0 0 1 .6284-.0539zm-4.3625 2.6841c.0538.1497.0808.3321.0808.5476 0 .2215-.0464.428-.1392.6194-.0928.1916-.2274.3577-.4039.4982-.1766.1407-.3905.2514-.6418.3322-.2514.0808-.5356.1212-.8528.1212a5.2984 5.2984 0 0 1-.395-.0135 3.1226 3.1226 0 0 1-.3456-.0448 4.0482 4.0482 0 0 1-.3277-.0763 3.9336 3.9336 0 0 1-.35-.1166 2.5768 2.5768 0 0 1 .0852-.4893 3.0737 3.0737 0 0 1 .1751-.4802c.1975.0779.3844.1362.561.1751.1765.039.3605.0584.5521.0584.0838 0 .175-.0075.2738-.0225a.9945.9945 0 0 0 .2737-.0808.6467.6467 0 0 0 .2109-.1526c.0569-.0628.0853-.145.0853-.2469 0-.1436-.0434-.2469-.1302-.3097-.0868-.0628-.208-.1181-.3636-.1661l-.5565-.1616c-.3352-.0956-.5969-.2379-.7855-.4263-.1885-.1886-.2827-.4713-.2827-.8484 0-.4547.163-.8108.4892-1.0682.3261-.2573.7705-.386 1.333-.386.2334 0 .4638.0211.6913.0629.2273.0419.4578.1048.6912.1885-.012.1557-.0419.3173-.0897.4847-.048.1676-.1048.3142-.1706.4398a3.58 3.58 0 0 0-.4757-.1571 2.18 2.18 0 0 0-.5477-.0673c-.2034 0-.3621.0314-.4758.0943-.1137.0629-.1705.1631-.1705.3007 0 .1317.0403.2244.1211.2783.0809.0538.1959.1048.3456.1526l.5117.1526c.1675.048.3187.1063.4533.1751.1347.0688.2498.1541.3456.2558.0958.1016.1707.2272.2246.3768zM12 0C5.3726 0 0 5.3726 0 12.0001 0 18.6273 5.3726 24 12 24c6.6275 0 12-5.3727 12-11.9999C24 5.3726 18.6275 0 12 0zm0 22.8c-5.9647 0-10.8-4.8354-10.8-10.7999C1.2 6.0353 6.0353 1.2 12 1.2s10.8 4.8353 10.8 10.8001C22.8 17.9646 17.9647 22.8 12 22.8z"/>
-                                                                                     </Canvas>
-                                                                                 </Viewbox>
-                                                                                <TextBlock Text="osu!" FontFamily="Segoe UI" FontSize="10"
-                                                                                           Foreground="{DynamicResource Nb_FFE84D8A}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                                            </StackPanel>
-                                                                        </Border>
-                                                                    </StackPanel>
-                                                                </StackPanel>
-                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                                    <Button Style="{StaticResource FlatBtn}"
-                                                                            Padding="10" Margin="0,0,4,0"
-                                                                            MinWidth="40" MinHeight="40"
-                                                                            Tag="{Binding}" Click="ExportOsuLevel_Click"
-                                                                            Cursor="Hand">
-                                                                        <Border Background="Transparent" Width="20" Height="20">
-                                                                            <Path Data="{StaticResource ExportIcon}"
-                                                                                  Stroke="{DynamicResource Nb_FF777777}" StrokeThickness="2" Stretch="Uniform"/>
-                                                                        </Border>
-                                                                    </Button>
-                                                                    <Button Style="{StaticResource FlatBtn}"
-                                                                            Padding="10" MinWidth="40" MinHeight="40"
-                                                                            Tag="{Binding}" Click="DeleteOsuLevel_Click"
-                                                                            Cursor="Hand">
-                                                                        <Border Background="Transparent" Width="20" Height="20">
-                                                                            <Path Data="{StaticResource CloseIcon}"
-                                                                                  Stroke="{DynamicResource Nb_FFEF4444}" StrokeThickness="2" Stretch="Uniform"/>
-                                                                        </Border>
-                                                                    </Button>
-                                                                </StackPanel>
-                                                            </Grid>
-                                                        </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                            </ScrollViewer>
-                        </Grid>
-                        <Grid x:Name="GamePlayView" Visibility="Collapsed" Background="Transparent">
-                            <Grid x:Name="GameField" Margin="0,0,0,52" ClipToBounds="True">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="400"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Canvas Grid.Column="1" x:Name="GameCanvas" ClipToBounds="False"
-                                        Background="Transparent">
-                                </Canvas>
-                            </Grid>
-                            <Border VerticalAlignment="Bottom" Background="Transparent" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,1,0,0" Padding="0,10">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <Border Background="{DynamicResource Nb_FF262626}" CornerRadius="9" Padding="12,5,12,6" Margin="4,0" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-                                        <TextBlock x:Name="KeyHint0" Text="" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FFF43F5E}"/>
-                                    </Border>
-                                    <Border Background="{DynamicResource Nb_FF262626}" CornerRadius="9" Padding="12,5,12,6" Margin="4,0" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-                                        <TextBlock x:Name="KeyHint1" Text="" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FFF59E0B}"/>
-                                    </Border>
-                                    <Border Background="{DynamicResource Nb_FF262626}" CornerRadius="9" Padding="12,5,12,6" Margin="4,0" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-                                        <TextBlock x:Name="KeyHint2" Text="" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FF22C55E}"/>
-                                    </Border>
-                                    <Border Background="{DynamicResource Nb_FF262626}" CornerRadius="9" Padding="12,5,12,6" Margin="4,0" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-                                        <TextBlock x:Name="KeyHint3" Text="" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Nb_FF818CF8}"/>
-                                    </Border>
-                                </StackPanel>
-                            </Border>
-                            <Border x:Name="CountdownOverlay" Visibility="Collapsed"
-                                    Background="{DynamicResource Nb_B80A0A0A}">
-                                <TextBlock x:Name="CountdownText" Text="3"
-                                           FontFamily="{StaticResource FontAccent}" FontSize="80" FontWeight="Bold"
-                                           Foreground="{DynamicResource Nb_FFFFFFFF}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock x:Name="JudgeText" Text="" FontFamily="{StaticResource FontAccent}" FontSize="18"
-                                       FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Margin="0,40,0,0" Opacity="0"/>
-                        </Grid>
-                        <Grid x:Name="GameEditorView" Visibility="Collapsed">
-                            <ScrollViewer x:Name="GameEditorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="32,0,26,0" Padding="0,0,6,0">
-                                <StackPanel Margin="0,16,0,24">
-                                    <TextBlock Text="Выберите музыку, назовите уровень и запишите ноты, нажимая клавиши в такт" FontFamily="{StaticResource FontText}" FontSize="13" Foreground="{StaticResource BrushTextSecondary}" Margin="4,0,0,0" TextWrapping="Wrap"/>
-                                    <TextBlock Text="УРОВЕНЬ" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="8,14,0,7"/>
-                                    <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
-                                        <StackPanel>
-                                            <Grid MinHeight="58" Margin="10,0,8,0">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <Viewbox Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"><Path Data="{StaticResource LucideAudioLines}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                                                    <TextBlock Text="Музыка" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
-                                                    <TextBlock x:Name="EditorTrackPath" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Text="MP3-файл не выбран"/>
-                                                </StackPanel>
-                                                <Button Grid.Column="2" Style="{StaticResource OutlinePillButton}" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="EditorBrowseTrack_Click"><TextBlock Text="Выбрать MP3"/></Button>
-                                            </Grid>
-                                            <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
-                                            <Grid x:Name="EditorTitleRow" MinHeight="58" Margin="10,0,8,0">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
-                                                <Viewbox Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"><Path Data="{StaticResource LucideTag}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                                                    <TextBlock Text="Название" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
-                                                    <TextBlock Text="Так уровень будет называться в списке треков" Margin="0,2,0,0" TextWrapping="Wrap" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}"/>
-                                                </StackPanel>
-                                                <Border x:Name="EditorTitleBox" Grid.Column="2" Height="44" CornerRadius="22" VerticalAlignment="Center" Background="{DynamicResource Nb_0AFFFFFF}" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="1" Cursor="IBeam">
-                                                    <Grid Margin="16,0,16,0">
-                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                                        <Viewbox Width="18" Height="18" VerticalAlignment="Center" IsHitTestVisible="False"><Path Data="{StaticResource LucidePencil}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                        <TextBlock x:Name="EditorTitlePlaceholder" Grid.Column="1" Margin="12,0,0,0" Text="Введите название" VerticalAlignment="Center" FontFamily="{StaticResource FontText}" FontSize="14" Foreground="{DynamicResource Nb_FF71717A}" IsHitTestVisible="False"/>
-                                                        <TextBox x:Name="EditorTrackTitle" Grid.Column="1" Margin="9,0,0,0" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" FontFamily="{StaticResource FontText}" FontSize="14" Foreground="{StaticResource BrushTextPrimary}" CaretBrush="{DynamicResource Nb_FFF4F4F5}" SelectionBrush="{DynamicResource Nb_FF52525B}" MaxLength="60" WindowChrome.IsHitTestVisibleInChrome="True"/>
-                                                    </Grid>
-                                                </Border>
-                                            </Grid>
-                                            <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
-                                            <Grid MinHeight="58" Margin="10,0,8,0">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <Viewbox Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"><Path Data="{StaticResource LucideGauge}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                                                    <TextBlock Text="Сложность" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
-                                                    <TextBlock x:Name="EditorDifficultyHint" Text="Как быстро падают ноты" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0"/>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2" x:Name="EditorDifficultyHost" Orientation="Horizontal" VerticalAlignment="Center"/>
-                                                <TextBox x:Name="EditorBpmBox" Text="140" Visibility="Collapsed"/>
-                                            </Grid>
-                                            <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
-                                            <Grid MinHeight="58" Margin="10,0,8,0">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <Viewbox Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"><Path Data="{StaticResource LucideShuffle}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                                                    <TextBlock Text="Режим записи" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
-                                                    <TextBlock x:Name="EditorModeHint" Margin="0,2,0,0" TextWrapping="Wrap" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}"/>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button x:Name="EditorModeKeysBtn" Style="{StaticResource PillButton}" MinWidth="96" Margin="0,0,8,0" WindowChrome.IsHitTestVisibleInChrome="True" Click="EditorModeKeys_Click"><TextBlock Text="По дорожкам"/></Button>
-                                                    <Button x:Name="EditorModeRandomBtn" Style="{StaticResource OutlinePillButton}" MinWidth="96" WindowChrome.IsHitTestVisibleInChrome="True" Click="EditorModeRandom_Click"><TextBlock Text="Любые клавиши"/></Button>
-                                                </StackPanel>
-                                            </Grid>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border x:Name="EditorStatusBox" Margin="0,12,0,0" Visibility="Collapsed" Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="18,14">
-                                        <StackPanel>
-                                            <TextBlock x:Name="EditorStatusText" FontFamily="{StaticResource FontText}" FontSize="13.5" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
-                                            <ProgressBar x:Name="EditorCountdownBar" Margin="0,10,0,0" Height="3" Maximum="3" Value="0" Visibility="Collapsed" Foreground="{DynamicResource Nb_FFFFFFFF}" Background="{DynamicResource Nb_26FFFFFF}" BorderThickness="0"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <StackPanel x:Name="EditorRecordingBox" Visibility="Collapsed">
-                                        <TextBlock Text="ЗАПИСЬ" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="8,14,0,7"/>
-                                        <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
-                                            <StackPanel>
-                                                <Grid MinHeight="52" Margin="10,0,14,0">
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                    <Ellipse Width="10" Height="10" Fill="{DynamicResource Nb_FFFB923C}" HorizontalAlignment="Left" Margin="5,0,0,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="1" Text="Идёт запись" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
-                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <TextBlock x:Name="EditorNoteCount" Text="0" FontFamily="{StaticResource FontAccent}" FontSize="24" FontWeight="Bold" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="нот" FontFamily="{StaticResource FontText}" FontSize="13" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Bottom" Margin="6,0,0,4"/>
-                                                    </StackPanel>
-                                                </Grid>
-                                                <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
-                                                <Grid MinHeight="60" Margin="10,0,14,0">
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                    <Viewbox Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"><Path Data="{StaticResource LucideKeyboard}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                    <TextBlock x:Name="EditorKeysHint" Grid.Column="1" Text="Нажимайте клавиши в такт музыке" FontFamily="{StaticResource FontText}" FontSize="13.5" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center"/>
-                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Border x:Name="EditorKeyA" Background="{DynamicResource Nb_FF262626}" CornerRadius="10" MinWidth="42" Height="38" Padding="12,0" Margin="6,0,0,0" BorderBrush="{DynamicResource Nb_FFF43F5E}" BorderThickness="1.5"><TextBlock x:Name="EditorKeyLabel0" Text="A" FontFamily="{StaticResource FontText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Nb_FFF43F5E}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                                                        <Border x:Name="EditorKeyS" Background="{DynamicResource Nb_FF262626}" CornerRadius="10" MinWidth="42" Height="38" Padding="12,0" Margin="6,0,0,0" BorderBrush="{DynamicResource Nb_FFF59E0B}" BorderThickness="1.5"><TextBlock x:Name="EditorKeyLabel1" Text="A" FontFamily="{StaticResource FontText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Nb_FFF59E0B}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                                                        <Border x:Name="EditorKeyK" Background="{DynamicResource Nb_FF262626}" CornerRadius="10" MinWidth="42" Height="38" Padding="12,0" Margin="6,0,0,0" BorderBrush="{DynamicResource Nb_FF22C55E}" BorderThickness="1.5"><TextBlock x:Name="EditorKeyLabel2" Text="A" FontFamily="{StaticResource FontText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Nb_FF22C55E}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                                                        <Border x:Name="EditorKeyL" Background="{DynamicResource Nb_FF262626}" CornerRadius="10" MinWidth="42" Height="38" Padding="12,0" Margin="6,0,0,0" BorderBrush="{DynamicResource Nb_FF6366F1}" BorderThickness="1.5"><TextBlock x:Name="EditorKeyLabel3" Text="A" FontFamily="{StaticResource FontText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Nb_FF6366F1}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                                                    </StackPanel>
-                                                </Grid>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                    <StackPanel x:Name="EditorResultBox" Visibility="Collapsed">
-                                        <TextBlock Text="ГОТОВО" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="8,14,0,7"/>
-                                        <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
-                                            <Grid MinHeight="56" Margin="10,6,10,6">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <Viewbox Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"><Path Data="{StaticResource LucideCircleCheck}" Width="24" Height="24" Stroke="{DynamicResource Nb_FF22C55E}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                <TextBlock Grid.Column="1" x:Name="EditorResultText" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button x:Name="EditorSaveBtn" Style="{StaticResource PillButton}" Margin="0,0,8,0" WindowChrome.IsHitTestVisibleInChrome="True" Click="EditorSaveBtn_Click"><TextBlock Text="Сохранить уровень"/></Button>
-                                                    <Button x:Name="EditorExportBtn" Style="{StaticResource OutlinePillButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="EditorExportBtn_Click"><TextBlock Text="Экспорт ZIP"/></Button>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </StackPanel>
-                                    <TextBlock Text="ПОМОЩЬ" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="8,14,0,7"/>
-                                    <Border x:Name="EditorHowToHost" Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4"/>
-                                </StackPanel>
-                            </ScrollViewer>
-                        </Grid>
-                              </Grid>
-                 </Grid>
                 <Grid x:Name="FaqPage" Visibility="Collapsed" ClipToBounds="True">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -4810,6 +3785,19 @@
             <Border x:Name="HeaderDimLayer" Grid.Row="0" Panel.ZIndex="100" Background="{DynamicResource Nb_ScrimDim}" CornerRadius="11,11,0,0"
                     Visibility="Collapsed" Opacity="0" WindowChrome.IsHitTestVisibleInChrome="True"
                     MouseLeftButtonDown="LogDrawerBackdrop_MouseLeftButtonDown"/>
+            <Button x:Name="HomeLogoButton" Grid.Row="0" Panel.ZIndex="101"
+                    Style="{StaticResource HeaderNavButton}" Padding="0,4" Margin="18,0,0,0"
+                    HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Visibility="{Binding Visibility, ElementName=AppHeaderBar}"
+                    AutomationProperties.Name="На главный экран" ToolTip="На главный экран"
+                    WindowChrome.IsHitTestVisibleInChrome="True" Click="HomeLogoButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="AppLogoTitle" Text="Nespamfix" FontFamily="{StaticResource FontText}" FontSize="19"
+                               FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}"/>
+                    <TextBlock x:Name="AppAuthorTitle" Text="  by je1rei" FontFamily="{StaticResource FontText}" FontSize="11"
+                               Foreground="{DynamicResource Nb_FF888888}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
             <Border Grid.Row="2" x:Name="AppBottomBar" Background="{DynamicResource Nb_FF161616}" CornerRadius="0,0,11,11" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,1,0,0">
                 <Grid x:Name="AppBottomContent" IsHitTestVisible="False"/>
             </Border>
@@ -5089,7 +4077,12 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                         <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path Data="{StaticResource LucideDownload}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Обновлять NetFix автоматически" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/></StackPanel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="Проверять обновления Nespamfix при запуске" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="При выходе новой версии появится предложение скачать ZIP." FontFamily="{StaticResource FontText}" FontSize="12.5"
+                                                       Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
                                     </Grid>
                                 </CheckBox>
                                 <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
@@ -5181,15 +4174,6 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                         <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path Data="{StaticResource LucideBell}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Напоминать про сервисы при проверке" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/></StackPanel>
-                                    </Grid>
-                                </CheckBox>
-                                <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
-                                <CheckBox x:Name="ShowGameOfferCB" Style="{StaticResource SettingsSwitchRow}" WindowChrome.IsHitTestVisibleInChrome="True"
-                                          Checked="SettingCB_Checked" Unchecked="SettingCB_Unchecked">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path Data="{StaticResource LucideGamepad2}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Предлагать игру во время проверки" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/></StackPanel>
                                     </Grid>
                                 </CheckBox>
                                 <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
@@ -5388,7 +4372,7 @@
                                                   StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                         </Viewbox>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="Автоподбор стратегии" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
+                                            <TextBlock Text="Автогенерация" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
                                             <TextBlock Text="Сформировать варианты, сравнить на текущей сети и сохранить отчёт" FontSize="12.5"
                                                        Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         </StackPanel>
@@ -5862,6 +4846,13 @@
                                             <Button x:Name="VpnHeaderToggle" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center"
                                                     Margin="12,0,0,0" Focusable="True" AutomationProperties.Name="Включить VPN"
                                                     ToolTipService.ShowOnDisabled="True" WindowChrome.IsHitTestVisibleInChrome="True" Click="VpnToggle_Click"/>
+                                            <Button x:Name="VpnHeaderSettingsButton" Style="{StaticResource IconButton}" Width="34" Height="34"
+                                                    Margin="6,0,0,0" VerticalAlignment="Center" Focusable="True" ToolTip="Туннель и приложения"
+                                                    AutomationProperties.AutomationId="SettingsButton" AutomationProperties.Name="Настройки VPN"
+                                                    WindowChrome.IsHitTestVisibleInChrome="True" Click="VpnSettings_Click">
+                                                <Path Data="{StaticResource SettingsIcon}" Width="19" Height="19" Stretch="Uniform"
+                                                      Fill="{DynamicResource BrushTextPrimary}" IsHitTestVisible="False"/>
+                                            </Button>
                                         </StackPanel>
                                         <Button HorizontalAlignment="Right" Style="{StaticResource CloseIconButton}" Width="34" Height="34" VerticalAlignment="Center"
                                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="ServicesCloseBtn_Click" ToolTip="Закрыть">

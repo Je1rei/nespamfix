@@ -118,7 +118,11 @@ internal static class VpnProxyProbe
         return configuration;
     }
 
-    internal static async Task<Result?> CheckAsync(int port, NetworkCredential? credentials, CancellationToken token)
+    internal static Task<Result?> CheckAsync(int port, NetworkCredential? credentials, CancellationToken token) =>
+        CheckAsync(port, credentials, token, null);
+
+    internal static async Task<Result?> CheckAsync(int port, NetworkCredential? credentials, CancellationToken token,
+        Action? onSuccess)
     {
         using var http = new HttpClient(new HttpClientHandler
         {
@@ -126,7 +130,9 @@ internal static class VpnProxyProbe
             UseProxy = true,
             AllowAutoRedirect = false,
         }) { Timeout = Timeout.InfiniteTimeSpan };
-        return await CheckSitesAsync(http, token).ConfigureAwait(false);
+        var result = await CheckSitesAsync(http, token).ConfigureAwait(false);
+        if (result is not null) onSuccess?.Invoke();
+        return result;
     }
 
     internal static async Task<Result?> CheckSitesAsync(HttpClient http, CancellationToken token,

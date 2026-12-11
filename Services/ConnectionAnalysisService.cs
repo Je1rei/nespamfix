@@ -1483,17 +1483,27 @@ public static class ConnectionAnalysisService
         return (0, 0);
     }
 
-    private static void GetUdpConnections(uint af, HashSet<int>? targetPids, List<RawSocketInfo> result)
+    internal static bool HasNetworkUdpBinding(HashSet<int> targetPids)
+    {
+        if (targetPids.Count == 0) return false;
+        var sockets = new List<RawSocketInfo>();
+        if (!GetUdpConnections(AF_INET, targetPids, sockets) || !GetUdpConnections(AF_INET6, targetPids, sockets))
+            throw new IOException("Windows не вернула список UDP-сокетов приложений.");
+        return sockets.Any(socket => socket.LocalPort != 0 && IPAddress.TryParse(socket.LocalAddress, out var address) &&
+            !IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address));
+    }
+
+    private static bool GetUdpConnections(uint af, HashSet<int>? targetPids, List<RawSocketInfo> result)
     {
         int size = 0;
         uint status = GetExtendedUdpTable(IntPtr.Zero, ref size, true, af, UDP_TABLE_CLASS.UDP_TABLE_OWNER_PID, 0);
-        if (size == 0) return;
+        if (size == 0) return status == 0;
 
         IntPtr buffer = Marshal.AllocHGlobal(size);
         try
         {
             status = GetExtendedUdpTable(buffer, ref size, true, af, UDP_TABLE_CLASS.UDP_TABLE_OWNER_PID, 0);
-            if (status != 0) return;
+            if (status != 0) return false;
 
             int numEntries = Marshal.ReadInt32(buffer);
             IntPtr rowPtr = IntPtr.Add(buffer, 4);
@@ -1532,6 +1542,7 @@ public static class ConnectionAnalysisService
                     rowPtr = IntPtr.Add(rowPtr, rowSize);
                 }
             }
+            return true;
         }
         finally
         {

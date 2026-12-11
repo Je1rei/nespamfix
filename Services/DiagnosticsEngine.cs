@@ -258,6 +258,11 @@ public static class DiagnosticsEngine
         adapterName = "";
         try
         {
+            if (Vpn.VpnRuntime.FindExternalVpn() is { } externalVpn)
+            {
+                adapterName = externalVpn;
+                return true;
+            }
             uint destination = BitConverter.ToUInt32(IPAddress.Parse("8.8.8.8").GetAddressBytes(), 0);
             if (GetBestInterface(destination, out uint bestIndex) != 0) return false;
 

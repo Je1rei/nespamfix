@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 using System.Windows.Media;
 using Microsoft.Win32;
 using NetFix.Models;
@@ -13,6 +17,8 @@ internal sealed record VpnApplication(string Name, string Image, string? Display
 
 internal static class VpnApplications
 {
+    private static readonly string[] DiscordEditions = ["Discord", "DiscordCanary", "DiscordPTB"];
+
     public static (VpnApplication[] Applications, ProcessItemModel[] Running, ILookup<int, VpnProcessTree.ChildProcess> Children) List(IEnumerable<string> additionalFiles)
     {
         var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -26,8 +32,102 @@ internal static class VpnApplications
             foreach (var path in group.ExecutablePaths.Where(path => IsLocalExecutable(path) && !IsWindowsBinary(path)))
                 images.Add(path);
         }
-        foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+        AddRegisteredApplications(images);
+        var shortcutNames = AddStartMenuApplications(images);
+        AddInstalledApplications(images, shortcutNames);
+        foreach (var edition in DiscordEditions) AddDiscordFamily(images, edition);
+        var applications = images.Select(path =>
+            {
+                var app = Describe(path);
+                return shortcutNames.TryGetValue(path, out var label)
+                    ? app with { DisplayName = label }
+                    : app;
+            })
+            .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(item => item.Image, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        return (applications, running, VpnProcessTree.ReadLiveChildren());
+    }
+
+    private static void AddInstalledApplications(HashSet<string> images, Dictionary<string, string> labels)
+    {
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
+            using var root = RegistryKey.OpenBaseKey(hive, view);
+            using var index = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
+            if (index is null) continue;
+            foreach (var entry in index.GetSubKeyNames())
+            {
+                using var key = index.OpenSubKey(entry);
+                if (key?.GetValue("DisplayName") is not string label || string.IsNullOrWhiteSpace(label) ||
+                    key.GetValue("SystemComponent") is 1) continue;
+
+                string? image = null;
+                if (key.GetValue("DisplayIcon") is string icon)
+                {
+                    // DisplayIcon can be a quoted executable followed by an icon resource index.
+                    int comma = icon.LastIndexOf(',');
+                    if (comma >= 0 && int.TryParse(icon.AsSpan(comma + 1), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out _)) icon = icon[..comma];
+                    var target = Environment.ExpandEnvironmentVariables(icon.Trim().Trim('"'));
+                    if (IsCatalogImage(target)) image = target;
+                }
+
+                if (image is null && key.GetValue("InstallLocation") is string location)
+                    image = FindInstalledImage(location, label);
+                if (image is null) continue;
+                images.Add(image);
+                labels.TryAdd(image, label.Trim());
+            }
+        }
+    }
+
+    private static string? FindInstalledImage(string location, string label)
+    {
+        var folder = Environment.ExpandEnvironmentVariables(location.Trim().Trim('"'));
+        if (!Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal) ||
+            !Directory.Exists(folder)) return null;
+
+        try
+        {
+            folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            if (folder.Equals(Path.GetPathRoot(folder), StringComparison.OrdinalIgnoreCase) ||
+                folder.Equals(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase) ||
+                folder.Equals(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase) ||
+                folder.Equals(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), StringComparison.OrdinalIgnoreCase) ||
+                (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return null;
+
+            var candidates = Directory.EnumerateFiles(folder, "*.exe", SearchOption.TopDirectoryOnly)
+                .Where(IsCatalogImage).Take(65).ToArray();
+            if (candidates.Length == 1) return candidates[0];
+            if (candidates.Length > 64) return null;
+            string expected = NormalizeLabel(label);
+            var named = candidates.Where(path => NormalizeLabel(Path.GetFileNameWithoutExtension(path)) == expected)
+                .Take(2).ToArray();
+            return named.Length == 1 ? named[0] : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
+    private static string NormalizeLabel(string label) => string.Concat(label.Where(char.IsLetterOrDigit)).ToUpperInvariant();
+
+    private static bool IsCatalogImage(string target)
+    {
+        if (!IsLocalExecutable(target) || IsWindowsBinary(target) || !File.Exists(target)) return false;
+        string name = Path.GetFileNameWithoutExtension(target);
+        return !name.StartsWith("unins", StringComparison.OrdinalIgnoreCase) &&
+            !name.Equals("setup", StringComparison.OrdinalIgnoreCase) &&
+            !name.Equals("install", StringComparison.OrdinalIgnoreCase) &&
+            !name.Equals("update", StringComparison.OrdinalIgnoreCase) &&
+            !name.Equals("updater", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void AddRegisteredApplications(HashSet<string> images)
+    {
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            using var root = RegistryKey.OpenBaseKey(hive, view);
             using var index = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths");
             if (index is null) continue;
             foreach (var entry in index.GetSubKeyNames())
@@ -35,19 +135,65 @@ internal static class VpnApplications
                 using var key = index.OpenSubKey(entry);
                 if (key?.GetValue(null) is string value)
                 {
-                    var image = Environment.ExpandEnvironmentVariables(value.Trim('"'));
-                    if (image.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(image))
+                    var image = Environment.ExpandEnvironmentVariables(value.Trim().Trim('"'));
+                    if (IsLocalExecutable(image) && File.Exists(image))
                         images.Add(image);
                 }
             }
         }
-        AddDiscordFamily(images, "Discord");
-        AddDiscordFamily(images, "DiscordCanary");
-        AddDiscordFamily(images, "DiscordPTB");
-        var applications = images.Select(Describe)
-            .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(item => item.Image, StringComparer.CurrentCultureIgnoreCase).ToArray();
-        return (applications, running, VpnProcessTree.ReadLiveChildren());
+    }
+
+    private static Dictionary<string, string> AddStartMenuApplications(HashSet<string> images)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+        {
+            string root = Environment.GetFolderPath(folder);
+            if (!Directory.Exists(root)) continue;
+            try
+            {
+                foreach (var shortcut in Directory.EnumerateFiles(root, "*.lnk", options))
+                {
+                    if (ReadShortcutTarget(shortcut) is not { } target || !IsCatalogImage(target)) continue;
+                    images.Add(target);
+                    labels.TryAdd(target, Path.GetFileNameWithoutExtension(shortcut));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return labels;
+    }
+
+    private static string? ReadShortcutTarget(string path)
+    {
+        object? shortcut = null;
+        try
+        {
+            shortcut = new ShellLink();
+            ((IPersistFile)shortcut).Load(path, 0); // STGM_READ
+            var target = new StringBuilder(260);
+            const uint rawPath = 4;
+            int result = ((IShellLink)shortcut).GetPath(target, target.Capacity, IntPtr.Zero, rawPath);
+            return result == 0 ? Environment.ExpandEnvironmentVariables(target.ToString()) : null;
+        }
+        catch (COMException) { return null; }
+        finally { if (shortcut is not null) Marshal.FinalReleaseComObject(shortcut); }
+    }
+
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    private class ShellLink { }
+
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellLink
+    {
+        [PreserveSig]
+        int GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder target, int capacity, IntPtr findData, uint flags);
     }
 
     internal static bool IsLocalExecutable(string path) => Path.IsPathFullyQualified(path) &&
@@ -67,6 +213,19 @@ internal static class VpnApplications
     private static bool IsWindowsBinary(string path) =>
         path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + Path.DirectorySeparatorChar,
             StringComparison.OrdinalIgnoreCase);
+
+    internal static string[] ResolveDirectDiscordPaths(IEnumerable<string> selected, IEnumerable<string> selectedDescendants)
+    {
+        var names = selected.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var descendants = selectedDescendants.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var edition in DiscordEditions)
+        {
+            if (!names.Contains(edition + ".exe")) AddDiscordFamily(images, edition);
+        }
+        images.ExceptWith(descendants);
+        return images.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 
     private static void AddDiscordFamily(HashSet<string> images, string app)
     {

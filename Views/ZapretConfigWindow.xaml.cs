@@ -35,12 +35,13 @@ public partial class ZapretConfigWindow : Window
     private string? _selectedConfig;
     private string? _activeDialogConfigName;
 
-    public ZapretConfigWindow(string zapretPath, bool testMode)
+    public ZapretConfigWindow(string zapretPath, bool testMode, string? selectedConfig = null)
     {
         InitializeComponent();
         NetFix.Controls.WindowEnter.Attach(this, WindowShell);
         _zapretPath = zapretPath;
         _testMode = testMode;
+        _selectedConfig = selectedConfig;
         Loaded += OnLoaded;
         Closing += OnClosing;
     }
@@ -524,7 +525,11 @@ public partial class ZapretConfigWindow : Window
                 var originalContent = SecondaryBtn.Content;
                 SecondaryBtn.Content = "Применение...";
 
-                bool success = await ZapretConfigService.ApplyConfigAsync(_zapretPath, configToApply);
+                var oldConfigName = _cache.CurrentConfig;
+                bool generated = _cache.GetSelectableConfigs().Any(config => config.Name == configToApply && config.IsGenerated);
+                bool success = generated
+                    ? await ZapretConfigService.ActivateGeneratedAsync(_zapretPath, configToApply, _cache)
+                    : await ZapretConfigService.ApplyConfigAsync(_zapretPath, configToApply);
 
                 SecondaryBtn.IsEnabled = true;
                 PrimaryBtn.IsEnabled = true;
@@ -534,9 +539,8 @@ public partial class ZapretConfigWindow : Window
 
                 if (success)
                 {
-                    var oldConfigName = _cache.CurrentConfig;
                     _cache.CurrentConfig = configToApply;
-                    ZapretConfigService.SaveCache(_cache);
+                    if (!generated) ZapretConfigService.SaveCache(_cache);
                     ConfigWasApplied = true;
 
                     SecondaryBtn.Content = "Применено";
@@ -553,7 +557,9 @@ public partial class ZapretConfigWindow : Window
                     StatusPanel.Visibility = Visibility.Visible;
                     HideListMode();
                     CloseTestPanel(animate: true);
-                    SetStatus("LucideCircleAlert", StatusError, "Не удалось применить конфиг", isModConfig
+                    SetStatus("LucideCircleAlert", StatusError, "Не удалось применить конфиг", generated
+                        ? ZapretConfigService.LastApplyError ?? "Не удалось запустить стратегию автогенерации."
+                        : isModConfig
                         ? "Похоже, в моде ошибка или он не подходит как стратегия. Проверьте strategy.bat в редакторе модов и что Nespamfix запущен от администратора. Подробности - в журнале работы."
                         : "Проверьте, что Nespamfix запущен от администратора и Zapret установлен в C:\\Nespamfix\\Zapret. Подробности - в журнале работы.");
 

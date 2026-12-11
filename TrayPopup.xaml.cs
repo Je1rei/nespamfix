@@ -104,8 +104,9 @@ public partial class TrayPopup : Window
         bool blocked = page is { IsArmed: true } && !connected;
         if (connected || busy) _vpnError = null;
 
-        VpnSwitch.Tag = connected ? "On" : "Off";
-        VpnSwitch.IsEnabled = enabled && !busy;
+        bool requested = page is { WantsConnection: true };
+        VpnSwitch.Tag = requested ? "On" : "Off";
+        VpnSwitch.IsEnabled = enabled && page is { CanToggleConnection: true };
         VpnServerBtn.IsEnabled = configured && !busy;
         VpnGlow.SetActive(connected);
         VpnStatus.Text = !enabled ? "Отключён в настройках" : busy || blocked ? page!.ServiceStatus
@@ -113,7 +114,7 @@ public partial class TrayPopup : Window
         VpnStatus.Foreground = VpnDot.Fill = busy || blocked ? _brushYellow : _vpnError is not null ? _brushRed
             : connected ? _brushGreen : _brushGray;
 
-        string action = connected ? "Выключить VPN" : "Включить VPN";
+        string action = requested ? "Выключить VPN" : "Включить VPN";
         AutomationProperties.SetName(VpnSwitch, action);
         AutomationProperties.SetItemStatus(VpnSwitch, VpnStatus.Text);
         MainWindow.UpdateVpnToggleToolTip(VpnSwitch, !enabled ? "Включите компонент VPN в настройках Nespamfix."
@@ -122,17 +123,17 @@ public partial class TrayPopup : Window
 
     private async void VpnSwitch_Click(object sender, RoutedEventArgs e)
     {
-        if (Application.Current.MainWindow is not MainWindow main || main.VpnDetails.IsBusy) return;
+        if (Application.Current.MainWindow is not MainWindow main || !main.VpnDetails.CanToggleConnection) return;
         _vpnError = null;
         var page = main.VpnDetails;
         bool openingServers = page.NeedsServer;
-        bool wasConnected = page.IsConnected;
+        bool wasConnected = page.WantsConnection;
         if (openingServers) Close();
         var operation = main.ToggleVpnAsync(fromTray: true);
         if (!openingServers) UpdateVpnStatus(main);
         await operation;
         if (openingServers || !IsLoaded) return;
-        if (page.IsConnected == wasConnected && page.Notice.Length > 0) _vpnError = page.Notice;
+        if (page.WantsConnection == wasConnected && page.Notice.Length > 0) _vpnError = page.Notice;
         UpdateVpnStatus(main);
     }
 

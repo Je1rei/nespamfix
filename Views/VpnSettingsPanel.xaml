@@ -144,14 +144,11 @@
                                                    Foreground="{DynamicResource BrushTextPrimary}"/>
                                     </DockPanel>
                                 </CheckBox>
-                                <TextBlock Text="Блокирует прямые соединения защищённых приложений при обрыве VPN."
+                                <TextBlock x:Name="KillSwitchDescription"
                                            Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="10,1,10,0"/>
                                 <TextBlock x:Name="KillSwitchSessionStatus" Visibility="Collapsed"
                                            TextWrapping="Wrap" FontSize="12.5" Margin="10,6,10,0"
                                            AutomationProperties.LiveSetting="Polite"/>
-                                <TextBlock x:Name="DnsFallbackDescription" Visibility="Collapsed"
-                                           Text="При обрыве исключения используют общий DNS Windows. Запросы имён от защищённых приложений тоже могут пройти через эту службу."
-                                           Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="10,6,10,0"/>
                                 <Button x:Name="ReleaseButton" Content="Снять блокировку" Style="{StaticResource OutlinePillButton}"
                                         Click="Release_Click" Visibility="Collapsed" Focusable="True"
                                         HorizontalAlignment="Right" Margin="10,9,10,0"
@@ -280,7 +277,15 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
-                    <StackPanel x:Name="Apps" Visibility="Collapsed">
+                </Grid>
+            </ScrollViewer>
+            <Grid x:Name="Apps" Grid.Row="2" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel>
                         <Border Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" CornerRadius="20" Padding="12">
                             <DockPanel>
                                 <CheckBox x:Name="SplitApps" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitchRow}" Click="AppMode_Changed"
@@ -311,10 +316,23 @@
                             </Button>
                             <TextBlock x:Name="AppCount" Foreground="{DynamicResource BrushTextSecondary}" TextTrimming="CharacterEllipsis" FontSize="12.5" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <Border Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" CornerRadius="16" Padding="10">
-                        <StackPanel>
-                        <TextBlock x:Name="NoApps" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="4,8"/>
-                        <ItemsControl x:Name="AppList">
+                </StackPanel>
+                <Border Grid.Row="1" Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" CornerRadius="16" Padding="10">
+                    <DockPanel>
+                        <TextBlock x:Name="NoApps" DockPanel.Dock="Top" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="4,8"/>
+                        <ItemsControl x:Name="AppList" VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer x:Name="AppListScroll" Style="{StaticResource GutterScrollViewer}"
+                                                  CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel>
@@ -382,15 +400,15 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        </StackPanel>
-                        </Border>
+                    </DockPanel>
+                </Border>
+                <StackPanel Grid.Row="2">
                         <TextBlock Text="Выбор группы охватывает её исполняемые файлы. Подходящие дочерние процессы добавляются автоматически."
                                    Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,9,0,0"/>
                         <TextBlock Text="Дочерние .exe из папки приложения наследуют его маршрут после обнаружения. Общие и внешние .exe добавляйте отдельно."
                                    Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,6,0,0"/>
-                    </StackPanel>
-                </Grid>
-            </ScrollViewer>
+                </StackPanel>
+            </Grid>
             <DockPanel Grid.Row="3" Margin="0,12,4,0">
                 <Button x:Name="DoneButton" DockPanel.Dock="Right" Content="Готово" Style="{StaticResource OutlinePillButton}"
                         Background="{DynamicResource BrushSurfaceHover}" Click="Done_Click" Margin="12,0,0,0"/>

@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using NetFix.Services;
 using NetFix.Services.Vpn;
 using NetFix.Views;
@@ -17,8 +18,12 @@ public partial class MainWindow
 {
     private const double VpnSettingsPanelWidth = 480;
     private bool _vpnPageOpen;
-    private bool _loggedVpnConnected;
+    private (bool Connected, bool TrafficBlocked) _loggedVpnState;
+    private bool _changingVpnComponent;
+    private string _detectedVpnAdapter = "";
+    private DispatcherTimer? _homeVpnElapsedTimer;
     internal bool IsVpnComponentEnabled => _settings.EnableVpn;
+    internal bool CanPrewarmNativeBypass => _settings.EnableVpn && !_changingVpnComponent;
 
     private void OpenVpn_Click(object sender, RoutedEventArgs e) => OpenVpnPage();
     private void HomeVpnServer_Click(object sender, RoutedEventArgs e) => ShowVpnWindow();
@@ -26,25 +31,38 @@ public partial class MainWindow
     private async void UseVpn_Click(object sender, RoutedEventArgs e)
     {
         if (!_settingsLoaded) return;
-        if (VpnDetails.IsBusy)
+        if (VpnDetails.IsBusy || _changingVpnComponent)
         {
             UseVpnCB.IsChecked = _settings.EnableVpn;
             return;
         }
         bool enable = UseVpnCB.IsChecked == true;
-        if (!enable && (VpnDetails.IsConnected || VpnDetails.IsArmed))
+        _changingVpnComponent = true;
+        try
         {
-            await VpnDetails.DisableComponentAsync();
-            if (VpnDetails.IsConnected || VpnDetails.IsArmed)
+            if (!enable && (VpnDetails.IsConnected || VpnDetails.IsArmed))
+            {
+                await VpnDetails.DisableComponentAsync();
+                if (VpnDetails.IsConnected || VpnDetails.IsArmed)
+                {
+                    UseVpnCB.IsChecked = true;
+                    AppendLog("Не удалось выключить VPN", "warn");
+                    ShowNotification("VPN", VpnDetails.Notice, isError: true);
+                    return;
+                }
+            }
+            if (!enable && !await VpnDetails.UpdateNativeBypassAsync(false))
             {
                 UseVpnCB.IsChecked = true;
-                AppendLog("Не удалось выключить VPN", "warn");
-                ShowNotification("VPN", VpnDetails.Notice, isError: true);
+                ShowNotification("VPN", "Не удалось освободить прямой маршрут. Подробности в журнале VPN.", isError: true);
                 return;
             }
+            UseVpnCB.IsChecked = enable;
+            AutoSaveSettings();
+            if (enable) _ = VpnDetails.UpdateNativeBypassAsync(true);
+            VpnDetails_StateChanged(VpnDetails, EventArgs.Empty);
         }
-        AutoSaveSettings();
-        VpnDetails_StateChanged(VpnDetails, EventArgs.Empty);
+        finally { _changingVpnComponent = false; }
     }
 
     internal void ShowVpnWindow()
@@ -118,23 +136,12 @@ public partial class MainWindow
     }
 
     private async void VpnToggle_Click(object sender, RoutedEventArgs e) => await ToggleVpnAsync();
+    private void VpnSettings_Click(object sender, RoutedEventArgs e) => VpnDetails.OpenSettings();
 
     internal async Task ResumeUpgradedServicesAsync(bool zapret, bool vpn)
     {
         if (!SettingsService.IsOnboarded) return;
-        if (zapret && _settings.EnableZapret && !IsZapretSwitching && ZapretServiceController.IsOwnServiceRegistered())
-        {
-            BeginZapretOperation(ServiceToggleState.Starting);
-            try
-            {
-                bool started = await ZapretServiceController.StopAsync(keepAutostart: true) &&
-                               await ZapretServiceController.StartAsync();
-                AppendLog(started ? "Zapret перезапущен после обновления Nespamfix." :
-                    ZapretServiceController.LastError ?? "Не удалось перезапустить Zapret после обновления.",
-                    started ? "ok" : "error");
-            }
-            finally { EndZapretOperation(); }
-        }
+        await RefreshZapretRegistrationAsync(zapret);
 
         if (!vpn || !_settings.EnableVpn || VpnDetails.IsConnected || VpnDetails.IsBusy || VpnDetails.NeedsServer)
             return;
@@ -144,10 +151,61 @@ public partial class MainWindow
             await ToggleVpnAsync();
     }
 
+    private async Task RefreshZapretRegistrationAsync(bool resumeAfterHandoff)
+    {
+        if (!_settings.EnableZapret || IsZapretSwitching || !AdminRights.IsElevated ||
+            !App.TryReadPackagedVersion(Environment.ProcessPath, out var current)) return;
+        if (AppVersion.ReleaseVersion.TryParse(_settings.ZapretRegistrationVersion ?? "", out var registered) &&
+            registered.CompareTo(current) >= 0) return;
+
+        bool serviceExists = ZapretServiceController.ServiceExists();
+        if (serviceExists && !ZapretServiceController.IsOwnServiceRegistered()) return;
+        bool running = ZapretServiceController.IsWinwsRunning();
+        if (!serviceExists && !running && !resumeAfterHandoff && _settings.ZapretUpgradeResume is null) return;
+
+        BeginZapretOperation(ServiceToggleState.Starting);
+        try
+        {
+            bool resume = _settings.ZapretUpgradeResume ?? (resumeAfterHandoff || running);
+            bool bootStart = _settings.ZapretUpgradeResume.HasValue
+                ? _settings.ZapretUpgradeBootStart : ZapretServiceController.StartsOnBoot();
+            if (!_settings.ZapretUpgradeResume.HasValue)
+            {
+                _settings.ZapretUpgradeResume = resume;
+                _settings.ZapretUpgradeBootStart = bootStart;
+                if (!SettingsService.Save(_settings))
+                {
+                    _settings.ZapretUpgradeResume = null;
+                    AppendLog("Не удалось сохранить состояние Zapret перед обновлением службы.", "error");
+                    return;
+                }
+            }
+
+            string strategy = ZapretConfigService.LoadCache()?.CurrentConfig ?? "";
+            if (!await ZapretConfigService.RecreateServiceForUpgradeAsync(_settings.ZapretPath, strategy, resume, bootStart))
+            {
+                AppendLog(ZapretConfigService.LastApplyError ?? "Не удалось обновить службу Zapret.", "error");
+                return;
+            }
+
+            _settings.ZapretRegistrationVersion = AppVersion.Current;
+            _settings.ZapretUpgradeResume = null;
+            if (!SettingsService.Save(_settings))
+                AppendLog("Служба Zapret обновлена, но результат не сохранён в настройках.", "warn");
+            else
+                AppendLog(resume ? "Служба Zapret пересоздана и запущена." : "Служба Zapret пересоздана.", "ok");
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"Не удалось обновить службу Zapret: {ex.Message}", "error");
+        }
+        finally { EndZapretOperation(); }
+    }
+
     internal async Task ToggleVpnAsync(bool fromTray = false)
     {
-        if (!_settings.EnableVpn || VpnDetails.IsBusy || !SettingsService.IsOnboarded) return;
-        if (!VpnDetails.IsConnected && (_experimentalStrategyCancellation is not null ||
+        if (!_settings.EnableVpn || !VpnDetails.CanToggleConnection || _changingVpnComponent || !SettingsService.IsOnboarded) return;
+        if (!VpnDetails.WantsConnection && (_experimentalStrategyCancellation is not null ||
             System.Windows.Application.Current.Windows.OfType<ZapretConfigWindow>().Any(window => window.IsTestRunning)))
         {
             ShowNotification("VPN", "Дождитесь завершения проверки Zapret или остановите её перед включением VPN.", isError: true);
@@ -161,18 +219,67 @@ public partial class MainWindow
             return;
         }
 
-        var wasConnected = VpnDetails.IsConnected;
+        var wasConnected = VpnDetails.WantsConnection;
         await VpnDetails.ToggleConnectionAsync();
-        if (VpnDetails.IsConnected == wasConnected && VpnDetails.Notice.Length > 0)
+        if (VpnDetails.WantsConnection == wasConnected && VpnDetails.Notice.Length > 0)
         {
-            AppendLog(wasConnected ? "Не удалось выключить VPN" : "Не удалось включить VPN", "warn");
-            ShowNotification("VPN", VpnDetails.Notice, isError: true);
+            if (VpnDetails.ConnectionConflict is { } conflict)
+            {
+                ShowVpnConnectionConflict(conflict);
+                return;
+            }
+            string title = wasConnected ? "Не удалось выключить VPN" : "Не удалось включить VPN";
+            AppendLog(title, "warn", activityText: title);
+            ShowNotification(title, VpnDetails.Notice, isError: true);
         }
+    }
+
+    private void ShowVpnConnectionConflict(VpnConflictException conflict)
+    {
+        bool windowsVpn = VpnRouteConflict.CanDisconnectWindowsVpn(conflict.AdapterName);
+        Guid? adapterId = windowsVpn ? null : VpnRouteConflict.GetExternalAdapterForDisconnect(conflict.AdapterName);
+        bool canDisconnect = windowsVpn || adapterId.HasValue;
+        string instruction = canDisconnect ? "Отключите это подключение из окна Nespamfix и повторите запуск."
+            : "Выключите VPN в его клиенте, затем нажмите «Подключиться снова».";
+        AppendLog("Другой VPN уже подключён", "warn", activityText: "Другой VPN уже подключён");
+        ShowDialogCard("Другой VPN уже подключён", $"{conflict.Message}\n\n{instruction}", "LucideTriangleAlert",
+            DialogTone.Warning, canDisconnect ? "Отключить VPN" : "Подключиться снова",
+            canDisconnect ? () => ConfirmVpnDisconnect(conflict, adapterId) : () => _ = ToggleVpnAsync(),
+            secondaryText: "Закрыть",
+            linkText: "Сетевые подключения", onLink: () => OpenUrl("ncpa.cpl"));
+    }
+
+    private void ConfirmVpnDisconnect(VpnConflictException conflict, Guid? adapterId)
+    {
+        string details = adapterId.HasValue
+            ? "Windows отключит VPN-адаптер. Чтобы снова использовать этот VPN, включите адаптер в «Сетевых подключениях»."
+            : "Текущее VPN-подключение Windows завершится.";
+        ShowDialogCard($"Отключить «{conflict.AdapterName}»?", details,
+            "LucideTriangleAlert", DialogTone.Error, "Отключить и подключить Nespamfix",
+            () => _ = DisconnectVpnAndRetryAsync(conflict, adapterId), onSecondary: () => ShowVpnConnectionConflict(conflict));
+    }
+
+    private async Task DisconnectVpnAndRetryAsync(VpnConflictException conflict, Guid? adapterId)
+    {
+        try
+        {
+            if (adapterId is Guid id) await VpnRouteConflict.DisableExternalAdapterAsync(conflict.AdapterName, id);
+            else await VpnRouteConflict.DisconnectWindowsVpnAsync(conflict.AdapterName);
+        }
+        catch (Exception ex)
+        {
+            ShowDialogCard("Не удалось отключить другой VPN", ex.Message, "LucideCircleAlert", DialogTone.Error,
+                "Сетевые подключения", () => OpenUrl("ncpa.cpl"),
+                secondaryText: "Закрыть");
+            return;
+        }
+        await ToggleVpnAsync();
     }
 
     private void VpnDetails_StateChanged(object? sender, EventArgs e)
     {
         if (sender is not VpnServicePage page || VpnServiceToggle is null) return;
+        UpdateVpnIndicator();
         double panelWidth = page.InSettings ? VpnSettingsPanelWidth : ServicesPanelWidth;
         if (_servicesOpen && _vpnPageOpen && ServicesPanel.Width != panelWidth)
         {
@@ -202,15 +309,17 @@ public partial class MainWindow
         VpnSelectedServer.ToolTip = page.ServiceServerHint;
         HomeVpnServerName.Text = page.ServiceServer;
         HomeVpnServerButton.ToolTip = page.ServiceServerHint;
-        VpnServiceToggle.Tag = page.IsConnected ? "On" : "Off";
-        VpnServiceToggle.IsEnabled = _settings.EnableVpn && !page.IsBusy;
+        VpnServiceToggle.Tag = page.WantsConnection ? "On" : "Off";
+        VpnServiceToggle.IsEnabled = _settings.EnableVpn && page.CanToggleConnection;
         var serviceToggleTip = !_settings.EnableVpn ? "Включите компонент VPN в настройках Nespamfix."
             : page.Notice.Length > 0 ? page.Notice : null;
         UpdateVpnToggleToolTip(VpnServiceToggle, serviceToggleTip);
         VpnHeaderToggle.Visibility = page.InSettings ? Visibility.Collapsed : Visibility.Visible;
+        VpnHeaderSettingsButton.Visibility = VpnHeaderToggle.Visibility;
+        VpnHeaderSettingsButton.IsEnabled = !page.IsBusy;
         VpnHeaderToggle.Tag = VpnServiceToggle.Tag;
         VpnHeaderToggle.IsEnabled = VpnServiceToggle.IsEnabled;
-        var headerAction = page.IsConnected ? "Выключить VPN" : "Включить VPN";
+        var headerAction = page.WantsConnection ? "Выключить VPN" : "Включить VPN";
         AutomationProperties.SetName(VpnHeaderToggle, headerAction);
         AutomationProperties.SetItemStatus(VpnHeaderToggle, page.ServiceStatus);
         UpdateVpnToggleToolTip(VpnHeaderToggle, !_settings.EnableVpn ? serviceToggleTip
@@ -232,28 +341,61 @@ public partial class MainWindow
         VpnServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
         VpnPageTitle.Text = page.InSettings ? "Настройки VPN" : "VPN";
         UpdateServicesCard();
-        if (!page.IsRecovering && _loggedVpnConnected != page.IsConnected)
+        var state = (Connected: page.IsConnected, TrafficBlocked: !page.IsConnected && page.IsArmed);
+        if (!page.IsBusy && _loggedVpnState != state)
         {
-            _loggedVpnConnected = page.IsConnected;
-            if (page.IsConnected) AppendLog("VPN включён", "ok");
-            else if (page.IsArmed) AppendLog("VPN отключился. Киллсвитч активен", "warn");
-            else AppendLog("VPN выключен");
+            _loggedVpnState = state;
+            string message = state.Connected ? "VPN включён" :
+                state.TrafficBlocked ? "VPN отключился. Киллсвитч активен" : "VPN выключен";
+            string kind = state.Connected ? "ok" : state.TrafficBlocked ? "warn" : "info";
+            AppendLog(message, kind, activityText: state.TrafficBlocked ? "Киллсвитч блокирует сеть" : message);
         }
+    }
+
+    private void UpdateVpnIndicator()
+    {
+        var page = VpnDetails;
+        bool connected = page is { IsConnected: true };
+        bool externalVpn = _detectedVpnAdapter.Length != 0 &&
+            !VpnRuntime.IsOwnAdapter(_detectedVpnAdapter);
+        var phase = page?.ConnectionPhase ?? "";
+        string status = externalVpn ? $"Активен VPN-адаптер Windows «{_detectedVpnAdapter}»."
+            : connected ? "VPN Nespamfix подключён."
+            : phase.Length > 0 ? phase
+            : page is { IsArmed: true } ? "Киллсвитч активен."
+            : "VPN выключен.";
+        HeaderVpnLabel.SetResourceReference(TextBlock.ForegroundProperty, externalVpn ? "BrushDanger" : "Nb_FF888888");
+        if (externalVpn)
+            VpnDot.SetResourceReference(Shape.FillProperty, "BrushDanger");
+        else if (connected)
+            VpnDot.Fill = StatusRunningBrush;
+        else if (phase.Length > 0 || page is { IsArmed: true })
+            VpnDot.SetResourceReference(Shape.FillProperty, "BrushWarning");
+        else
+            VpnDot.Fill = StatusStoppedBrush;
+        VpnAdapterTipText.Text = status;
+        VpnAdapterTipText.Visibility = Visibility.Visible;
+        AutomationProperties.SetItemStatus(HeaderVpnLabel, status);
     }
 
     private void UpdateHomeVpnSwitch(VpnServicePage page, string? serviceToggleTip)
     {
-        var action = page.IsConnected ? "Выключить VPN" : "Включить VPN";
+        var action = page.WantsConnection ? "Выключить VPN" : "Включить VPN";
         var phase = page.ConnectionPhase;
         HomeVpnToggle.Tag = VpnServiceToggle.Tag;
         HomeVpnToggle.IsEnabled = VpnServiceToggle.IsEnabled;
         AutomationProperties.SetName(HomeVpnToggle, action);
 
+        var latency = _settings.EnableVpn && phase.Length == 0 && page.IsConnected ? page.ConnectionLatencyMs : null;
         var status = !_settings.EnableVpn ? "VPN отключён"
             : phase.Length > 0 ? phase
-            : page.IsConnected ? (page.ConnectionLatencyMs is long latency ? $"Пинг {latency} мс" : "Пинг недоступен")
+            : page.IsConnected ? (latency is long milliseconds ? $"{milliseconds} ms" : "Нет замера")
             : page.IsArmed ? "Блокировка" : "VPN выключен";
         HomeVpnStatus.Text = status;
+        HomeVpnStatus.Visibility = latency.HasValue ? Visibility.Collapsed : Visibility.Visible;
+        HomeVpnLatency.Text = latency.HasValue ? status : "";
+        HomeVpnLatency.Visibility = latency.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHomeVpnElapsed();
         AutomationProperties.SetItemStatus(HomeVpnToggle, status);
         HomeVpnStatusDot.SetResourceReference(Shape.FillProperty, phase.Length > 0 || page.IsArmed && !page.IsConnected
             ? "BrushWarning" : page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
@@ -263,6 +405,29 @@ public partial class MainWindow
                 : $"{action}. Контрольные сайты временно не отвечают.")
             : page.NeedsServer ? "Выберите сервер, чтобы включить VPN." : action;
         UpdateVpnToggleToolTip(HomeVpnToggle, homeToggleTip);
+    }
+
+    private void UpdateHomeVpnElapsed()
+    {
+        bool connected = _settings.EnableVpn && VpnDetails.IsConnected;
+        var elapsed = VpnRuntime.Instance.ConnectedTime;
+        bool showElapsed = connected || (_settings.EnableVpn && VpnDetails.IsRecovering && elapsed > TimeSpan.Zero);
+        HomeVpnElapsed.Visibility = showElapsed ? Visibility.Visible : Visibility.Collapsed;
+        if (showElapsed)
+            HomeVpnElapsed.Text = FormattableString.Invariant($"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
+
+        if (!connected)
+        {
+            _homeVpnElapsedTimer?.Stop();
+            return;
+        }
+
+        if (_homeVpnElapsedTimer is null)
+        {
+            _homeVpnElapsedTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+            _homeVpnElapsedTimer.Tick += (_, _) => UpdateHomeVpnElapsed();
+        }
+        if (!_homeVpnElapsedTimer.IsEnabled) _homeVpnElapsedTimer.Start();
     }
 
     internal static void UpdateVpnToggleToolTip(Button button, string? text)

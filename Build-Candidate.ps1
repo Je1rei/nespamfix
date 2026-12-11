@@ -1,9 +1,12 @@
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'CoreArchive')]
 param(
     [Parameter(Mandatory)] [string] $Zapret1,
     [Parameter(Mandatory)] [string] $Zapret2,
     [Parameter(Mandatory)] [string] $TelegramProxy,
-    [Parameter(Mandatory)] [string] $XrayArchive,
+    [Parameter(Mandatory, ParameterSetName = 'CoreArchive')] [string] $XrayArchive,
+    [Parameter(Mandatory, ParameterSetName = 'PreviousRelease')] [string] $XrayFromRelease,
+    [Parameter(Mandatory)] [string] $NativeSplitDriverPackage,
+    [Parameter(Mandatory)] [string] $ProxyBridgePackage,
     [string] $NuGetPackages,
     [switch] $NoRestore
 )
@@ -23,8 +26,35 @@ foreach ($component in $componentPaths) {
 }
 $xrayVersion = '26.11.9'
 $xrayDigest = '1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d'
-if ((Get-FileHash -LiteralPath $XrayArchive -Algorithm SHA256).Hash -ne $xrayDigest) {
+if ($PSCmdlet.ParameterSetName -eq 'PreviousRelease') {
+    $previousDigest = 'eccce73cf83cd28bc574b7b8f2bab0fa3cd106317daae9bb956f0a53e0d74ad9'
+    if ((Get-FileHash -LiteralPath $XrayFromRelease -Algorithm SHA256).Hash -ne $previousDigest) {
+        throw 'SHA-256 не совпадает: предыдущий релиз Nespamfix 1.2.1.9.'
+    }
+}
+elseif ((Get-FileHash -LiteralPath $XrayArchive -Algorithm SHA256).Hash -ne $xrayDigest) {
     throw "SHA-256 не совпадает: Xray $xrayVersion"
+}
+$driverFiles = @{
+    'mullvad-split-tunnel.sys' = '10cf25bbcfe51fd663a1fec88a98e9b858f3a579589bb2ec496b66e4fdd1b201'
+    'mullvad-split-tunnel.inf' = '3dd5905e5fb98d61a942a33e8c9a5ba07c3a2de1e4f319e1fec3e54df6591608'
+    'mullvad-split-tunnel.cat' = 'c599926a0327d7ae06b534f4cd039db30392e1897bb9d03e4fec3631744a4e6d'
+}
+foreach ($file in $driverFiles.Keys) {
+    $path = Join-Path $NativeSplitDriverPackage $file
+    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $driverFiles[$file]) {
+        throw "SHA-256 не совпадает: $file из пакета Mullvad Split Tunnel 1.3.0.0 x64"
+    }
+}
+$relayFiles = @{
+    'ProxyBridgeCore.dll' = '0e94dd60c1eab81f37c8f571e31b7d410de0187b5d053b78844c17e0bb68f2e3'
+    'WinDivert.dll' = 'c1e060ee19444a259b2162f8af0f3fe8c4428a1c6f694dce20de194ac8d7d9a2'
+    'WinDivert64.sys' = '8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2'
+}
+foreach ($file in $relayFiles.Keys) {
+    if ((Get-FileHash -LiteralPath (Join-Path $ProxyBridgePackage $file) -Algorithm SHA256).Hash -ne $relayFiles[$file]) {
+        throw "SHA-256 не совпадает: $file из ProxyBridge 4.4.0 Windows x64"
+    }
 }
 foreach ($component in $componentPaths) {
     $destination = Join-Path $fallback $component.Name
@@ -34,7 +64,9 @@ foreach ($component in $componentPaths) {
 }
 
 $artifactRoot = Join-Path $PSScriptRoot 'artifacts'
-$name = 'Nespamfix-1.2.1-win-x64-candidate-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+$project = Join-Path $PSScriptRoot 'NetFix.csproj'
+$version = ([xml](Get-Content -LiteralPath $project -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+$name = "Nespamfix-$version-win-x64-candidate-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
 $output = Join-Path $artifactRoot $name
 $compile = Join-Path $artifactRoot 'native'
 New-Item -ItemType Directory -Path $compile -Force | Out-Null
@@ -55,7 +87,24 @@ cl /nologo /std:c++20 /EHsc /W4 /O2 /MT /Fo"$object" /Fe"$guard" "$native"
 & cmd.exe /d /c $batch
 if ($LASTEXITCODE -ne 0) { throw 'Ошибка сборки киллсвитча.' }
 
-$project = Join-Path $PSScriptRoot 'NetFix.csproj'
+$bypass = Join-Path $compile 'NespamfixBypass.exe'
+$originalGoos = $env:GOOS
+$originalGoarch = $env:GOARCH
+Push-Location (Join-Path $PSScriptRoot 'Native/VpnBypass')
+try {
+    $env:GOOS = 'windows'
+    $env:GOARCH = 'amd64'
+    & go mod verify
+    if ($LASTEXITCODE -ne 0) { throw 'Проверка зависимостей контроллера прямого маршрута не пройдена.' }
+    & go build -mod=readonly -buildvcs=false -trimpath -o $bypass .
+    if ($LASTEXITCODE -ne 0) { throw 'Не удалось собрать контроллер прямого маршрута.' }
+}
+finally {
+    $env:GOOS = $originalGoos
+    $env:GOARCH = $originalGoarch
+    Pop-Location
+}
+
 $publish = @('publish', $project, '-c', 'Release', '-p:Platform=x64', '--self-contained', 'false', '-o', $output)
 if ($NoRestore) {
     $publish += '--no-restore'
@@ -70,7 +119,38 @@ $vpn = Join-Path $output 'Vpn'
 $core = Join-Path $vpn 'Xray'
 New-Item -ItemType Directory -Path $core -Force | Out-Null
 Copy-Item -LiteralPath $guard -Destination $vpn
-Expand-Archive -LiteralPath $XrayArchive -DestinationPath $core
+Copy-Item -LiteralPath $bypass -Destination $vpn
+Copy-Item -LiteralPath (Join-Path $output 'Nespamfix.exe') -Destination (Join-Path $output 'NespamfixVpnRelay.exe')
+$relay = Join-Path $vpn 'ProxyBridge'
+New-Item -ItemType Directory -Path $relay | Out-Null
+foreach ($file in $relayFiles.Keys) {
+    Copy-Item -LiteralPath (Join-Path $ProxyBridgePackage $file) -Destination $relay
+}
+$driverOutput = Join-Path $vpn 'NativeSplitDriver'
+New-Item -ItemType Directory -Path $driverOutput | Out-Null
+foreach ($file in $driverFiles.Keys) {
+    Copy-Item -LiteralPath (Join-Path $NativeSplitDriverPackage $file) -Destination $driverOutput
+}
+if ($PSCmdlet.ParameterSetName -eq 'PreviousRelease') {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $priorRelease = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $XrayFromRelease).ProviderPath)
+    try {
+        $prefix = 'Nespamfix-1.2.1.9-win-x64/Vpn/Xray/'
+        foreach ($entry in $priorRelease.Entries) {
+            if ($entry.Name -and $entry.FullName -eq ($prefix + $entry.Name) -and $entry.Name -notin @('.', '..')) {
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $core $entry.Name))
+            }
+        }
+        $patchedCoreDigest = '09437ab21cba475cb33730941a1054f9800ff359844e6d2b642d7fc2efe1dc58'
+        if ((Get-FileHash -LiteralPath (Join-Path $core 'xray.exe') -Algorithm SHA256).Hash -ne $patchedCoreDigest) {
+            throw 'Не удалось извлечь проверенное ядро Xray из релиза Nespamfix 1.2.1.9.'
+        }
+    }
+    finally { $priorRelease.Dispose() }
+}
+else {
+    Expand-Archive -LiteralPath $XrayArchive -DestinationPath $core
+}
 foreach ($file in 'LICENSE', 'NOTICE') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $output
 }

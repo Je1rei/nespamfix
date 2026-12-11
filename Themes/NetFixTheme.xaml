@@ -943,7 +943,7 @@
         </Setter>
     </Style>
 
-    <Style x:Key="GameTileButton" TargetType="Button">
+    <Style x:Key="NavigationTileButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

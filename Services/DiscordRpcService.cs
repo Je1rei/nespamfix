@@ -151,21 +151,6 @@ public class DiscordRpcService : IDisposable
     public void SetProblems(string what)
         => Set(what, $"Запущена диагностика · {P}");
 
-    public void SetGamePlaying(string track, int combo, int accuracy, DateTime gameStart)
-        => Set($"♪ {track}",
-               $"Комбо: {combo}x · Точность: {accuracy}%",
-               new Timestamps(gameStart), priority: true);
-
-    public void SetGameResults(string track, string rank, int score, int accuracy, int maxCombo)
-        => Set($"Ранг {rank} · {score:N0} очков",
-               $"Точность: {accuracy}% · Макс. комбо: {maxCombo}x · {track}",
-               priority: true);
-
-    public void SetLevelEditor(string track, int noteCount, DateTime start)
-        => Set($"Создаёт уровень: {track}",
-               $"Нот записано: {noteCount}",
-               new Timestamps(start), priority: true);
-
     public void Dispose()
     {
         _client?.ClearPresence();
