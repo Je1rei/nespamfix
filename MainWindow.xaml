@@ -1787,17 +1787,11 @@
                                     <Border x:Name="JournalSegmentThumb" Grid.Column="0" Background="{DynamicResource BrushPrimaryFill}" CornerRadius="16" IsHitTestVisible="False" SizeChanged="SegmentThumb_SizeChanged">
                                         <Border.RenderTransform><TranslateTransform x:Name="JournalSegmentThumbShift"/></Border.RenderTransform>
                                     </Border>
-                                    <Button x:Name="JournalTabNetFix" Grid.Column="0" Content="NetFix" Style="{StaticResource SegmentOption}" Tag="0" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalTab_Click"/>
+                                    <Button x:Name="JournalTabNetFix" Grid.Column="0" Content="Nespamfix" Style="{StaticResource SegmentOption}" Tag="0" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalTab_Click"/>
                                     <Button x:Name="JournalTabZapret" Grid.Column="1" Content="Zapret" Style="{StaticResource SegmentOption}" Tag="1" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalTab_Click"/>
                                     <Button x:Name="JournalTabTgWs" Grid.Column="2" Content="TgWsProxy" Style="{StaticResource SegmentOption}" Tag="2" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalTab_Click"/>
                                     <Button x:Name="JournalTabVpn" Grid.Column="3" Content="VPN" Style="{StaticResource SegmentOption}" Tag="3" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalTab_Click"/>
-                                    <Grid x:Name="JournalSegmentLabels" Grid.ColumnSpan="4" IsHitTestVisible="False">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="Nespamfix" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="Zapret" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="2" Text="TgWsProxy" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="3" Text="VPN" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Grid>
+
                                 </Grid>
                             </Border>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

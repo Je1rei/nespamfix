@@ -32,7 +32,7 @@ public partial class MainWindow
     private void DiagCardJournal_Click(object sender, RoutedEventArgs e)
     {
         ShowDiagScreen(DiagJournalScreen);
-        MoveSegmentThumb(JournalSegmentThumb, JournalSegmentThumbShift, _journalTab);
+        UpdateJournalSegment();
         JournalText.Text = "";
         _journalSeenTab = -1;
         _journalTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, async (_, _) => await LoadJournalAsync(), Dispatcher);
@@ -48,10 +48,18 @@ public partial class MainWindow
         HideSegmentHover(btn);
         if (tab == _journalTab) return;
         _journalTab = tab;
-        MoveSegmentThumb(JournalSegmentThumb, JournalSegmentThumbShift, tab);
+        UpdateJournalSegment();
         JournalText.Text = "";
         _journalSeenTab = -1;
         _ = LoadJournalAsync();
+    }
+
+    private void UpdateJournalSegment()
+    {
+        MoveSegmentThumb(JournalSegmentThumb, JournalSegmentThumbShift, _journalTab);
+        Button[] tabs = [JournalTabNetFix, JournalTabZapret, JournalTabTgWs, JournalTabVpn];
+        for (int i = 0; i < tabs.Length; i++)
+            tabs[i].SetResourceReference(Button.ForegroundProperty, i == _journalTab ? "BrushOnPrimary" : "Nb_FFA1A1AA");
     }
 
     private async Task LoadJournalAsync()

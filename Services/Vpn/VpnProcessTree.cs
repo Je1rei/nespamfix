@@ -16,6 +16,8 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
 
     private static readonly StringComparer IgnoreCase = StringComparer.OrdinalIgnoreCase;
     private static readonly string WindowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+    private static readonly string PackagedAppsDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps") + Path.DirectorySeparatorChar;
     private static readonly string[] SharedDirectories =
     [
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -162,6 +164,13 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
         if (directory is null || IgnoreCase.Equals(directory, Path.GetPathRoot(image)) ||
             SharedDirectories.Contains(directory, IgnoreCase))
             return null;
+        // Packaged applications may launch helpers from another folder in their own package.
+        if (image.StartsWith(PackagedAppsDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            int boundary = image.IndexOf(Path.DirectorySeparatorChar, PackagedAppsDirectory.Length);
+            if (boundary > PackagedAppsDirectory.Length) return image[..(boundary + 1)];
+        }
+
         var folder = Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar;
         return folder.StartsWith(WindowsDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
                IgnoreCase.Equals(directory, WindowsDirectory) ? null : folder;

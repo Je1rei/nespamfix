@@ -353,7 +353,8 @@ internal static class VpnProfiles
     {
         var proxy = ParseServer(options.ActiveServer);
         string[] dnsServers = TunnelDnsAddresses(options.DnsProvider);
-        bool relayOnlySelected = applicationRelayPort is not null && options.AppMode == VpnAppMode.OnlySelected;
+        bool onlySelected = options.AppMode == VpnAppMode.OnlySelected;
+        bool relayOnlySelected = applicationRelayPort is not null && onlySelected;
         JsonArray inbounds = [new JsonObject
         {
             ["tag"] = "local-probe", ["listen"] = "127.0.0.1", ["port"] = localPort, ["protocol"] = "socks",
@@ -425,7 +426,9 @@ internal static class VpnProfiles
 
         var subscription = options.UseSubscriptionRules ? SubscriptionFor(options) : null;
         var routing = RoutingFor(options);
-        foreach (var tag in routing?.Order ?? ["block", "proxy", "direct"])
+        // Explicit application selection takes precedence over destination-based direct routing.
+        // Subscription and local block rules still apply.
+        foreach (var tag in onlySelected ? ["block"] : routing?.Order ?? ["block", "proxy", "direct"])
         {
             var values = tag switch
             {
@@ -436,9 +439,13 @@ internal static class VpnProfiles
             AppendRules(values, tag);
         }
 
-        if (options.AppMode == VpnAppMode.OnlySelected && !relayOnlySelected)
+        if (relayOnlySelected)
         {
-            rules.Add(Rule(routing?.GlobalProxy == false ? "direct" : "proxy", "process", apps));
+            rules.Add(Rule("proxy", "inboundTag", ["local-app-relay"]));
+        }
+        else if (onlySelected)
+        {
+            rules.Add(Rule("proxy", "process", apps));
             var driveRoots = Enumerable.Range('A', 26)
                 .SelectMany(letter => new[] { $"{(char)letter}:/", $"{char.ToLowerInvariant((char)letter)}:/" }).ToArray();
             rules.Add(Rule("direct", "process", driveRoots));

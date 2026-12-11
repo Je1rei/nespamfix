@@ -7335,15 +7335,16 @@ public partial class MainWindow : Window
     {
         if (sender is not Border thumb || thumb.RenderTransform is not TranslateTransform shift) return;
 
-        Grid labels = thumb == GfSegmentThumb ? GfSegmentLabels
+        Grid? labels = thumb == GfSegmentThumb ? GfSegmentLabels
             : thumb == ConnModeThumb ? ConnModeLabels
             : thumb == FixModeSegmentThumb ? FixModeSegmentLabels
-            : thumb == JournalSegmentThumb ? JournalSegmentLabels
+            : thumb == JournalSegmentThumb ? null
             : thumb == YoutubeWsThumb ? YoutubeWsLabels
             : thumb == BackgroundSegmentThumb ? BackgroundSegmentLabels
             : IpsetSegmentLabels;
-        labels.Clip = new RectangleGeometry(new Rect(0, 0, thumb.ActualWidth, thumb.ActualHeight),
-            thumb.CornerRadius.TopLeft, thumb.CornerRadius.TopLeft) { Transform = shift };
+        if (labels is not null)
+            labels.Clip = new RectangleGeometry(new Rect(0, 0, thumb.ActualWidth, thumb.ActualHeight),
+                thumb.CornerRadius.TopLeft, thumb.CornerRadius.TopLeft) { Transform = shift };
 
         if (thumb.Tag is not int index) return;
         shift.BeginAnimation(TranslateTransform.XProperty, null);

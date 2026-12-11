@@ -477,7 +477,14 @@ public static class ConnectionAnalysisService
                 proxyCount++;
             }
 
-            var routingInfo = ResolveSocketRouting(socket, adapters, observed);
+            string procName = "";
+            string procExe = "";
+            if (pidProcessInfo.TryGetValue(socket.ProcessId, out var pInfo))
+            {
+                procName = pInfo.Name;
+                procExe = pInfo.ExePath;
+            }
+            var routingInfo = ResolveSocketRouting(socket, adapters, observed, procExe, procName);
             bool external = !IsLocalAddress(socket.RemoteAddress) && socket.State != "LISTENING";
             if (external)
             {
@@ -552,13 +559,6 @@ public static class ConnectionAnalysisService
 
             if (trackTraffic) SocketTrafficHistory[connKey] = (currentTotal, now, bytesPerSec);
 
-            string procName = "";
-            string procExe = "";
-            if (pidProcessInfo.TryGetValue(socket.ProcessId, out var pInfo))
-            {
-                procName = pInfo.Name;
-                procExe = pInfo.ExePath;
-            }
             if (routingInfo.Egress is VpnEgress.Proxy or VpnEgress.Unknown)
             {
                 var vpn = VpnRuntime.Instance;
@@ -795,13 +795,22 @@ public static class ConnectionAnalysisService
     }
 
     private static LayerRoutingInfo ResolveSocketRouting(RawSocketInfo socket, List<NetworkAdapterInfo> adapters,
-        Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> observed)
+        Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> observed, string executable, string processName)
     {
         var route = ResolveRoutingForEndpoint(socket.RemoteAddress, adapters, socket.LocalAddress);
         if (TryObservedExit(socket, observed) is { } egress)
             return route with { Egress = egress, IsVpn = egress == VpnEgress.Proxy };
         if (route.AdapterName.Equals("Nespamfix VPN", StringComparison.OrdinalIgnoreCase))
             return route with { Egress = VpnEgress.Unknown, IsVpn = false };
+        if (!route.IsVpn && !IsLocalAddress(socket.RemoteAddress) && socket.State != "LISTENING" &&
+            VpnRuntime.Instance.ExpectsRelayRoute(executable, processName))
+        {
+            return route with
+            {
+                Egress = VpnEgress.Unknown,
+                Details = "Для приложения включена маршрутизация VPN. Системный интерфейс не подтверждает выход соединения.",
+            };
+        }
         return route;
     }
 
@@ -1020,7 +1029,7 @@ public static class ConnectionAnalysisService
                 bool direct = false;
                 if (external)
                 {
-                    var route = ResolveSocketRouting(s, adapters, observed);
+                    var route = ResolveSocketRouting(s, adapters, observed, exePath, procName);
                     hasVpn |= route.IsVpn;
                     hasUnconfirmed |= route.Egress == VpnEgress.Unknown;
                     hasBlocked |= route.Egress == VpnEgress.Block;

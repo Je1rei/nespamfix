@@ -91,10 +91,24 @@ internal sealed class VpnRuntime
     internal string? FindConnectedProbeUplink() => VpnRouteConflict.FindProbeUplink(_probeUplink);
     internal Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> ReadObservedRoutes() =>
         _connection?.Routes.Snapshot() ?? [];
-    internal bool IsExcludedApplication(string executable, string processName)
+    internal bool IsExcludedApplication(string executable, string processName) =>
+        _connection is { Options.AppMode: VpnAppMode.ExceptSelected } connection &&
+        MatchesApplication(connection, executable, processName);
+
+    internal bool HasSelectedApplicationRule(string executable, string processName) =>
+        _connection is { Options.AppMode: VpnAppMode.OnlySelected } connection &&
+        MatchesApplication(connection, executable, processName);
+
+    internal bool ExpectsRelayRoute(string executable, string processName)
     {
-        var connection = _connection;
-        if (connection?.Options.AppMode != VpnAppMode.ExceptSelected) return false;
+        if (_appRelay is null || _connection is not { } connection ||
+            (string.IsNullOrEmpty(executable) && string.IsNullOrEmpty(processName))) return false;
+        bool matched = MatchesApplication(connection, executable, processName);
+        return connection.Options.AppMode == VpnAppMode.OnlySelected ? matched : !matched;
+    }
+
+    private static bool MatchesApplication(ConnectionPolicy connection, string executable, string processName)
+    {
         string name = string.IsNullOrEmpty(executable) ? processName + ".exe" : Path.GetFileName(executable);
         return connection.Applications.Contains(name, StringComparer.OrdinalIgnoreCase) ||
                connection.Paths.Contains(executable, StringComparer.OrdinalIgnoreCase);
@@ -152,6 +166,27 @@ internal sealed class VpnRuntime
                 throw new IOException("Windows не подтвердила активную блокировку киллсвитча.");
             releaseOnFailure = !preserveBlock;
             var coreVersion = ReadVersion(VersionFile);
+            bool retriedTun = false;
+            async Task StartCoreAsync(string executable, IPAddress? previousAddress = null)
+            {
+                try
+                {
+                    await ConnectWithCoreAsync(executable, options, preserveBlock, useApplicationRelay, token, previousAddress);
+                }
+                catch (TunStartupException) when (!retriedTun && !token.IsCancellationRequested)
+                {
+                    retriedTun = true;
+                    await StopProcessesAsync(keepDescendantWatch: requireArmed);
+                    ServiceDebugLog.Write("vpn", "Повторяю запуск того же ядра после сбоя Windows при настройке TUN.");
+                    StatusChanged?.Invoke("Повторный запуск туннеля…");
+                    await Task.Delay(TimeSpan.FromSeconds(1), token);
+                    if (FindExternalVpn() is { } competingVpn) throw new VpnConflictException(competingVpn);
+
+                    // The first attempt already armed the kill switch. Keep that block during the retry.
+                    await ConnectWithCoreAsync(executable, options, preserveBlock || options.UsesKillSwitch,
+                        useApplicationRelay, token, previousAddress);
+                }
+            }
             try
             {
                 var previousPeer = _lastVerifiedPeer;
@@ -159,17 +194,17 @@ internal sealed class VpnRuntime
                     previousPeer.ExpiresAt > Environment.TickCount64 ? previousPeer.Address : null;
                 try
                 {
-                    await ConnectWithCoreAsync(FindCore(coreVersion), options, preserveBlock, useApplicationRelay, token, address);
+                    await StartCoreAsync(FindCore(coreVersion), address);
                 }
-                catch (Exception ex) when (address is not null && ex is not OperationCanceledException && !token.IsCancellationRequested)
+                catch (Exception ex) when (address is not null && ex is not (OperationCanceledException or VpnConflictException) && !token.IsCancellationRequested)
                 {
                     await StopProcessesAsync(keepDescendantWatch: requireArmed);
                     _lastVerifiedPeer = null;
                     ServiceDebugLog.Write("vpn", "Последний подтверждённый адрес VPN не ответил. Повторяю через настроенный DNS.");
-                    await ConnectWithCoreAsync(FindCore(coreVersion), options, preserveBlock, useApplicationRelay, token);
+                    await StartCoreAsync(FindCore(coreVersion));
                 }
             }
-            catch (Exception ex) when (coreVersion is not null && !useApplicationRelay && ex is not OperationCanceledException)
+            catch (Exception ex) when (coreVersion is not null && !useApplicationRelay && ex is not (OperationCanceledException or VpnConflictException))
             {
                 await StopProcessesAsync(keepDescendantWatch: requireArmed);
                 var previous = ReadVersion(PreviousFile);
@@ -179,7 +214,7 @@ internal sealed class VpnRuntime
                     WriteTextAtomically(VersionFile, previous);
                 File.Delete(PreviousFile);
                 StatusChanged?.Invoke("Возвращаю предыдущее ядро Xray");
-                await ConnectWithCoreAsync(FindCore(previous), options, preserveBlock, useApplicationRelay, token);
+                await StartCoreAsync(FindCore(previous));
             }
             ConnectedServer = options.ActiveServer;
             ConnectedAppMode = options.AppMode;
@@ -209,12 +244,26 @@ internal sealed class VpnRuntime
     }
 
     private int _probePort;
+    private long? _lastTunStop;
+    private const int TunRestartGraceMs = 3000;
+    private sealed class TunStartupException(string message) : IOException(message);
 
     private async Task ConnectWithCoreAsync(string corePath, VpnOptions options, bool preserveBlock,
         bool useApplicationRelay, CancellationToken token, IPAddress? previousPeer = null)
     {
         if (!File.Exists(corePath) || !File.Exists(Guard))
             throw new InvalidOperationException("В сборке отсутствуют Xray или сетевой фильтр.");
+        var sinceStop = _lastTunStop is long lastStop ? Environment.TickCount64 - lastStop : long.MaxValue;
+        bool fastRestart = !useApplicationRelay && sinceStop < TunRestartGraceMs;
+        if (fastRestart)
+        {
+            var wait = TunRestartGraceMs - sinceStop;
+            StatusChanged?.Invoke("Жду завершения предыдущего туннеля…");
+            ServiceDebugLog.Write("vpn", $"Быстрое переподключение: оставляю Windows {wait} мс на освобождение TUN.");
+            await Task.Delay(TimeSpan.FromMilliseconds(wait), token);
+            if (FindExternalVpn() is { } competingVpn) throw new VpnConflictException(competingVpn);
+        }
+
         Directory.CreateDirectory(Folder);
         var configPath = Path.Combine(Folder, $"xray-{Guid.NewGuid():N}.json");
         var stage = Stopwatch.StartNew();
@@ -240,6 +289,16 @@ internal sealed class VpnRuntime
             var applications = VpnProfiles.AppNames(options.Applications);
             VpnProcessTree? tracker = options.AppMode == VpnAppMode.All || applications.Length == 0 ? null : new(applications);
             var descendants = tracker is null ? [] : await Task.Run(tracker.ReadDescendantPaths, token);
+            if (options.AppMode != VpnAppMode.All)
+            {
+                string names = applications.Length == 0 ? "нет" : string.Join(", ", applications.Take(12));
+                string route = useApplicationRelay ? "маршрутизация приложений" : "TUN";
+                string fallback = options.AppMode == VpnAppMode.OnlySelected
+                    ? "выбранные — через VPN, блокировки профиля действуют"
+                    : VpnProfiles.RoutingFor(options)?.GlobalProxy == false ? "напрямую" : "VPN";
+                ServiceDebugLog.Write("vpn", $"Правила приложений: {route}; имён {applications.Length} ({names}); " +
+                    $"найдено дочерних путей {descendants.Length}; маршрут подписки по умолчанию: {fallback}.");
+            }
             var connection = _connection = new ConnectionPolicy(options, corePath, applications, tracker, descendants, _nativeBypass);
             var document = VpnProfiles.BuildConfig(options, _probePort, useTun: !useApplicationRelay, descendants,
                 useApplicationRelay ? relayPort : null);
@@ -274,8 +333,13 @@ internal sealed class VpnRuntime
                     previousPeer is not null ? [previousPeer] : resolved is { IsCompletedSuccessfully: true } ? resolved.Result : []);
             string? startupFailure = null;
             int relayDnsTransportsLogged = 0;
+            int relayOutboundsLogged = 0;
+            int interfaceSetupRetried = 0;
             void ReadStartupFailure(string? line)
             {
+                if (line?.Contains("Interface configuration failed, retrying attempt", StringComparison.OrdinalIgnoreCase) == true
+                    && Interlocked.Exchange(ref interfaceSetupRetried, 1) == 0)
+                    ServiceDebugLog.Write("vpn", "Xray повторяет настройку интерфейса TUN в Windows.");
                 if (DescribeCoreStartupError(line) is { } message)
                     Interlocked.CompareExchange(ref startupFailure, message, null);
             }
@@ -284,6 +348,17 @@ internal sealed class VpnRuntime
                 if (e.Data is { } line)
                 {
                     connection.Routes.Record(line);
+                    if (useApplicationRelay && line.Contains("[local-app-relay ", StringComparison.Ordinal))
+                    {
+                        int outbound = line.EndsWith(" proxy]", StringComparison.Ordinal) ? 1 :
+                            line.EndsWith(" direct]", StringComparison.Ordinal) ? 2 :
+                            line.EndsWith(" block]", StringComparison.Ordinal) ? 4 : 0;
+                        if (outbound != 0 && (Interlocked.Or(ref relayOutboundsLogged, outbound) & outbound) == 0)
+                        {
+                            string decision = outbound == 1 ? "через VPN" : outbound == 2 ? "напрямую" : "заблокировать";
+                            ServiceDebugLog.Write("vpn", $"Xray принял трафик маршрутизации приложений и выбрал выход «{decision}».");
+                        }
+                    }
                     if (useApplicationRelay && line.Contains("[local-app-relay ", StringComparison.Ordinal) &&
                         line.EndsWith(" app-dns]", StringComparison.Ordinal))
                     {
@@ -323,9 +398,17 @@ internal sealed class VpnRuntime
                             await _core.WaitForExitAsync(timeout.Token);
                             if (FindExternalVpn() is { } competingAdapter)
                                 throw new VpnConflictException(competingAdapter);
-                            var detail = Volatile.Read(ref startupFailure) ?? "Xray завершился до запуска туннеля.";
-                            string error = $"{detail} Код Xray: {_core.ExitCode}.";
+                            var failure = Volatile.Read(ref startupFailure);
+                            bool interfaceFailure = Volatile.Read(ref interfaceSetupRetried) != 0;
+                            var detail = failure ?? (interfaceFailure
+                                ? "Xray исчерпал попытки настройки интерфейса TUN в Windows."
+                                : "Xray завершился до запуска туннеля.");
+                            int exitCode = _core.ExitCode;
+                            string error = $"{detail} Код Xray: {exitCode}. Запуск занял {stage.ElapsedMilliseconds} мс.";
                             ServiceDebugLog.Write("vpn", error);
+                            // Older cores can return only -1 after their 15-second Windows interface retry loop.
+                            if (exitCode == -1 && (interfaceFailure || fastRestart && failure is null && stage.Elapsed >= TimeSpan.FromSeconds(14)))
+                                throw new TunStartupException(error);
                             throw new InvalidOperationException(error);
                         }
                         if (FindTun() is int index && !VpnRouteConflict.RoutesBypassAdapter(index))
@@ -499,6 +582,7 @@ internal sealed class VpnRuntime
             catch (Exception e) { ServiceDebugLog.Write("vpn", $"Ошибка завершения маршрутизации приложений ({e.GetType().Name})."); }
             finally { relay.Dispose(); }
         }
+        bool hadTunnel = _permit is not null;
         if (_permit is { } permit)
         {
             _permit = null;
@@ -535,6 +619,7 @@ internal sealed class VpnRuntime
                     core.Kill(entireProcessTree: true);
                     await core.WaitForExitAsync();
                 }
+                if (hadTunnel) _lastTunStop = Environment.TickCount64;
             }
             finally
             {

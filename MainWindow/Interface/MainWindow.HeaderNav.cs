@@ -27,7 +27,7 @@ public partial class MainWindow
     {
         foreach (var thumb in new[] { ConnModeThumb, JournalSegmentThumb, FixModeSegmentThumb, GfSegmentThumb, IpsetSegmentThumb })
             thumb.SetResourceReference(Border.BackgroundProperty, "BrushPrimaryFill");
-        foreach (var labels in new[] { ConnModeLabels, JournalSegmentLabels, FixModeSegmentLabels, GfSegmentLabels, IpsetSegmentLabels })
+        foreach (var labels in new[] { ConnModeLabels, FixModeSegmentLabels, GfSegmentLabels, IpsetSegmentLabels })
             foreach (var label in labels.Children.OfType<TextBlock>())
                 label.SetResourceReference(TextBlock.ForegroundProperty, "BrushOnPrimary");
     }

@@ -106,6 +106,8 @@ internal static class DiscordRouteJournal
         var route = $"{connection.State} · интерфейс {connection.Routing.AdapterName} · {exit}";
         if (outerSockets.Length > 0) route += $" · сокеты Xray к адресу: {outerSockets}";
         if (vpn.IsExcludedApplication(connection.ExecutablePath ?? "", connection.ProcessName)) route += " · правило приложения «Напрямую»";
+        else if (vpn.HasSelectedApplicationRule(connection.ExecutablePath ?? "", connection.ProcessName))
+            route += " · приложение в списке VPN";
         if (connection.PacketFilter.IsZapretActive || connection.Routing.Egress is VpnEgress.None or VpnEgress.Direct)
             route += $" · правила Zapret по IP/порту: {ServiceDebugLog.Compact(connection.PacketFilter.MatchedRule, 110)}";
         return route;
