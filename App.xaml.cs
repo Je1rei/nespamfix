@@ -35,6 +35,12 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.FirstOrDefault() == UpdateInstaller.WorkerArgument)
+        {
+            Environment.Exit(UpdateInstaller.RunWorker(e.Args));
+            return;
+        }
+
         bool openVpn = e.Args.Contains("--vpn", StringComparer.OrdinalIgnoreCase);
         bool fullCleanup = e.Args.Contains(CleanupService.FullArgument);
         if (fullCleanup || e.Args.Contains(CleanupService.BasicArgument))
@@ -44,7 +50,8 @@ public partial class App : Application
             return;
         }
 
-        bool resumeZapret = false, resumeVpn = false;
+        bool resumeZapret = e.Args.Contains(UpdateInstaller.ResumeZapretArgument);
+        bool resumeVpn = e.Args.Contains(UpdateInstaller.ResumeVpnArgument);
         _mutex = new Mutex(true, MutexName, out bool isNewInstance);
         if (!isNewInstance && e.Args.Contains("--restarted"))
             isNewInstance = WaitForExistingInstance(8000);
@@ -58,6 +65,7 @@ public partial class App : Application
         }
         ServiceDebugLog.Write("app", $"Запуск Nespamfix {AppVersion.Display} из «{Environment.ProcessPath}».");
         _ = CleanRelayRulesAfterInterruptedExitAsync();
+        _ = UpdateInstaller.CleanupAfterWorkerAsync(e.Args);
 
         System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
             typeof(System.Windows.Media.Animation.Timeline),

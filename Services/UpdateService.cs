@@ -45,7 +45,13 @@ public static class UpdateService
         }
     }
 
+    internal sealed record VerifiedDownload(string Path, byte[] Sha256);
+
     public static async Task<string> DownloadAsync(string downloadUrl, Action<int>? onProgress = null,
+        CancellationToken cancellationToken = default, Action<long, long>? onBytes = null) =>
+        (await DownloadVerifiedAsync(downloadUrl, onProgress, cancellationToken, onBytes)).Path;
+
+    internal static async Task<VerifiedDownload> DownloadVerifiedAsync(string downloadUrl, Action<int>? onProgress = null,
         CancellationToken cancellationToken = default, Action<long, long>? onBytes = null)
     {
         if (!TryReadDownloadVersion(downloadUrl, out var version) ||
@@ -75,7 +81,7 @@ public static class UpdateService
             await WriteVerifiedArchiveAsync(response, asset, stagingPath, onProgress, onBytes, downloadTimeout.Token);
             downloadTimeout.Token.ThrowIfCancellationRequested();
             File.Move(stagingPath, archivePath, overwrite: true);
-            return archivePath;
+            return new VerifiedDownload(archivePath, asset.Sha256);
         }
         finally
         {

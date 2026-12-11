@@ -110,7 +110,7 @@ public partial class UpdateWindow : Window
             hero: true);
         HideProgress();
         ShowVersions(SuccessColor);
-        SetButtons("Скачать ZIP", "Не сейчас");
+        SetButtons("Обновить", "Не сейчас");
     }
 
     private void ShowDownloadingState()
@@ -177,13 +177,15 @@ public partial class UpdateWindow : Window
             _speedSampleBytes = 0;
             _speedSampleMs = 0;
             _bytesPerSecond = 0;
-            _downloadedArchive = await UpdateService.DownloadAsync(_downloadUrl, null, _downloadCancellation.Token,
+            var download = await UpdateService.DownloadVerifiedAsync(_downloadUrl, null, _downloadCancellation.Token,
                 (downloaded, total) => Dispatcher.Invoke(() => ReportBytes(downloaded, total)));
+            _downloadedArchive = download.Path;
             _state = UpdateState.Downloaded;
             HideProgress();
-            SetStatus("LucideCircleCheck", SuccessColor, "Архив скачан и проверен",
-                $"Распакуйте {Path.GetFileName(_downloadedArchive)} в отдельную папку. Закройте текущую версию перед запуском новой.");
-            SetButtons("Открыть папку", "Закрыть");
+            SetStatus("LucideCircleCheck", SuccessColor, "Установка обновления", "Nespamfix перезапустится после установки.");
+            SetButtons("Устанавливаю…", null);
+            if (Owner is not MainWindow main) throw new InvalidOperationException("Не найдено основное окно Nespamfix.");
+            await main.InstallDownloadedUpdateAsync(download, _downloadCancellation.Token);
         }
         catch (OperationCanceledException) when (_downloadCancellation.IsCancellationRequested)
         {
@@ -192,7 +194,12 @@ public partial class UpdateWindow : Window
         catch (Exception ex)
         {
             Console.WriteLine($"Скачивание обновления не удалось: {ex.Message}");
-            ShowDownloadErrorState();
+            if (_downloadedArchive is null) ShowDownloadErrorState();
+            else
+            {
+                SetStatus("LucideCircleAlert", ErrorColor, "Не удалось установить обновление", ex.Message);
+                SetButtons("Открыть папку", "Закрыть");
+            }
         }
     }
 

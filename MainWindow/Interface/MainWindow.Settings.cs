@@ -481,7 +481,7 @@ public partial class MainWindow
                 if (hasUpdate && !string.IsNullOrEmpty(downloadUrl))
                 {
                     _appUpdateUrl = downloadUrl;
-                    SetAppUpdateState($"Доступна {newVersion}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Скачать ZIP");
+                    SetAppUpdateState($"Доступна {newVersion}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
                 }
                 else
                 {
@@ -496,6 +496,47 @@ public partial class MainWindow
         SetAppUpdateState("Релиз не удалось проверить", ErrorNoteBrush, "LucideCircleAlert", "Повторить");
     }
 
+    internal async Task InstallDownloadedUpdateAsync(UpdateService.VerifiedDownload download, CancellationToken token = default)
+    {
+        if (_exitInProgress || IsBypassBusy || IsZapretSwitching || IsTgWsSwitching || _repairBusy ||
+            _configWindow is not null || _experimentalStrategyCancellation is not null || VpnDetails.IsBusy)
+            throw new InvalidOperationException("Дождитесь завершения текущей операции и повторите обновление.");
+
+        var work = await UpdateInstaller.StageAsync(download, token);
+        bool workerReady = false;
+        bool resumeVpn = VpnDetails.WantsConnection;
+        bool resumeZapret = ZapretServiceController.IsOwnServiceRegistered() && ZapretServiceController.IsWinwsRunning();
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            _exitInProgress = true;
+            IsEnabled = false;
+            if (resumeVpn)
+                await Services.Vpn.VpnRuntime.Instance.DisconnectAsync(release: false);
+            await UpdateInstaller.StartAsync(work, resumeVpn, resumeZapret);
+            workerReady = true;
+            _forceClose = true;
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            System.Windows.Application.Current.Shutdown();
+        }
+        catch
+        {
+            _exitInProgress = false;
+            IsEnabled = true;
+            if (resumeVpn && !Services.Vpn.VpnRuntime.Instance.IsConnected)
+            {
+                try { await ResumeUpgradedServicesAsync(false, true); }
+                catch (Exception error) { ServiceDebugLog.Write("update", $"VPN не возобновлён: {error.GetType().Name}."); }
+            }
+            throw;
+        }
+        finally
+        {
+            if (!workerReady) UpdateInstaller.DeleteWork(work);
+        }
+    }
+
     private async Task DownloadAppUpdateInlineAsync(string url)
     {
         _appUpdateBusy = true;
@@ -503,15 +544,19 @@ public partial class MainWindow
         SettingsUpdateBtnText.Text = "Скачиваю…";
         try
         {
-            _appUpdateArchivePath = await UpdateService.DownloadAsync(url, progress =>
+            var download = await UpdateService.DownloadVerifiedAsync(url, progress =>
                 Dispatcher.BeginInvoke(() => SettingsUpdateBtnText.Text = $"Скачиваю… {progress}%"));
-            SetAppUpdateState("Архив скачан и проверен", null, "LucideCircleCheck", "Открыть папку");
-            ShowNotification("Новая версия Nespamfix скачана", "Распакуйте архив в отдельную папку, закройте текущую версию и запустите новый Nespamfix.exe.", isError: false);
+            _appUpdateArchivePath = download.Path;
+            SettingsUpdateBtnText.Text = "Устанавливаю…";
+            await InstallDownloadedUpdateAsync(download);
         }
         catch (Exception ex)
         {
             AppendLog($"Не удалось скачать обновление Nespamfix: {ex.Message}", "error");
-            SetAppUpdateState("Не удалось скачать", ErrorNoteBrush, "LucideCircleAlert", "Скачать ZIP");
+            if (_appUpdateArchivePath is not null)
+                SetAppUpdateState("Не удалось установить", ErrorNoteBrush, "LucideCircleAlert", "Открыть папку");
+            else
+                SetAppUpdateState("Не удалось скачать", ErrorNoteBrush, "LucideCircleAlert", "Обновить");
         }
     }
 
@@ -522,7 +567,7 @@ public partial class MainWindow
         if (hasUpdate && !string.IsNullOrEmpty(downloadUrl))
         {
             _appUpdateUrl = downloadUrl;
-            SetAppUpdateState($"Доступна {newVersion}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Скачать ZIP");
+            SetAppUpdateState($"Доступна {newVersion}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
         }
         else if (!hasUpdate)
         {
