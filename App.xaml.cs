@@ -21,7 +21,6 @@ public partial class App : Application
     private const int MaxAnimationFrameRate = 240;
     private const string MutexName = "Nespamfix_SingleInstance_Mutex";
     private const string PipeName = "Nespamfix_SingleInstance_Pipe";
-    private static readonly Version FirstReleaseWithHandoff = new(1, 2, 1, 4);
     private static Mutex? _mutex;
     private static CancellationTokenSource? _pipeCts;
     private CancellationTokenSource? _discordJournalCts;
@@ -209,7 +208,7 @@ public partial class App : Application
             resumeVpn = VpnRuntime.HasActiveTun;
             ServiceDebugLog.Write("app", $"Передаю управление от Nespamfix {previousVersion} к {current}.");
 
-            if (previousVersion.Number.CompareTo(FirstReleaseWithHandoff) >= 0)
+            if (previousVersion.SupportsHandoff)
             {
                 using var writer = new StreamWriter(client, leaveOpen: true);
                 writer.WriteLine("REPLACE");

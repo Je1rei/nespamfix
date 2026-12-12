@@ -189,7 +189,7 @@ internal static class ExternalZapretRepair
         }
     }
 
-    private static bool IsCurrentUser(string? user)
+    internal static bool IsCurrentUser(string? user)
     {
         if (string.IsNullOrWhiteSpace(user)) return false;
         using var identity = WindowsIdentity.GetCurrent();
@@ -245,7 +245,7 @@ internal static class ExternalZapretRepair
         return FileVersionInfo.GetVersionInfo(path) is { ProductName: "NetFix", OriginalFilename: "NetFix.dll" or "NetFix.exe" };
     }
 
-    private static string? ReadExecutable(string command)
+    internal static string? ReadExecutable(string command)
     {
         string value = Environment.ExpandEnvironmentVariables(command.Trim());
         int end = value.StartsWith('"') ? value.IndexOf('"', 1) : value.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) + 4;

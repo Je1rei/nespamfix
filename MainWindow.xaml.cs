@@ -390,6 +390,7 @@ public partial class MainWindow : Window
 
         _ = EnsureBaselineBackupAsync();
 
+        UpgradeAutostartTask();
         if (!SettingsService.IsOnboarded)
             ShowOnboarding();
         else
@@ -402,8 +403,6 @@ public partial class MainWindow : Window
             CheckInitialServiceState();
             if (!_settings.MaxPerformance) _ = CheckConflictingProgramsAsync();
             _ = Task.Run(ZapretExtraDomains.EnsureTelegramLinksForZapret2);
-            UpgradeAutostartTask();
-
             InitializeVersionFiles();
 
             if (_settings.AutoUpdates)
@@ -6674,24 +6673,46 @@ public partial class MainWindow : Window
         return tmpl;
     }
 
+    private bool WantsAutostart => _settings.AutostartApp || _settings.EnableVpn && _settings.AutostartVpn;
+
     private async void UpgradeAutostartTask()
     {
         try
         {
-            if (!_settings.AutostartApp && !(_settings.EnableVpn && _settings.AutostartVpn)) return;
-            string? exePath = await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName));
+            if (!WantsAutostart) return;
             string? currentPath = Environment.ProcessPath;
             if (!App.TryReadPackagedVersion(currentPath, out var currentVersion)) return;
-            bool samePath = string.Equals(exePath, currentPath, StringComparison.OrdinalIgnoreCase);
-            if (samePath && AppVersion.ReleaseVersion.TryParse(_settings.AutostartTaskVersion ?? "", out var taskVersion) &&
-                taskVersion.CompareTo(currentVersion) >= 0) return;
-            if (exePath is not null && !samePath &&
-                !(App.TryReadPackagedVersion(exePath, out var oldVersion) && oldVersion.CompareTo(currentVersion) <= 0 ||
-                  !File.Exists(exePath) && string.Equals(Path.GetFileName(exePath), "Nespamfix.exe", StringComparison.OrdinalIgnoreCase)))
-                return;
-            bool ok = await Task.Run(() => CreateAutostartTaskFromXml(ForkIdentity.AppName, currentPath, overwrite: exePath is not null));
-            if (!ok) return;
-            UiLog($"Задача автозапуска зарегистрирована для Nespamfix {AppVersion.Display}.");
+            string? exePath = await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName));
+            if (!WantsAutostart || exePath == "") return;
+            if (!string.Equals(exePath, currentPath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (exePath is not null && File.Exists(exePath))
+                {
+                    if (!App.TryReadPackagedVersion(exePath, out var registered) ||
+                        !currentVersion.CanReplaceAutostart(registered))
+                    {
+                        UiLog($"Автозапуск: сохранена задача для «{exePath}».");
+                        return;
+                    }
+                    UiLog($"Автозапуск: перенос с {registered} на {currentVersion}.");
+                }
+                bool verified = await Task.Run(() =>
+                    CreateAutostartTaskFromXml(ForkIdentity.AppName, currentPath, overwrite: exePath is not null) &&
+                    string.Equals(ReadAutostartTaskCommand(ForkIdentity.AppName), currentPath, StringComparison.OrdinalIgnoreCase));
+                if (!verified)
+                {
+                    UiLog($"Автозапуск: Windows не подтвердила путь «{currentPath}».");
+                    return;
+                }
+                if (!WantsAutostart)
+                {
+                    SetAutostart(false);
+                    return;
+                }
+                UiLog($"Автозапуск: подтверждена версия {currentVersion} из «{currentPath}».");
+            }
+            RemoveLegacyAutostart();
+            if (_settings.AutostartTaskVersion == AppVersion.Current) return;
             _settings.AutostartTaskVersion = AppVersion.Current;
             SettingsService.Save(_settings);
         }
@@ -6699,6 +6720,16 @@ public partial class MainWindow : Window
         {
             UiLog($"Автозапуск: обновление задачи не удалось: {ex.Message}");
         }
+    }
+
+    private static void RemoveLegacyAutostart()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", writable: true);
+        if (key?.GetValue(ForkIdentity.AppName) is string command &&
+            ExternalZapretRepair.ReadExecutable(command) is { } path &&
+            string.Equals(Path.GetFileName(path), "Nespamfix.exe", StringComparison.OrdinalIgnoreCase) &&
+            (!File.Exists(path) || App.TryReadPackagedVersion(path, out _)))
+            key.DeleteValue(ForkIdentity.AppName, throwOnMissingValue: false);
     }
 
     private static string? ReadAutostartTaskCommand(string taskName)
@@ -6718,8 +6749,19 @@ public partial class MainWindow : Window
             if (root is null) return "";
             var ns = root.Name.Namespace;
             var actions = root.Element(ns + "Actions")?.Elements().ToArray() ?? [];
-            if (actions is not [var action] || action.Name != ns + "Exec") return "";
-            return action.Element(ns + "Command")?.Value.Trim().Trim('"') ?? "";
+            var triggers = root.Element(ns + "Triggers")?.Elements().ToArray() ?? [];
+            var principals = root.Element(ns + "Principals")?.Elements().ToArray() ?? [];
+            if (actions is not [var action] || action.Name != ns + "Exec" ||
+                triggers is not [var trigger] || trigger.Name != ns + "LogonTrigger" ||
+                principals is not [var principal] || !ExternalZapretRepair.IsCurrentUser(principal.Element(ns + "UserId")?.Value) ||
+                trigger.Element(ns + "UserId") is { } user && !ExternalZapretRepair.IsCurrentUser(user.Value) ||
+                action.Element(ns + "Arguments")?.Value.Trim() != "--autostart" ||
+                root.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value == "false" ||
+                trigger.Element(ns + "Enabled")?.Value == "false")
+                return "";
+            var path = action.Element(ns + "Command")?.Value.Trim().Trim('"');
+            return Path.IsPathFullyQualified(path ?? "") && string.Equals(Path.GetFileName(path), "Nespamfix.exe",
+                StringComparison.OrdinalIgnoreCase) ? path : "";
         }
         catch (Exception ex)
         {
@@ -6835,13 +6877,8 @@ public partial class MainWindow : Window
                     proc.Kill();
             }
 
-            try
-            {
-                using var regKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
-                regKey?.DeleteValue(ForkIdentity.AppName, false);
-            }
-            catch { }
+            if (!enable || string.Equals(ReadAutostartTaskCommand(taskName), path, StringComparison.OrdinalIgnoreCase))
+                RemoveLegacyAutostart();
         }
         catch (Exception ex)
         {

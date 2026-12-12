@@ -54,6 +54,17 @@ public static class AppVersion
             return other.Candidate.HasValue ? 1 : 0;
         }
 
+        // A preview can be tested without taking over the user's stable logon task.
+        internal bool CanReplaceAutostart(ReleaseVersion registered) =>
+            Candidate.HasValue != registered.Candidate.HasValue
+                ? !Candidate.HasValue
+                : CompareTo(registered) >= 0;
+
+        // These previews were built before 1.2.1.4 despite their higher version number.
+        internal bool SupportsHandoff =>
+            Number >= new Version(1, 2, 1, 4) &&
+            !(Number == new Version(1, 2, 2) && Candidate is >= 1 and <= 9);
+
         public override string ToString() => Candidate is { } candidate ? $"{Number}-rc.{candidate}" : Number.ToString();
     }
 }
