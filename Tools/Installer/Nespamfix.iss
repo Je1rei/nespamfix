@@ -158,6 +158,19 @@ begin
   DetectNetFix;
 end;
 
+function IsLocalPreview(const Version: String): Boolean;
+var
+  FileName, Digest: String;
+begin
+  Result := False;
+  if (Version <> '1.2.2.1') and (Version <> '1.2.2.2') then exit;
+  FileName := AddBackslash(WizardDirValue) + 'Nespamfix.dll';
+  if not FileExists(FileName) then exit;
+  Digest := Uppercase(GetSHA256OfFile(FileName));
+  Result := ((Version = '1.2.2.1') and (Digest = '673FD85959B64D93BEF4C27A7F3392E63CC4C0FE6AD2AF80C5A12DDADA766733')) or
+            ((Version = '1.2.2.2') and (Digest = '9A9133F8D58FD45A602294B07616F6BA0EE86C63E72E91C377BAD4E65B6FEC6A'));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Status: Integer;
@@ -166,7 +179,8 @@ begin
   Result := '';
   if GetPackedVersion(AddBackslash(WizardDirValue) + 'Nespamfix.exe', ExistingVersion)
      and StrToVersion('{#Version}', SetupVersion)
-     and (ComparePackedVersion(ExistingVersion, SetupVersion) > 0) then
+     and (ComparePackedVersion(ExistingVersion, SetupVersion) > 0)
+     and not IsLocalPreview(VersionToStr(ExistingVersion)) then
   begin
     Result := 'Уже установлена более новая версия Nespamfix (' + VersionToStr(ExistingVersion) + ').';
     exit;

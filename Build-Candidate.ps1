@@ -65,7 +65,10 @@ foreach ($component in $componentPaths) {
 
 $artifactRoot = Join-Path $PSScriptRoot 'artifacts'
 $project = Join-Path $PSScriptRoot 'NetFix.csproj'
-$version = ([xml](Get-Content -LiteralPath $project -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+$version = (& dotnet msbuild $project -getProperty:Version -nologo | Select-Object -Last 1)
+if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+    throw 'Ожидается версия NetFix плюс номер сборки Nespamfix, например 1.2.1.31.'
+}
 $name = "Nespamfix-$version-win-x64-candidate-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
 $output = Join-Path $artifactRoot $name
 $compile = Join-Path $artifactRoot 'native'

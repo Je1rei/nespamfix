@@ -6688,7 +6688,7 @@ public partial class MainWindow : Window
                 if (exePath is not null && File.Exists(exePath))
                 {
                     if (!App.TryReadPackagedVersion(exePath, out var registered) ||
-                        !currentVersion.CanReplaceAutostart(registered))
+                        !currentVersion.CanReplaceAutostart(registered, exePath))
                     {
                         UiLog($"Автозапуск: сохранена задача для «{exePath}».");
                         return;

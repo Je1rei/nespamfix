@@ -207,7 +207,7 @@ public partial class App : Application
             using var previous = Process.GetProcessById((int)pid);
             if (!TryReadPeerVersion(previous, out var previousVersion) ||
                 !AppVersion.ReleaseVersion.TryParse(AppVersion.Current, out var current) ||
-                previousVersion.CompareTo(current) >= 0)
+                (previousVersion.CompareTo(current) >= 0 && !(previousVersion.IsLegacyPreview && current.Candidate is null)))
                 return false;
 
             resumeZapret = ZapretServiceController.IsOwnServiceRegistered() && ZapretServiceController.IsWinwsRunning();

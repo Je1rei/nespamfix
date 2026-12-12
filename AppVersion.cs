@@ -55,15 +55,21 @@ public static class AppVersion
         }
 
         // A preview can be tested without taking over the user's stable logon task.
-        internal bool CanReplaceAutostart(ReleaseVersion registered) =>
-            Candidate.HasValue != registered.Candidate.HasValue
+        internal bool CanReplaceAutostart(ReleaseVersion registered, string registeredPath)
+        {
+            // Only the two local builds made before restoring the NetFix version prefix.
+            if (Candidate is null && registered.Number is { Major: 1, Minor: 2, Build: 2, Revision: 1 or 2 } &&
+                System.Diagnostics.FileVersionInfo.GetVersionInfo(registeredPath).ProductVersion ==
+                    $"{registered.Number}+0f6d9dd5cbbd0266a441d5dc5618609c162839f2")
+                return true;
+            return Candidate.HasValue != registered.Candidate.HasValue
                 ? !Candidate.HasValue
                 : CompareTo(registered) >= 0;
+        }
 
         // These previews were built before 1.2.1.4 despite their higher version number.
-        internal bool SupportsHandoff =>
-            Number >= new Version(1, 2, 1, 4) &&
-            !(Number == new Version(1, 2, 2) && Candidate is >= 1 and <= 9);
+        internal bool IsLegacyPreview => Number == new Version(1, 2, 2) && Candidate is >= 1 and <= 9;
+        internal bool SupportsHandoff => Number >= new Version(1, 2, 1, 4) && !IsLegacyPreview;
 
         public override string ToString() => Candidate is { } candidate ? $"{Number}-rc.{candidate}" : Number.ToString();
     }
