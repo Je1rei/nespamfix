@@ -273,6 +273,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     private void BuildAppRows()
     {
         var running = _running.ToDictionary(group => group.AppKey, StringComparer.OrdinalIgnoreCase);
+        var liveByPid = _children?.SelectMany(group => group).ToDictionary(item => item.Pid) ?? [];
         var installed = _catalog.ToLookup(app => GroupKey(app.Name), StringComparer.OrdinalIgnoreCase);
         _appRows = VpnProfiles.AppNames(_catalog.Select(app => app.Name).Concat(_selectedApps)
                 .Concat(_running.SelectMany(group => group.ExecutableNames)))
@@ -285,12 +286,14 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
                     ?? installed[group.Key].FirstOrDefault(app => app.Icon is not null) ?? installed[group.Key].FirstOrDefault();
                 string label = live?.DisplayName ?? (installedApp is null ? Path.GetFileNameWithoutExtension(names[0]) : AppLabel(installedApp));
                 int selected = names.Count(_selectedApps.Contains);
+                bool codex = group.Key == "codex" && names.Contains("codex.exe", StringComparer.OrdinalIgnoreCase);
+                if (codex && _selectedApps.Contains("codex.exe")) selected = names.Length;
                 var children = live is not null && _children is not null
-                    ? VpnProcessTree.ListChildren(live.ProcessIds, _children) : [];
+                    ? VpnProcessTree.ListFamily(live.ProcessIds, _children, liveByPid, codex) : [];
                 return new AppRow(group.Key, names, label, live?.Icon ?? installedApp?.Icon,
                     selected == names.Length ? true : selected == 0 ? false : null,
                     live?.ProcessIds.Count ?? 0, children, _expandedApps.Contains(group.Key) && children.Length > 0,
-                    string.Join("\n", installed[group.Key].Select(item => item.DisplayName)));
+                    string.Join("\n", installed[group.Key].Select(item => item.DisplayName).Concat(children.Select(item => item.Name))));
             }).ToArray();
     }
 
@@ -365,7 +368,14 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         bool select = row.Selected != true;
         if (select)
         {
-            _selectedApps.UnionWith(row.Names);
+            if (row.Key == "codex" && row.Names.Contains("codex.exe", StringComparer.OrdinalIgnoreCase))
+            {
+                _selectedApps.ExceptWith(row.Names);
+                _selectedApps.Add("Codex.exe");
+                var root = _catalog.FirstOrDefault(app => app.Name.Equals("codex.exe", StringComparison.OrdinalIgnoreCase));
+                if (root is not null) _applicationFiles["Codex.exe"] = root.Image;
+            }
+            else _selectedApps.UnionWith(row.Names);
             SplitApps.IsChecked = true;
         }
         else _selectedApps.ExceptWith(row.Names);

@@ -287,7 +287,7 @@ internal sealed class VpnRuntime
             ServiceDebugLog.Write("vpn", $"Подготовка правил маршрутизации заняла {stage.ElapsedMilliseconds} мс.");
             stage.Restart();
             var applications = VpnProfiles.AppNames(options.Applications);
-            VpnProcessTree? tracker = options.AppMode == VpnAppMode.All || applications.Length == 0 ? null : new(applications);
+            VpnProcessTree? tracker = options.AppMode == VpnAppMode.All || applications.Length == 0 ? null : new(applications, options.ApplicationFiles.Values);
             var descendants = tracker is null ? [] : await Task.Run(tracker.ReadDescendantPaths, token);
             if (options.AppMode != VpnAppMode.All)
             {
@@ -297,7 +297,7 @@ internal sealed class VpnRuntime
                     ? "выбранные — через VPN, блокировки профиля действуют"
                     : VpnProfiles.RoutingFor(options)?.GlobalProxy == false ? "напрямую" : "VPN";
                 ServiceDebugLog.Write("vpn", $"Правила приложений: {route}; имён {applications.Length} ({names}); " +
-                    $"найдено дочерних путей {descendants.Length}; маршрут подписки по умолчанию: {fallback}.");
+                    $"дочерние пути {DescribeHelpers(descendants)}; маршрут подписки по умолчанию: {fallback}.");
             }
             var connection = _connection = new ConnectionPolicy(options, corePath, applications, tracker, descendants, _nativeBypass);
             var document = VpnProfiles.BuildConfig(options, _probePort, useTun: !useApplicationRelay, descendants,
@@ -348,6 +348,7 @@ internal sealed class VpnRuntime
                 if (e.Data is { } line)
                 {
                     connection.Routes.Record(line);
+                    ServiceRouteLog.Enqueue(ServiceRouteLog.DescribeCore(line));
                     if (useApplicationRelay && line.Contains("[local-app-relay ", StringComparison.Ordinal))
                     {
                         int outbound = line.EndsWith(" proxy]", StringComparison.Ordinal) ? 1 :
@@ -1009,6 +1010,9 @@ internal sealed class VpnRuntime
         }
     }
 
+    private static string DescribeHelpers(string[] paths) => paths.Length == 0 ? "0" :
+        $"{paths.Length} ({ServiceDebugLog.Compact(string.Join(", ", paths.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase)), 400)})";
+
     private async Task TrackDescendantsAsync(ConnectionPolicy connection, CancellationToken token)
     {
         bool updateFailed = false;
@@ -1044,7 +1048,7 @@ internal sealed class VpnRuntime
                         if (useGuard) await ArmAsync(connection, paths, token).ConfigureAwait(false);
                         connection.Paths = paths;
                         updateFailed = false;
-                        ServiceDebugLog.Write("vpn", $"Обновлены правила дочерних процессов: {paths.Length}.");
+                        ServiceDebugLog.Write("vpn", $"Обновлены правила дочерних процессов: {DescribeHelpers(paths)}.");
                     }
                     finally { _operation.Release(); }
                 }

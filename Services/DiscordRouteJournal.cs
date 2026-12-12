@@ -5,10 +5,8 @@ using NetFix.Services.Vpn;
 
 namespace NetFix.Services;
 
-internal static class DiscordRouteJournal
+internal static class ServiceRouteJournal
 {
-    private static readonly string[] ProcessNames = ["Discord", "DiscordPTB", "DiscordCanary", "DiscordDevelopment"];
-    private const int MaxNewRoutesPerSample = 12;
     private const long ComparisonWindowMilliseconds = 3 * 60 * 1000;
 
     internal static async Task RunAsync(CancellationToken token)
@@ -18,6 +16,7 @@ internal static class DiscordRouteJournal
         bool sampleFailed = false;
         long comparisonUntil = long.MinValue;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        using var dns = new DnsEtwMonitor(ServiceRouteLog.RecordDns);
         try
         {
             while (await timer.WaitForNextTickAsync(token))
@@ -29,57 +28,88 @@ internal static class DiscordRouteJournal
                     bool zapret = ZapretServiceController.IsWinwsRunning();
                     long now = Environment.TickCount64;
                     if (corePid is not null || zapret) comparisonUntil = now + ComparisonWindowMilliseconds;
-                    var pids = now < comparisonUntil ? ReadDiscordPids() : [];
-                    if (pids.Length == 0)
+                    if (now >= comparisonUntil)
                     {
-                        if (lastContext is not null) ServiceDebugLog.Write("vpn", "Discord: сбор маршрутов остановлен.");
+                        if (lastContext is not null)
+                        {
+                            dns.Stop();
+                            ServiceRouteLog.ClearHints();
+                            ServiceDebugLog.Write("routes", "Сбор маршрутов остановлен.");
+                        }
                         lastContext = null;
                         previous.Clear();
                         continue;
                     }
-
+                    if (lastContext is null) dns.Start();
                     var strategy = zapret ? ZapretConfigService.LastAppliedStrategy : null;
                     string config = zapret ? strategy?.Name ?? ZapretConfigService.LoadCache()?.CurrentConfig ?? "не определена" : "—";
-                    var (connections, summary) = ConnectionAnalysisService.AnalyzeConnections(pids, null, 0,
-                        false, zapret, config, "discord", strategy?.Directory ?? ZapretPaths.ActiveRoot, trackTraffic: false);
-                    token.ThrowIfCancellationRequested();
                     string mode = corePid is not null ? vpn.ConnectedAppMode?.ToString() ?? "неизвестен" : "выключен";
-                    string context = $"Zapret={(zapret ? "включён" : "выключен")}; стратегия={config}; VPN={mode}; процессов={pids.Length}";
+                    var pids = new List<int>();
+                    int browsers = 0, discord = 0, telegram = 0;
+                    bool tgProxy = false;
+                    foreach (var process in Process.GetProcesses())
+                    {
+                        using (process)
+                        {
+                            string name;
+                            try { name = process.ProcessName; }
+                            catch (InvalidOperationException) { continue; }
+                            string? service = ServiceRouteLog.ProcessService(name);
+                            if (service == ServiceRouteLog.Discord) discord++;
+                            else if (service == ServiceRouteLog.Telegram)
+                            {
+                                telegram++;
+                                tgProxy |= name.Equals("TgWsProxy", StringComparison.OrdinalIgnoreCase);
+                            }
+                            else if (ServiceRouteLog.Browser(name)) browsers++;
+                            else if (service is null && !CodexFamily.IsMember(name)) continue;
+                            pids.Add(process.Id);
+                        }
+                    }
+                    string context = $"Zapret={(zapret ? "включён" : "выключен")}; стратегия={config}; VPN={mode}; Xray PID={corePid}; " +
+                        $"DNS ETW={(dns.IsRunning ? "включён" : "недоступен")}; Discord={discord > 0}; Telegram={telegram > 0}; " +
+                        $"TgWsProxy={tgProxy}; браузер={browsers > 0}. YouTube определяется по домену, кэш DNS даёт лишь предположение.";
                     if (context != lastContext)
                     {
-                        ServiceDebugLog.Write("vpn", $"Discord: {context}.");
+                        ServiceDebugLog.Write("routes", context);
                         lastContext = context;
                         previous.Clear();
                     }
+                    if (pids.Count == 0) { previous.Clear(); continue; }
 
-                    var external = connections.Where(connection => connection.IsExternal).Take(120).ToArray();
-                    var outer = corePid is int pid && external.Any(connection => connection.Routing.Egress == VpnEgress.Direct &&
+                    var (connections, _) = ConnectionAnalysisService.AnalyzeConnections(pids, null,
+                        tgProxy ? TgWsProxySettingsService.GetPort() : 0, tgProxy, zapret, config, "",
+                        strategy?.Directory ?? ZapretPaths.ActiveRoot, trackTraffic: false, journalOnly: true);
+                    token.ThrowIfCancellationRequested();
+                    var outer = corePid is int pid && connections.Any(connection => connection.Routing.Egress == VpnEgress.Direct &&
                             connection.Protocol.StartsWith("TCP", StringComparison.Ordinal))
                         ? ConnectionAnalysisService.ReadTcpEgress(pid) : null;
                     var next = new Dictionary<string, string>(StringComparer.Ordinal);
-                    foreach (var connection in external)
+                    foreach (var connection in connections.Where(c => c.IsExternal || c.Proxy.HasProxy))
                     {
+                        string? service = ServiceRouteLog.ProcessService(connection.ProcessName);
+                        if (CodexFamily.IsMember(connection.ProcessName)) service = "Codex";
+                        string? hint = ServiceRouteLog.Hint(connection.RemoteAddress);
+                        if (service is null && hint is null) continue;
+                        string label = service ?? $"{hint} по DNS-кэшу";
                         string peer = IPAddress.TryParse(connection.RemoteAddress, out var address)
                             ? new IPEndPoint(address, connection.RemotePort).ToString() : $"{connection.RemoteAddress}:{connection.RemotePort}";
-                        string key = $"{connection.Protocol} {peer} PID {connection.ProcessId} порт {connection.LocalPort}";
-                        next[key] = DescribeRoute(vpn, connection, outer);
+                        string key = $"{label} · {connection.ProcessName}.exe PID {connection.ProcessId} · {connection.Protocol} {peer} порт {connection.LocalPort}";
+                        string state = connection.Proxy.HasProxy ? "локальный TgWsProxy, внешний выход не подтверждён" :
+                            DescribeRoute(vpn, connection, outer);
+                        if (service is not null && hint is not null) state += $" · DNS-кэш: {hint}";
+                        next[key] = state;
+                        if (!previous.TryGetValue(key, out string? old) || old != state)
+                            ServiceRouteLog.Enqueue($"{key} · снимок Windows · {state}");
                     }
-
-                    var changed = next.Where(pair => !previous.TryGetValue(pair.Key, out string? state) || state != pair.Value).ToArray();
-                    var ended = previous.Keys.Where(key => !next.ContainsKey(key)).ToArray();
-                    foreach (var (socket, state) in changed.Take(MaxNewRoutesPerSample))
-                        ServiceDebugLog.Write("vpn", $"Discord: {socket} · {state}");
-                    if (changed.Length > 0 || ended.Length > 0)
-                        ServiceDebugLog.Write("vpn", $"Discord: соединений {summary.InternetCount}, напрямую {summary.DirectCount}, " +
-                            $"через VPN {summary.VpnCount}, без подтверждённого выхода {summary.UnconfirmedCount}, " +
-                            $"заблокировано {summary.BlockedCount}. Закрылись или исчезли из снимка: {ended.Length}" +
-                            (ended.Length == 0 ? "." : $" ({string.Join(", ", ended.Take(3))})."));
+                    foreach (var group in previous.Keys.Where(key => !next.ContainsKey(key)).GroupBy(key => key.Split(' ', 2)[0]))
+                        ServiceRouteLog.Enqueue($"{group.Key} · исчезло из снимка: {group.Count()} · {group.First()}");
                     previous = next;
                     sampleFailed = false;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    if (!sampleFailed) ServiceDebugLog.Write("vpn", $"Discord: не удалось прочитать снимок соединений ({ex.GetType().Name}).");
+                    if (!sampleFailed) ServiceDebugLog.Write("routes", $"Не удалось прочитать снимок соединений ({ex.GetType().Name}).");
                     sampleFailed = true;
                 }
             }
@@ -112,10 +142,4 @@ internal static class DiscordRouteJournal
             route += $" · правила Zapret по IP/порту: {ServiceDebugLog.Compact(connection.PacketFilter.MatchedRule, 110)}";
         return route;
     }
-
-    private static int[] ReadDiscordPids() => ProcessNames.SelectMany(Process.GetProcessesByName)
-        .Select(process =>
-        {
-            using (process) return process.Id;
-        }).ToArray();
 }

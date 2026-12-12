@@ -63,7 +63,10 @@ internal sealed class VpnNativeBypass
         var missing = names.Except(matches.Select(app => app.Name), IgnoreCase).Order(IgnoreCase).ToArray();
         if (missing.Length != 0)
             throw new IOException($"Не найдены пути для правила «Напрямую»: {string.Join(", ", missing)}.");
-        return matches.Select(app => app.Image).Distinct(IgnoreCase).Order(IgnoreCase).ToArray();
+        var paths = matches.Select(app => app.Image).ToArray();
+        var family = new CodexFamily();
+        foreach (var path in paths) family.IncludeRoot(path);
+        return paths.Concat(family.Paths).Distinct(IgnoreCase).Order(IgnoreCase).ToArray();
     }
 
     internal static async Task<VpnNativeBypass> StartAsync(string[] paths,

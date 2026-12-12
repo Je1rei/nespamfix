@@ -29,6 +29,14 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
     ];
     private readonly HashSet<string> _rootNames = new(rootNames, IgnoreCase);
+    private readonly CodexFamily? _codex = rootNames.Contains("codex.exe", IgnoreCase) ? new() : null;
+    private bool _initialized;
+
+    internal VpnProcessTree(string[] names, IEnumerable<string> configuredFiles) : this(names)
+    {
+        if (_codex is not null)
+            foreach (string file in configuredFiles) _codex.IncludeRoot(file);
+    }
     private Dictionary<uint, Member> _previous = [];
 
     private sealed record Entry(uint Pid, uint ParentPid, string Name);
@@ -38,7 +46,7 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
     internal sealed record ChildProcess(int Pid, int ParentPid, string Name, string ImagePath);
 
     internal static ILookup<int, ChildProcess> ReadLiveChildren() =>
-        ReadLiveProcessTree().Where(process => process.ParentPid != 0).ToLookup(process => process.ParentPid);
+        ReadLiveProcessTree().ToLookup(process => process.ParentPid);
 
     internal static HashSet<int> FindLiveApplicationTree(IEnumerable<string> executablePaths)
     {
@@ -81,6 +89,19 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
             }
         }
         return result.Values.OrderBy(child => child.Name, IgnoreCase).ThenBy(child => child.Pid).ToArray();
+    }
+
+    internal static ChildProcess[] ListFamily(IEnumerable<int> pids, ILookup<int, ChildProcess> children,
+        Dictionary<int, ChildProcess> live, bool codex)
+    {
+        var roots = pids.Where(live.ContainsKey).Select(id => live[id]).ToArray();
+        var folders = roots.Select(item => GetInstallationFolder(item.ImagePath)).OfType<string>().Distinct(IgnoreCase).ToArray();
+        var members = ListChildren(roots.Select(item => item.Pid), children)
+            .Where(item => folders.Any(folder => item.ImagePath.StartsWith(folder, StringComparison.OrdinalIgnoreCase)))
+            .ToDictionary(item => item.Pid);
+        if (codex)
+            foreach (var item in roots.Where(item => CodexFamily.IsHelper(item.Name))) members[item.Pid] = item;
+        return members.Values.OrderBy(item => item.Name, IgnoreCase).ThenBy(item => item.Pid).ToArray();
     }
 
     // Called sequentially by the connection tracker. A failed snapshot is reported to the caller.
@@ -127,6 +148,13 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
             return resolved[entry.Pid];
         }
 
+        if (_codex is not null)
+        {
+            if (!_initialized) _codex.IncludeRoot(CodexFamily.InstalledRoot());
+            _initialized = true;
+            foreach (var entry in entries.Values)
+                if (IgnoreCase.Equals(entry.Name, "codex.exe")) _codex.IncludeRoot(ImageFor(entry)?.Path);
+        }
         var candidates = new HashSet<string>(IgnoreCase);
         foreach (var entry in entries.Values)
         {
@@ -153,6 +181,8 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
                 candidates.Remove(image.Path);
         }
 
+        // Dedicated package paths remain valid when the helper is idle or its launcher has exited.
+        if (_codex is not null) candidates.UnionWith(_codex.Paths);
         _previous = resolved.Where(item => item.Value is not null)
             .ToDictionary(item => item.Key, item => item.Value!);
         return candidates.Order(IgnoreCase).ToArray();

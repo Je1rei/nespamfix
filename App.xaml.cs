@@ -23,7 +23,7 @@ public partial class App : Application
     private const string PipeName = "Nespamfix_SingleInstance_Pipe";
     private static Mutex? _mutex;
     private static CancellationTokenSource? _pipeCts;
-    private CancellationTokenSource? _discordJournalCts;
+    private CancellationTokenSource? _routeJournalCts;
     private bool _watchingPower;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -115,9 +115,10 @@ public partial class App : Application
             main.Loaded += ResumeServices;
         MainWindow = main;
         main.Show();
-        _discordJournalCts = new CancellationTokenSource();
-        var journalToken = _discordJournalCts.Token;
-        _ = Task.Run(() => DiscordRouteJournal.RunAsync(journalToken));
+        _routeJournalCts = new CancellationTokenSource();
+        var journalToken = _routeJournalCts.Token;
+        _ = Task.Run(() => ServiceRouteJournal.RunAsync(journalToken));
+        _ = Task.Run(() => ServiceRouteLog.DrainAsync(journalToken));
 
         async void ResumeServices(object sender, RoutedEventArgs args)
         {
@@ -321,8 +322,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         if (_watchingPower) SystemEvents.PowerModeChanged -= OnPowerModeChanged;
-        _discordJournalCts?.Cancel();
-        _discordJournalCts?.Dispose();
+        _routeJournalCts?.Cancel();
+        _routeJournalCts?.Dispose();
         Services.Vpn.VpnRuntime.Instance.Shutdown();
         _pipeCts?.Cancel();
         try { _mutex?.ReleaseMutex(); } catch { }

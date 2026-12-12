@@ -229,6 +229,7 @@ public static class ConnectionAnalysisService
     internal static string NormalizeAppKey(string procName)
     {
         string name = procName.ToLowerInvariant();
+        if (CodexFamily.IsMember(name)) return "codex";
         if (name.StartsWith("discord")) return "discord";
         if (name.StartsWith("telegram")) return "telegram";
         if (name.StartsWith("steam")) return "steam";
@@ -245,6 +246,7 @@ public static class ConnectionAnalysisService
     private static string GetFriendlyAppName(string procName, string exePath, string windowTitle)
     {
         string nameLower = procName.ToLowerInvariant();
+        if (CodexFamily.IsMember(nameLower)) return "Codex";
         if (nameLower.StartsWith("discord")) return "Discord";
         if (nameLower.StartsWith("telegram")) return "Telegram";
         if (nameLower.StartsWith("chrome")) return "Google Chrome";
@@ -387,7 +389,8 @@ public static class ConnectionAnalysisService
 
     internal static (List<ConnectionDetailModel> Connections, ConnectionSummaryModel Summary) AnalyzeConnections(
         IEnumerable<int> pids, DnsEtwMonitor? etwMonitor, int tgWsProxyPort, bool isTgWsRunning,
-        bool isZapretRunning, string zapretConfigName, string targetAppKey, string zapretDirectory, bool trackTraffic = true)
+        bool isZapretRunning, string zapretConfigName, string targetAppKey, string zapretDirectory, bool trackTraffic = true,
+        bool journalOnly = false)
     {
         var pidSet = new HashSet<int>(pids);
         var rawConnections = GetRawSocketsForPids(pidSet);
@@ -431,6 +434,8 @@ public static class ConnectionAnalysisService
 
         foreach (var socket in rawConnections)
         {
+            if (journalOnly && pidProcessInfo.TryGetValue(socket.ProcessId, out var owner) &&
+                ServiceRouteLog.Browser(owner.Name) && ServiceRouteLog.Hint(socket.RemoteAddress) is null) continue;
             string domain = "";
             bool isHosts = false;
             string dnsSource = "DNS / IP";

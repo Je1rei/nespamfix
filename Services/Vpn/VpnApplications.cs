@@ -35,6 +35,7 @@ internal static class VpnApplications
         AddRegisteredApplications(images);
         var shortcutNames = AddStartMenuApplications(images);
         AddInstalledApplications(images, shortcutNames);
+        if (CodexFamily.InstalledRoot() is { } codex) images.Add(codex);
         foreach (var edition in DiscordEditions) AddDiscordFamily(images, edition);
         var applications = images.Select(path =>
             {

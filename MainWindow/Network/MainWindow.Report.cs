@@ -8,7 +8,7 @@ namespace NetFix;
 
 public partial class MainWindow
 {
-    private const int ReportLogLines = 150;
+    private const int ReportLogLines = 600;
     private bool _reportRunning;
 
     private async void SupportReportBtn_Click(object sender, RoutedEventArgs e)

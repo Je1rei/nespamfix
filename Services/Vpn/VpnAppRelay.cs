@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 
 namespace NetFix.Services.Vpn;
 
@@ -53,7 +54,7 @@ internal sealed class VpnAppRelay : IDisposable
             ArgumentList = { WorkerArgument },
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8,
+            StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = PackagePath,
         };
         VpnAppRelay? relay = null;
@@ -62,6 +63,16 @@ internal sealed class VpnAppRelay : IDisposable
             var process = Process.Start(startup) ?? throw new IOException("Не удалось запустить маршрутизацию VPN.");
             relay = new VpnAppRelay(process, job);
             job.Attach(process);
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data is not { Length: < 2048 } data || !data.StartsWith("ROUTE ", StringComparison.Ordinal)) return;
+                try
+                {
+                    if (JsonSerializer.Deserialize<ServiceRouteLog.RelayEvent>(data.AsSpan(6)) is { } item)
+                        ServiceRouteLog.Enqueue(ServiceRouteLog.DescribeRelay(item));
+                }
+                catch (JsonException) { }
+            };
             process.BeginErrorReadLine();
             await relay.ExchangeAsync(new Command(CommandKind.Start, socksPort, mode, rootNames, exactPaths, servicePaths),
                 "RELAY_READY", deadline.Token).ConfigureAwait(false);
@@ -238,6 +249,12 @@ internal sealed class VpnAppRelay : IDisposable
                     "*", Bridge.Direct);
                 Add("*", "*", "*", Bridge.Proxy, proxy);
             }
+            try
+            {
+                Bridge.SetConnectionCallback(Callback);
+                _ = Task.Run(WriteObservationsAsync);
+            }
+            catch (EntryPointNotFoundException) { }
             nativeStartAttempted = true;
             started = Bridge.Start();
             if (!started || !VpnAppRelayPlatform.WaitForRelayPorts()) throw new IOException();
@@ -279,6 +296,32 @@ internal sealed class VpnAppRelay : IDisposable
                 mutex.ReleaseMutex();
             }
         }
+    }
+
+    // Keep callbacks alive until process exit. Never write into the command/response pipe.
+    private static readonly Bridge.ConnectionCallback Callback = Observe;
+    private static readonly Channel<ServiceRouteLog.RelayEvent> Observations =
+        Channel.CreateBounded<ServiceRouteLog.RelayEvent>(256);
+
+    private static void Observe(nint file, uint pid, nint destination, ushort port, nint info)
+    {
+        try
+        {
+            if (ServiceRouteLog.ParseRelay(Marshal.PtrToStringUTF8(file) ?? "", pid,
+                Marshal.PtrToStringUTF8(destination) ?? "", port, Marshal.PtrToStringUTF8(info) ?? "") is { } item)
+                Observations.Writer.TryWrite(item);
+        }
+        catch (Exception) { } // No managed exception may cross the native callback boundary.
+    }
+
+    private static async Task WriteObservationsAsync()
+    {
+        try
+        {
+            await foreach (var item in Observations.Reader.ReadAllAsync())
+                await Console.Error.WriteLineAsync("ROUTE " + JsonSerializer.Serialize(item));
+        }
+        catch (IOException) { }
     }
 
     private static Command? ReadCommand() => Console.ReadLine() is { } line
@@ -324,6 +367,12 @@ internal sealed class VpnAppRelay : IDisposable
         internal const int Both = 2;
         internal const int Direct = 1;
         internal const int Proxy = 0;
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate void ConnectionCallback(nint file, uint pid, nint destination, ushort port, nint info);
+
+        [DllImport(CoreName, EntryPoint = "ProxyBridge_SetConnectionCallback", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void SetConnectionCallback(ConnectionCallback callback);
 
         [DllImport(CoreName, EntryPoint = "ProxyBridge_AddProxyConfig", CallingConvention = CallingConvention.Cdecl)]
         internal static extern uint AddProxy(int type, [MarshalAs(UnmanagedType.LPUTF8Str)] string address, ushort port,
