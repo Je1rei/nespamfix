@@ -450,6 +450,11 @@ public partial class ZapretConfigWindow
             ping.ToolTip = "Среднее время ответа HTTPS в повторной проверке";
         var tests = CellText(config.IsFromMod || config.IsGenerated && config.TotalTests == 0 ? "-" : $"{config.SuccessCount}/{config.TotalTests}");
 
+        var steam = config.Tests.Values.Where(t => t.TransferOk.HasValue).ToList();
+        if (steam.Count > 0)
+            tests.ToolTip = $"Проверка Steam · {config.SteamRulesTested ?? "режим неизвестен"}\n" +
+                string.Join("\n", steam.Select(t => $"{(t.IsSuccess ? "✓" : "×")} {t.ServiceName} · {t.TransferDetails}"));
+
         var more = new Button
         {
             Style = (Style)FindResource("IconButton"),

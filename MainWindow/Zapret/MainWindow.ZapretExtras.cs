@@ -8,6 +8,31 @@ namespace NetFix;
 public partial class MainWindow
 {
     private string[] _youtubeWsModeNames = [];
+    private SteamMode? _savedSteam;
+
+    private void UpdateSteamUi(SteamMode mode)
+    {
+        MoveSegmentThumb(SteamSegmentThumb, SteamSegmentThumbShift, (int)mode);
+        SteamStatusText.Text = SteamRules.Label(mode);
+        SteamStatusText.Foreground = mode == SteamMode.Off ? ExtraStatusMutedBrush : ExtraStatusActiveBrush;
+    }
+
+    private void SteamMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string value } button || !Enum.TryParse<SteamMode>(value, out var mode)) return;
+        HideSegmentHover(button);
+        var root = GetZapretDirectoryPath();
+        if (mode == SteamRules.GetMode(root)) return;
+        CaptureExtraStateBeforeChange(root);
+        if (!SteamRules.SetMode(root, mode))
+        {
+            AppendLog("Не удалось сохранить настройку Steam. Проверьте права на папку Zapret 2.", "error");
+            return;
+        }
+        UpdateSteamUi(mode);
+        RefreshExtraRestartNotice(root);
+        AppendLog($"Steam · {SteamRules.Label(mode)}. Режим вступит в силу при запуске Zapret.", "info");
+    }
 
     private static (string Label, string Title, string Hint) DescribeYoutubeWsMode(string mode) => mode switch
     {
@@ -115,6 +140,7 @@ public partial class MainWindow
     {
         if (ExtraRestartNoticeBorder.Visibility == Visibility.Visible && ExtraRestartNoticeBorder.Tag is not "closing") return;
 
+        _savedSteam = ZapretPaths.IsInsideV2(zapretDir) ? SteamRules.GetMode(zapretDir) : null;
         _savedGameFilterMode = ZapretOptionsService.GetGameFilterMode(zapretDir);
         _savedIPSetMode = ZapretOptionsService.GetIPSetMode(zapretDir, out _);
         _savedYoutubeWsMode = ZapretYoutubeWs.IsSupported(zapretDir) ? ZapretYoutubeWs.GetMode(zapretDir) : null;
@@ -125,6 +151,7 @@ public partial class MainWindow
         bool hasChanges =
             (_savedGameFilterMode.HasValue && ZapretOptionsService.GetGameFilterMode(zapretDir) != _savedGameFilterMode.Value)
             || (_savedIPSetMode.HasValue && ZapretOptionsService.GetIPSetMode(zapretDir, out _) != _savedIPSetMode.Value)
+            || (_savedSteam.HasValue && SteamRules.GetMode(zapretDir) != _savedSteam.Value)
             || (_savedYoutubeWsMode is not null && ZapretYoutubeWs.GetMode(zapretDir) != _savedYoutubeWsMode);
 
         if (!hasChanges)
@@ -133,6 +160,7 @@ public partial class MainWindow
             _savedGameFilterMode = null;
             _savedIPSetMode = null;
             _savedYoutubeWsMode = null;
+            _savedSteam = null;
         }
         else if (DiagnosticsEngine.CheckAppStatus().ZapretRunning)
         {

@@ -175,6 +175,8 @@ public class ZapretConfigService
         }
 
         onProgress?.Invoke("🚀 Начинаем полное тестирование конфигов...");
+        using var steamScan = await SteamScan.PrepareAsync(testScript, zapretDir, SteamRules.GetMode(zapretDir), onProgress);
+        testScript = steamScan.Script;
         bool youtubeWsActive = ZapretYoutubeWs.IsActive(zapretDir);
         if (youtubeWsActive) onProgress?.Invoke(YoutubeWsTestNote);
 
@@ -212,6 +214,7 @@ public class ZapretConfigService
             {
                 if (currentConfig != null)
                 {
+                    SteamScan.Complete(currentConfig);
                     var successCount = currentConfig.SuccessCount;
                     var totalCount = currentConfig.Tests.Count;
                     var failedTests = totalCount - successCount;
@@ -264,6 +267,7 @@ public class ZapretConfigService
                 return;
             }
 
+            if (currentConfig != null && SteamScan.Record(line, currentConfig, onProgress)) return;
             var testMatch = TestLineRegex.Match(line);
             if (testMatch.Success && currentConfig != null)
             {
@@ -370,6 +374,7 @@ public class ZapretConfigService
 
         if (currentConfig != null)
         {
+            SteamScan.Complete(currentConfig);
             var totalCountEnd = currentConfig.Tests.Count;
             currentConfig.IsValid = currentConfig.ErrorCount == 0 && currentConfig.SuccessCount == totalCountEnd && totalCountEnd > 0;
             if (currentConfig.IsValid || currentConfig.IsPartiallyUsable)
@@ -417,7 +422,7 @@ public class ZapretConfigService
 
         var configFiles = Directory.GetFiles(zapretDir, "*.bat")
             .Where(f => !Path.GetFileName(f).StartsWith("service", StringComparison.OrdinalIgnoreCase))
-            .Select(Path.GetFileName)
+            .Select(f => Path.GetFileName(f)!)
             .OrderBy(f => f, new NaturalStringComparer())
             .ToList();
         int configIndex = configFiles.IndexOf(configName) + 1;
@@ -425,6 +430,8 @@ public class ZapretConfigService
             return (false, $"Не удалось найти конфиг {configName} в списке");
 
         onProgress?.Invoke("🚀 Начинаем тестирование конфига...");
+        using var steamScan = await SteamScan.PrepareAsync(testScript, zapretDir, SteamRules.GetMode(zapretDir), onProgress);
+        testScript = steamScan.Script;
         bool youtubeWsActive = ZapretYoutubeWs.IsActive(zapretDir);
         if (youtubeWsActive) onProgress?.Invoke(YoutubeWsTestNote);
 
@@ -490,6 +497,7 @@ public class ZapretConfigService
                     return;
                 }
 
+                if (SteamScan.Record(line, currentConfig, onProgress)) return;
                 var testMatch = TestLineRegex.Match(line);
                 if (testMatch.Success)
                 {
@@ -588,6 +596,7 @@ public class ZapretConfigService
 
             if (currentConfig != null && foundTargetConfig)
             {
+                SteamScan.Complete(currentConfig);
                 currentConfig.IsValid = currentConfig.ErrorCount == 0 && currentConfig.SuccessCount == currentConfig.Tests.Count && currentConfig.Tests.Count > 0;
                 LastSingleTestResult = currentConfig;
 
@@ -849,8 +858,8 @@ public class ZapretConfigService
         }
     }
 
-    private static async Task<string> ParseConfigArgsV2Async(string configPath, string zapretDir,
-        CancellationToken token = default, bool quoteForService = true)
+    internal static async Task<string> ParseConfigArgsV2Async(string configPath, string zapretDir,
+        CancellationToken token = default, bool quoteForService = true, SteamMode? steamTest = null)
     {
         try
         {
@@ -892,11 +901,13 @@ public class ZapretConfigService
 
             if (state != 2) return "";
             var result = args.ToString();
+            result = SteamRules.Apply(result, steamTest ?? SteamRules.GetMode(zapretDir), steamTest.HasValue);
             if (quoteForService)
                 result = Regex.Replace(result, "\"([^\"]*)\"", m => QuoteForServiceCommandLine(m.Groups[1].Value));
             return System.Text.RegularExpressions.Regex.Replace(result, @"\s+", " ").Trim();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (InvalidDataException) { throw; }
         catch (Exception ex)
         {
             ServiceDebugLog.Write("apply", $"Разбор конфига Zapret 2 не удался: {ex.Message}");

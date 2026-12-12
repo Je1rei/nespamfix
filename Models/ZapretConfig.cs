@@ -17,6 +17,7 @@ public class ZapretConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public string PingText => AveragePing > 0 ? $"{AveragePing} мс" : "- мс";
     public bool IsValid { get; set; }
+    public string? SteamRulesTested { get; set; }
     public bool IsPartiallyUsable => !IsValid && SuccessCount > 0;
     [System.Text.Json.Serialization.JsonIgnore]
     public int TotalTests => Tests.Count > 0 ? Tests.Count : SuccessCount + ErrorCount;
@@ -33,9 +34,11 @@ public class ServiceTestResult
     public string Tls13Status { get; set; } = "";
     public int Ping { get; set; }
 
-    public bool IsSuccess =>
-        HttpStatus == "OK" &&
-        (Tls12Status == "OK" || Tls13Status == "OK");
+    public bool? TransferOk { get; set; }
+    public string? TransferDetails { get; set; }
+
+    public bool IsSuccess => TransferOk ??
+        (HttpStatus == "OK" && (Tls12Status == "OK" || Tls13Status == "OK"));
 }
 
 public class ZapretConfigCache

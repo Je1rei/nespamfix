@@ -4969,6 +4969,47 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <StackPanel x:Name="SteamSection" Visibility="Collapsed" Margin="0,0,0,8">
+                                            <Grid Margin="8,10,8,7">
+                                                <TextBlock Text="STEAM" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="SteamStatusText" Text="выключен" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="{StaticResource FontText}" FontSize="12" Foreground="{StaticResource BrushTextSecondary}"/>
+                                            </Grid>
+                                            <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12">
+                                                <StackPanel>
+                                                    <TextBlock Text="Если не грузятся обложки и аватары, выберите «Медиа». Если зависает синхронизация сохранений, выберите «Облако»."
+                                                               FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" LineHeight="17" Margin="2,0,2,10"/>
+                                                <Border Background="{DynamicResource Nb_FF161616}" BorderBrush="{DynamicResource Nb_14FFFFFF}" BorderThickness="1" CornerRadius="19" Padding="3" Height="40">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                        <Border x:Name="SteamSegmentThumb" Grid.Column="0" Background="{DynamicResource BrushPrimaryFill}" CornerRadius="16" IsHitTestVisible="False"
+                                                                SizeChanged="SegmentThumb_SizeChanged">
+                                                            <Border.RenderTransform>
+                                                                <TranslateTransform x:Name="SteamSegmentThumbShift"/>
+                                                            </Border.RenderTransform>
+                                                        </Border>
+                                                        <Button x:Name="SteamModeOffBtn" Grid.Column="0" Content="Выкл." Style="{StaticResource SegmentOption}" Tag="Off"
+                                                                WindowChrome.IsHitTestVisibleInChrome="True" Click="SteamMode_Click" ToolTipService.InitialShowDelay="300">
+                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Без дополнительных правил" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Steam использует текущую стратегию Zapret. Оставьте этот режим, если всё загружается и сохранения синхронизируются." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
+                                                        </Button>
+                                                        <Button x:Name="SteamModeMediaBtn" Grid.Column="1" Content="Медиа" Style="{StaticResource SegmentOption}" Tag="Media"
+                                                                WindowChrome.IsHitTestVisibleInChrome="True" Click="SteamMode_Click" ToolTipService.InitialShowDelay="300">
+                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Обложки и аватары" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Включите, если в магазине или библиотеке пустые карточки. Для серверов изображений Steam режим имеет приоритет над исключениями доменов. Синхронизация не меняется." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
+                                                        </Button>
+                                                        <Button x:Name="SteamModeCloudBtn" Grid.Column="2" Content="Облако" Style="{StaticResource SegmentOption}" Tag="Cloud"
+                                                                WindowChrome.IsHitTestVisibleInChrome="True" Click="SteamMode_Click" ToolTipService.InitialShowDelay="300">
+                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Сохранения Steam Cloud" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Попробуйте, если Steam зависает при синхронизации. Режим меняет подключение к хранилищу Amazon в Дублине. После перезапуска Zapret повторите синхронизацию в Steam." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
+                                                        </Button>
+                                                        <Button x:Name="SteamModeAllBtn" Grid.Column="3" Content="Все" Style="{StaticResource SegmentOption}" Tag="All"
+                                                                WindowChrome.IsHitTestVisibleInChrome="True" Click="SteamMode_Click" ToolTipService.InitialShowDelay="300">
+                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Медиа и облако" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Включает оба правила Steam. Выберите, если не грузятся обложки и зависает синхронизация. Игровые серверы и голосовой чат настраиваются отдельно." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
+                                                        </Button>
+                                                        <Grid x:Name="SteamSegmentLabels" Grid.ColumnSpan="4" IsHitTestVisible="False"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="Выкл." FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Медиа" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Text="Облако" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Grid.Column="3" Text="Все" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+                                                    </Grid>
+                                                </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+
                                         <Grid Margin="8,18,8,7">
                             <TextBlock Text="ОБХОД ПО IP-АДРЕСАМ" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center"/>
                             <Border x:Name="IPSetBadge" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent">

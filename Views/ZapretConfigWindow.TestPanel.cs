@@ -90,7 +90,9 @@ public partial class ZapretConfigWindow
         var config = FindConfig(configToTest);
         int run = ++_singleTestRun;
         _singleTestRunning = true;
-        int total = config is { IsFromMod: false, TotalTests: > 0 } ? config.TotalTests : DefaultTestCount;
+        int total = (config is { IsFromMod: false, Tests.Count: > 0 }
+            ? config.Tests.Values.Count(t => !t.TransferOk.HasValue && t.Tls12Status != "N/A")
+            : DefaultTestCount) + SteamScan.Count;
         int done = 0;
 
         TestConfigTitle.Text = config?.DisplayName ?? configToTest;
@@ -126,7 +128,7 @@ public partial class ZapretConfigWindow
             {
                 if (run != _singleTestRun || !_singleTestRunning) return;
                 if (status.Contains("[HEADER]")) return;
-                if (status.Contains("🟢"))
+                if (status.Contains("🟢") || status.Contains("🔴"))
                 {
                     done++;
                     if (done > total) total = done;

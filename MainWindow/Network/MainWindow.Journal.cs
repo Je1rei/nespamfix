@@ -168,6 +168,7 @@ public partial class MainWindow
         sb.AppendLine($"Версия Zapret: {GetInstalledZapretVersion(_settings.ZapretPath) ?? "не установлен"}");
         var cache = ZapretConfigService.LoadCache();
         sb.AppendLine($"Стратегия: {(string.IsNullOrEmpty(cache?.CurrentConfig) ? "не выбрана" : cache!.CurrentConfig)}");
+        if (ZapretPaths.IsInsideV2(zapretDir)) sb.AppendLine($"Steam: {SteamRules.Label(SteamRules.GetMode(zapretDir))}");
         sb.AppendLine($"Игровой фильтр: {ZapretOptionsService.GetGameFilterMode(zapretDir)}");
         sb.AppendLine($"IPSet: {ZapretOptionsService.GetIPSetMode(zapretDir, out int ipsetLines)} ({ipsetLines} записей)");
         sb.Append($"Запуск вместе с Windows: {(_settings.SkipZapretOnBoot ? "выключен" : "включён")}");

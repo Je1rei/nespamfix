@@ -25,6 +25,7 @@ public static class ZapretVersionService
         @"lists\list-general-user.txt",
         @"lists\ipset-all.txt",
         @"utils\game_filter.enabled",
+        @"utils\steam.enabled",
         @"utils\youtube_ws.enabled"
     ];
 

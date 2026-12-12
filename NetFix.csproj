@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <RollForward>LatestMajor</RollForward>
     <NetFixVersion>1.2.1</NetFixVersion>
-    <NespamfixRevision>32</NespamfixRevision>
+    <NespamfixRevision>33</NespamfixRevision>
     <Version>$(NetFixVersion).$(NespamfixRevision)</Version>
     <Copyright>© 2024-2026 rupleide</Copyright>
     <Product>Nespamfix</Product>
@@ -41,6 +41,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
     <Resource Include="Assets\noise.png" />
     <Resource Include="Assets\Fonts\*.ttf" />
     <Resource Include="Assets\Flags\*.png" />
@@ -57,6 +58,7 @@
     <EmbeddedResource Include="Assets\Sounds\UiMinimal\*.wav" LogicalName="NetFix.Sounds.UiMinimal.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Sounds\UiSoft\*.wav" LogicalName="NetFix.Sounds.UiSoft.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Sounds\UiGlass\*.wav" LogicalName="NetFix.Sounds.UiGlass.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Services\SteamChecks.ps1" LogicalName="NetFix.SteamChecks.ps1" />
     <EmbeddedResource Include="Assets\Fallback\metadata.json" Condition="Exists('Assets\Fallback\metadata.json')" />
   </ItemGroup>
   <Target Name="CheckFallbackReserves" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(SkipFallbackCheck)' != 'true'">

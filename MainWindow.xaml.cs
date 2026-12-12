@@ -7374,7 +7374,8 @@ public partial class MainWindow : Window
     {
         if (sender is not Border thumb || thumb.RenderTransform is not TranslateTransform shift) return;
 
-        Grid? labels = thumb == GfSegmentThumb ? GfSegmentLabels
+        Grid? labels = thumb == SteamSegmentThumb ? SteamSegmentLabels
+            : thumb == GfSegmentThumb ? GfSegmentLabels
             : thumb == ConnModeThumb ? ConnModeLabels
             : thumb == FixModeSegmentThumb ? FixModeSegmentLabels
             : thumb == JournalSegmentThumb ? null
@@ -7443,6 +7444,8 @@ public partial class MainWindow : Window
         var zapretDir = GetZapretDirectoryPath();
 
         LoadYoutubeWsState(zapretDir);
+        SteamSection.Visibility = ZapretPaths.IsInsideV2(zapretDir) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSteamUi(SteamRules.GetMode(zapretDir));
 
         var gfMode = ZapretOptionsService.GetGameFilterMode(zapretDir);
         UpdateGameFilterUi(gfMode);
@@ -7455,6 +7458,7 @@ public partial class MainWindow : Window
             _savedGameFilterMode = null;
             _savedIPSetMode = null;
             _savedYoutubeWsMode = null;
+            _savedSteam = null;
         }
 
         var ipsetFile = System.IO.Path.Combine(zapretDir, "lists", "ipset-all.txt");
@@ -7654,9 +7658,7 @@ public partial class MainWindow : Window
 
         try
         {
-            await ZapretServiceController.StopAsync();
-            await Task.Delay(500);
-
+            // ApplyConfigAsync validates the selected strategy before stopping the service.
             var cache = ZapretConfigService.LoadCache();
             if (cache is null || string.IsNullOrEmpty(cache.CurrentConfig) || string.IsNullOrEmpty(_settings.ZapretPath))
             {
@@ -7676,6 +7678,7 @@ public partial class MainWindow : Window
             _savedGameFilterMode = null;
             _savedIPSetMode = null;
             _savedYoutubeWsMode = null;
+            _savedSteam = null;
             SmoothToggle(ExtraRestartNoticeBorder, false);
         }
         catch (Exception ex)
@@ -7695,6 +7698,16 @@ public partial class MainWindow : Window
         try
         {
             var zapretDir = GetZapretDirectoryPath();
+
+            if (_savedSteam is SteamMode previous)
+            {
+                if (!SteamRules.SetMode(zapretDir, previous))
+                {
+                    AppendLog("Не удалось вернуть настройку Steam. Проверьте права на папку Zapret 2.", "error");
+                    return;
+                }
+                UpdateSteamUi(previous);
+            }
 
             if (_savedYoutubeWsMode is not null)
             {
@@ -7726,6 +7739,7 @@ public partial class MainWindow : Window
             _savedGameFilterMode = null;
             _savedIPSetMode = null;
             _savedYoutubeWsMode = null;
+            _savedSteam = null;
             SmoothToggle(ExtraRestartNoticeBorder, false);
         }
         finally
