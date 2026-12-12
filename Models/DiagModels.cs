@@ -106,7 +106,6 @@ public class AppSettings
     public string? ZapretRegistrationVersion { get; set; }
     public bool? ZapretUpgradeResume { get; set; }
     public bool ZapretUpgradeBootStart { get; set; }
-    public bool FirstZapretConflictCheckCompleted { get; set; }
     public bool AutostartTgWsProxy { get; set; } = false;
     public bool AutostartVpn { get; set; }
     public bool TgWsProxySilentStart { get; set; } = false;

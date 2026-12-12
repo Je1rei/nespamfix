@@ -358,8 +358,8 @@ public partial class MainWindow : Window
         UpdateSelectedConfigDisplay();
         PreviewKeyDown += (_, args) => { if (TryCloseLogDrawerByEscape(args.Key)) args.Handled = true; };
         _settingsLoaded = true;
-        if (!_settings.FirstZapretConflictCheckCompleted)
-            await CheckFirstZapretConflictsAsync();
+        UpgradeAutostartTask();
+        await CheckStartupConflictsAsync();
         if (_settings.EnableVpn)
             _ = VpnDetails.UpdateNativeBypassAsync(true);
 
@@ -390,7 +390,6 @@ public partial class MainWindow : Window
 
         _ = EnsureBaselineBackupAsync();
 
-        UpgradeAutostartTask();
         if (!SettingsService.IsOnboarded)
             ShowOnboarding();
         else
@@ -6722,13 +6721,16 @@ public partial class MainWindow : Window
         }
     }
 
+    private static bool HasLegacyAutostart(RegistryKey? key) =>
+        key?.GetValue(ForkIdentity.AppName) is string command &&
+        ExternalZapretRepair.ReadExecutable(command) is { } path &&
+        string.Equals(Path.GetFileName(path), "Nespamfix.exe", StringComparison.OrdinalIgnoreCase) &&
+        (!File.Exists(path) || App.TryReadPackagedVersion(path, out _));
+
     private static void RemoveLegacyAutostart()
     {
         using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", writable: true);
-        if (key?.GetValue(ForkIdentity.AppName) is string command &&
-            ExternalZapretRepair.ReadExecutable(command) is { } path &&
-            string.Equals(Path.GetFileName(path), "Nespamfix.exe", StringComparison.OrdinalIgnoreCase) &&
-            (!File.Exists(path) || App.TryReadPackagedVersion(path, out _)))
+        if (key != null && HasLegacyAutostart(key))
             key.DeleteValue(ForkIdentity.AppName, throwOnMissingValue: false);
     }
 

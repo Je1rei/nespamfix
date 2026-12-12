@@ -34,6 +34,12 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.FirstOrDefault() is "--netfix-check" or "--netfix-transition")
+        {
+            Environment.Exit(Task.Run(() => NetFixTransition.RunAsync(e.Args)).GetAwaiter().GetResult());
+            return;
+        }
+
         if (e.Args.FirstOrDefault() == UpdateInstaller.WorkerArgument)
         {
             Environment.Exit(UpdateInstaller.RunWorker(e.Args));

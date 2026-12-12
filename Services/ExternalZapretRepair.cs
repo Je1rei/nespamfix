@@ -17,20 +17,61 @@ internal static class ExternalZapretRepair
 
     internal sealed record ProcessIdentity(int Pid, string Path, DateTime StartedAt);
     internal sealed record Snapshot(ProcessIdentity[] Zapret, ProcessIdentity[] NetFix, string? LegacyCommand,
-        string? ConfiguredZapretDirectory)
+        string? ConfiguredZapretDirectory, bool HasAutostart)
     {
         internal string[] Folders => Zapret.Select(process => Path.GetDirectoryName(process.Path)!)
             .Distinct(IgnoreCase).Order(IgnoreCase).ToArray();
-        internal bool HasNetFix => NetFix.Length != 0 ||
+        internal bool HasRunningNetFix => NetFix.Length != 0 ||
             Zapret.Any(worker => IsConfiguredNetFixPath(worker.Path, ConfiguredZapretDirectory));
+        internal bool HasNetFix => HasRunningNetFix || HasAutostart;
         internal bool HasZapret => Zapret.Length != 0;
     }
 
-    internal static Snapshot Detect() => new(
+    internal static async Task<Snapshot> DetectAsync(CancellationToken token) => new(
         new[] { "winws", "winws2" }.SelectMany(name => Find(name, path => !ForkIdentity.IsOwnedPath(path))).ToArray(),
         Find("NetFix", IsNetFixExecutable, currentSessionOnly: true).ToArray(),
         ZapretServiceController.ReadLegacyZapretCommand(),
-        ReadNetFixZapretDirectory());
+        ReadNetFixZapretDirectory(), await HasAutostartAsync(token));
+
+    private static async Task<bool> HasAutostartAsync(CancellationToken token)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(StartupRegistryKey);
+        if (key?.GetValue("NetFix") is string command && ReadExecutable(command) is { } path &&
+            IsNetFixExecutable(path)) return true;
+        if (FindStartupShortcut() != null) return true;
+        var (code, xml) = await RunAsync("schtasks.exe", ["/query", "/tn", NetFixTask, "/xml"], token);
+        return code == 0 && IsEnabledNetFixTask(xml);
+    }
+
+    private static bool IsEnabledNetFixTask(string xml)
+    {
+        var root = XDocument.Parse(xml).Root;
+        if (root is null) return false;
+        var ns = root.Name.Namespace;
+        var actions = root.Element(ns + "Actions")?.Elements().ToArray() ?? [];
+        var principals = root.Element(ns + "Principals")?.Elements().ToArray() ?? [];
+        var triggers = root.Element(ns + "Triggers")?.Elements().ToArray() ?? [];
+        return actions is [var action] && action.Name == ns + "Exec" &&
+            action.Element(ns + "Command")?.Value.Trim().Trim('"') is { } exe && IsNetFixExecutable(exe) &&
+            principals is [var principal] && IsCurrentUser(principal.Element(ns + "UserId")?.Value) &&
+            triggers is [var trigger] && trigger.Name == ns + "LogonTrigger" &&
+            (trigger.Element(ns + "UserId") is not { } user || IsCurrentUser(user.Value)) &&
+            trigger.Element(ns + "Enabled")?.Value != "false" &&
+            root.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value != "false";
+    }
+
+    private static string? FindStartupShortcut()
+    {
+        var link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "NetFix.lnk");
+        if (!File.Exists(link)) return null;
+        try
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+            string target = shell.CreateShortcut(link).TargetPath;
+            return IsNetFixExecutable(target) ? link : null;
+        }
+        catch (Exception ex) { ServiceDebugLog.Write("zapret", $"Ярлык NetFix: {ex.Message}"); return null; }
+    }
 
     private static IEnumerable<ProcessIdentity> Find(string name, Func<string, bool> matches, bool currentSessionOnly = false)
     {
@@ -147,23 +188,13 @@ internal static class ExternalZapretRepair
         try
         {
             var (code, xml) = await RunAsync("schtasks.exe", ["/query", "/tn", NetFixTask, "/xml"], token);
-            if (code == 0)
+            if (code == 0 && IsEnabledNetFixTask(xml))
             {
-                var root = XDocument.Parse(xml).Root;
-                var ns = root?.Name.Namespace ?? XNamespace.None;
-                var actions = root?.Element(ns + "Actions")?.Elements().ToArray() ?? [];
-                var principals = root?.Element(ns + "Principals")?.Elements(ns + "Principal").ToArray() ?? [];
-                bool logonTask = root?.Element(ns + "Triggers")?.Elements(ns + "LogonTrigger").Any() == true;
-                if (actions is [var action] && action.Name == ns + "Exec" &&
-                    action.Element(ns + "Command")?.Value.Trim().Trim('"') is { } executable && IsNetFixExecutable(executable) &&
-                    (action.Element(ns + "Arguments")?.Value.Trim() == "--autostart" || logonTask) &&
-                    principals is [var principal] && IsCurrentUser(principal.Element(ns + "UserId")?.Value))
-                {
-                    var (disableCode, _) = await RunAsync("schtasks.exe", ["/change", "/tn", NetFixTask, "/disable"], token);
-                    if (disableCode != 0) errors.Add("Не удалось выключить задачу автозапуска NetFix.");
-                }
-                else errors.Add("Не удалось подтвердить, что задача «NetFix» запускает оригинальный NetFix.");
+                var (disableCode, _) = await RunAsync("schtasks.exe", ["/change", "/tn", NetFixTask, "/disable"], token);
+                if (disableCode != 0) errors.Add("Не удалось выключить задачу автозапуска NetFix.");
             }
+            if (FindStartupShortcut() is { } link)
+                File.Move(link, link + "." + Guid.NewGuid().ToString("N") + ".disabled");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -211,7 +242,7 @@ internal static class ExternalZapretRepair
         try
         {
             File.WriteAllText(temp, settings.ToJsonString());
-            File.Replace(temp, path, null);
+            File.Replace(temp, path, path + "." + Guid.NewGuid().ToString("N") + ".bak");
         }
         finally { File.Delete(temp); }
     }

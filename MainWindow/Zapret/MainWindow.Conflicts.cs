@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO;
+using Microsoft.Win32;
 using NetFix.Services;
 
 namespace NetFix;
@@ -9,113 +11,109 @@ public partial class MainWindow
     private bool _antivirusHelpShown;
     private string? _pendingConflicts;
 
-    private async Task CheckFirstZapretConflictsAsync()
+    private async Task CheckStaleAutostartAsync()
     {
+        if (WantsAutostart) return;
+        var path = await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName));
+        using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+        bool legacy = HasLegacyAutostart(key);
+        bool differentCopy = !string.IsNullOrEmpty(path) &&
+            !string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) &&
+            (!File.Exists(path) || App.TryReadPackagedVersion(path, out _));
+        if ((!legacy && !differentCopy) || WantsAutostart) return;
+        UncloakAfterTrayStart();
+        string reason = differentCopy ? $"В планировщике осталась другая копия Nespamfix:\n{path}" : "";
+        if (legacy) reason += "\nВ реестре осталась запись запуска Nespamfix.";
+        UiLog("Автозапуск выключен, но найдена другая запись запуска Nespamfix.");
+        if (!await AskStartupAsync("Отключить старый автозапуск?", reason.Trim() +
+            "\n\nАвтозапуск выключен в настройках. Убрать эти записи из автозагрузки Windows?",
+            "Отключить", confirm: true) || WantsAutostart) return;
+        if (differentCopy && path == await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName)) && !WantsAutostart)
+        {
+            using var process = Process.Start(new ProcessStartInfo(
+                System.IO.Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/delete /tn \\Nespamfix /f")
+                { CreateNoWindow = true, UseShellExecute = false });
+            if (process == null) throw new IOException("Не удалось открыть планировщик.");
+            await process.WaitForExitAsync();
+            if (process.ExitCode != 0) throw new IOException("Не удалось удалить старую задачу.");
+        }
+        if (legacy && !WantsAutostart) RemoveLegacyAutostart();
+    }
+
+    private async Task CheckStartupConflictsAsync()
+    {
+        try { await CheckStaleAutostartAsync(); }
+        catch (Exception ex)
+        {
+            UiLog($"Проверка автозапуска: {ex.Message}");
+            ShowNotification("Автозапуск", "Не удалось проверить старые записи Windows.", isError: true);
+        }
         try
         {
-            var (external, hasLegacyService, legacyCommand) = await Task.Run(() =>
-                (ExternalZapretRepair.Detect(),
-                    ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName),
-                    ZapretServiceController.ReadLegacyZapretCommand()));
-            bool running = external.HasZapret || external.HasNetFix;
-            if (!running && !hasLegacyService)
+            while (true)
             {
-                CompleteFirstZapretConflictCheck();
-                return;
-            }
+                using var scan = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var external = await Task.Run(() => ExternalZapretRepair.DetectAsync(scan.Token));
+                bool service = ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName);
+                bool running = external.HasZapret || external.HasRunningNetFix;
+                if (!running && !service && !external.HasAutostart) return;
 
-            var messages = new List<string>();
-            if (running)
-            {
-                string program = external.HasNetFix ? "Работает NetFix." : "Работает Zapret из другой установки.";
-                string folders = external.Folders.Length > 0 ? $"\n\nПапки запущенных копий\n{string.Join("\n", external.Folders)}" : "";
-                messages.Add($"{program} Его можно завершить из этого окна.{folders}");
-            }
-            if (hasLegacyService)
-                messages.Add("В Windows осталась служба «zapret». Пока она зарегистрирована, штатная проверка стратегий Nespamfix недоступна.");
-            if (legacyCommand is not null && !AdminRights.IsElevated)
-                messages.Add("Для удаления службы запустите Nespamfix от имени администратора.");
-            if (hasLegacyService && legacyCommand is null)
-                messages.Add("Проверьте путь службы «zapret» в оснастке «Службы» Windows. Nespamfix не смог подтвердить, что она запускает Zapret.");
+                UncloakAfterTrayStart();
+                var messages = new List<string>();
+                if (external.NetFix.Length > 0) messages.Add("Работает NetFix.");
+                if (external.HasZapret)
+                    messages.Add("Работает внешний Zapret.\n" + string.Join("\n", external.Folders.Take(3)));
+                if (external.HasAutostart) messages.Add("NetFix запускается при входе в Windows.");
+                if (service) messages.Add("Служба «zapret» мешает проверке стратегий Nespamfix.");
+                if (service && external.LegacyCommand is null)
+                    messages.Add("Не удалось подтвердить путь службы. Проверьте её в «Службах» Windows.");
+                bool canRemove = service && external.LegacyCommand is not null && AdminRights.IsElevated;
+                string action = running ? "Завершить" : external.HasAutostart ? "Выключить автозапуск"
+                    : canRemove ? "Удалить" : "Проверить снова";
+                UiLog($"Конфликт при запуске: NetFix={external.NetFix.Length}, автозапуск={external.HasAutostart}, Zapret={external.Zapret.Length}, служба={service}.");
+                if (!await AskStartupAsync("Проверка перед запуском", string.Join("\n\n", messages), action)) return;
 
-            bool canRemove = legacyCommand is not null && AdminRights.IsElevated;
-            string primary = running ? "Завершить" : canRemove ? "Удалить" : "Проверить снова";
-            Action action = running ? () => ConfirmExternalZapretStop(external)
-                : canRemove ? () => ConfirmFirstLegacyZapretRemoval(legacyCommand!)
-                : () => _ = CheckFirstZapretConflictsAsync();
-            ShowDialogCard("Проверка Zapret перед запуском", string.Join("\n\n", messages),
-                "LucideTriangleAlert", DialogTone.Warning,
-                primary, action,
-                secondaryText: "Пропустить", onSecondary: CompleteFirstZapretConflictCheck);
+                string? error;
+                if (running || external.HasAutostart)
+                {
+                    System.Windows.Controls.CheckBox? toggle = null;
+                    var option = running && external.HasNetFix
+                        ? CreateDialogSwitch("Выключить автозапуск NetFix и его Zapret", false, out toggle)
+                        : null;
+                    string title = running ? "Завершить найденные процессы?" : "Выключить автозапуск NetFix?";
+                    string body = running ? "Обход через перечисленные программы остановится."
+                        : "NetFix и его Zapret перестанут запускаться автоматически. Файлы останутся на диске.";
+                    if (!await AskStartupAsync(title, body, action, confirm: true, extra: option)) continue;
+                    using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    error = await ExternalZapretRepair.StopAsync(external, !running || toggle?.IsChecked == true, stop.Token);
+                }
+                else if (canRemove)
+                {
+                    if (!await AskStartupAsync("Остановить и удалить службу «zapret»?",
+                        "Файлы и настройки останутся на диске. Для повторного запуска службы её придётся зарегистрировать заново.",
+                        "Остановить и удалить", confirm: true)) continue;
+                    using var remove = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                    error = await ZapretServiceController.RemoveLegacyServiceAsync(remove.Token, external.LegacyCommand);
+                }
+                else continue;
+                if (error is not null && !await AskStartupAsync("Не удалось устранить конфликт", error, "Проверить снова")) return;
+            }
         }
         catch (Exception ex)
         {
-            ServiceDebugLog.Write("zapret", $"Первичная проверка конфликтов не выполнена: {ex.Message}");
+            UiLog($"Проверка при запуске: {ex.Message}");
+            ShowNotification("Проверка конфликтов", "Не удалось завершить проверку. Подробности в журнале.", isError: true);
         }
     }
 
-    private void ConfirmExternalZapretStop(ExternalZapretRepair.Snapshot external)
+    private Task<bool> AskStartupAsync(string title, string message, string action, bool confirm = false,
+        System.Windows.UIElement? extra = null)
     {
-        System.Windows.Controls.CheckBox? autostart = null;
-        var option = external.HasNetFix
-            ? CreateDialogSwitch("Выключить автозапуск NetFix и его Zapret", false, out autostart)
-            : null;
-        string title = external.HasNetFix ? "Завершить NetFix?" : "Остановить внешний Zapret?";
-        ShowDialogCard(title, "Nespamfix завершит найденные процессы. Обход через них остановится.",
-            "LucideTriangleAlert", DialogTone.Error, "Завершить",
-            () => _ = StopExternalZapretAndCheckAsync(external, autostart?.IsChecked == true),
-            onSecondary: () => _ = CheckFirstZapretConflictsAsync(), extra: option);
-    }
-
-    private async Task StopExternalZapretAndCheckAsync(ExternalZapretRepair.Snapshot external, bool disableAutostart)
-    {
-        string? error;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        try { error = await ExternalZapretRepair.StopAsync(external, disableAutostart, timeout.Token); }
-        catch (OperationCanceledException) { error = "Windows не подтвердила завершение процессов вовремя."; }
-        catch (Exception ex) { error = ex.Message; }
-        if (error is null)
-        {
-            await CheckFirstZapretConflictsAsync();
-            return;
-        }
-        ServiceDebugLog.Write("zapret", $"Устранение внешнего конфликта: {ServiceDebugLog.Compact(error)}");
-        ShowDialogCard("Не удалось устранить конфликт Zapret", error, "LucideCircleAlert", DialogTone.Error,
-            "Проверить снова", () => _ = CheckFirstZapretConflictsAsync(),
-            secondaryText: "Пропустить", onSecondary: CompleteFirstZapretConflictCheck);
-    }
-
-    private void ConfirmFirstLegacyZapretRemoval(string command)
-    {
-        ShowDialogCard("Остановить и удалить службу «zapret»?",
-            "Обход через эту службу остановится. Файлы и настройки останутся на диске. Чтобы снова запускать эту установку как службу, её нужно будет зарегистрировать заново.",
-            "LucideTriangleAlert", DialogTone.Error, "Остановить и удалить",
-            () => _ = RemoveFirstLegacyZapretServiceAsync(command), onSecondary: () => _ = CheckFirstZapretConflictsAsync());
-    }
-
-    private async Task RemoveFirstLegacyZapretServiceAsync(string command)
-    {
-        string? error;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-        try { error = await ZapretServiceController.RemoveLegacyServiceAsync(timeout.Token, command); }
-        catch (OperationCanceledException) { error = "Windows не подтвердила удаление службы вовремя."; }
-        catch (Exception ex) { error = ex.Message; }
-        if (error is not null)
-        {
-            ShowDialogCard("Не удалось удалить службу Zapret", error, "LucideCircleAlert", DialogTone.Error,
-                "Проверить снова", () => _ = CheckFirstZapretConflictsAsync(),
-                secondaryText: "Пропустить", onSecondary: CompleteFirstZapretConflictCheck);
-            return;
-        }
-
-        ServiceDebugLog.Write("zapret", "Служба «zapret» удалена с подтверждением при первичной проверке.");
-        await CheckFirstZapretConflictsAsync();
-    }
-
-    private void CompleteFirstZapretConflictCheck()
-    {
-        _settings.FirstZapretConflictCheckCompleted = true;
-        SettingsService.Save(_settings);
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ShowDialogCard(title, message, "LucideTriangleAlert", confirm ? DialogTone.Error : DialogTone.Warning,
+            action, () => answer.TrySetResult(true), confirm ? "Отмена" : "Пропустить",
+            () => answer.TrySetResult(false), extra: extra, width: 470);
+        return answer.Task;
     }
 
     private async Task CheckConflictingProgramsAsync()
