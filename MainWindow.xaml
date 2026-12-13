@@ -1775,8 +1775,16 @@
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                 </Viewbox>
                             </Button>
-                            <TextBlock Grid.Column="1" Text="Журнал работы" FontFamily="{StaticResource FontAccent}" FontSize="26" FontWeight="Bold"
-                                       Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center" Margin="8,0,0,2"/>
+                            <DockPanel Grid.Column="1">
+                                <Button x:Name="JournalSupportButton" DockPanel.Dock="Right" Style="{StaticResource PillButton}"
+                                        VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True"
+                                        ToolTip="Проверить сайты и Steam, собрать настройки и последние записи журнала в файл на рабочем столе"
+                                        Click="SupportReportBtn_Click">
+                                    <TextBlock x:Name="JournalSupportText" Text="Отчёт для поддержки"/>
+                                </Button>
+                                <TextBlock Text="Журнал работы" FontFamily="{StaticResource FontAccent}" FontSize="26" FontWeight="Bold"
+                                           Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center" Margin="8,0,0,2"/>
+                            </DockPanel>
                             <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom" Margin="8,0,0,-13" Background="{StaticResource BrushBorder}" IsHitTestVisible="False"/>
                         </Grid>
                         <Grid Grid.Row="1" Margin="32,29,32,0">
@@ -1797,7 +1805,7 @@
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Button Style="{StaticResource OutlinePillButton}" Margin="0,0,8,0" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalCopy_Click"><TextBlock x:Name="JournalCopyText" Text="Копировать"/></Button>
                                 <Button Style="{StaticResource OutlinePillButton}" Margin="0,0,8,0" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalOpenFolder_Click"><TextBlock Text="Открыть папку"/></Button>
-                                <Button Style="{StaticResource PillButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalSaveReport_Click"><TextBlock x:Name="JournalSaveText" Text="Сохранить отчёт"/></Button>
+                                <Button x:Name="JournalSaveButton" Style="{StaticResource OutlinePillButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="JournalSaveReport_Click" ToolTip="Сохранить журналы всех служб и результаты проверки Steam на рабочем столе"><TextBlock x:Name="JournalSaveText" Text="Сохранить журнал"/></Button>
                             </StackPanel>
                         </Grid>
                         <TextBlock Grid.Row="2" x:Name="JournalInfoText" Text="" FontFamily="{StaticResource FontText}" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" Margin="40,10,32,0" TextTrimming="CharacterEllipsis"/>
@@ -4194,7 +4202,7 @@
                                     </Grid>
                                 </Button>
                                 <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
-                                <Button Style="{StaticResource ServiceRowButton}" Height="58" WindowChrome.IsHitTestVisibleInChrome="True" Click="SupportReportBtn_Click">
+                                <Button x:Name="SettingsSupportButton" Style="{StaticResource ServiceRowButton}" Height="58" WindowChrome.IsHitTestVisibleInChrome="True" Click="SupportReportBtn_Click">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path Data="{StaticResource LucideFileText}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
@@ -4266,10 +4274,10 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="SettingsUpdateIcon" Data="{StaticResource LucideInfo}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                                        <TextBlock x:Name="SettingsAppVersionText" Text="Nespamfix" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                        <TextBlock x:Name="SettingsAppVersionText" Text="Nespamfix" TextWrapping="Wrap" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
                                         <TextBlock x:Name="SettingsAppUpdateNote" Visibility="Collapsed" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
-                                    <Button x:Name="SettingsUpdateBtn" Grid.Column="2" Style="{StaticResource PillButton}" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="SettingsUpdateBtn_Click"><TextBlock x:Name="SettingsUpdateBtnText" Text="Проверить обновления"/></Button>
+                                    <Button x:Name="SettingsUpdateBtn" Grid.Column="2" Style="{StaticResource PillButton}" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="SettingsUpdateBtn_Click"><TextBlock x:Name="SettingsUpdateBtnText" Text="Проверить"/></Button>
                                 </Grid>
                                 
                                 <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
@@ -4612,32 +4620,27 @@
                                 <TextBlock Text="ОБНОВЛЕНИЯ" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="8,14,0,7"/>
                                 <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
                                     <StackPanel>
-                                        <Grid Margin="10,0,10,0" Height="46">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="34"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="ServicesUpdateIcon" Data="{StaticResource LucideCircleCheck}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock x:Name="ServicesUpdateText" Text="Проверяю обновления…" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock x:Name="ServicesUpdateNote" Text="Zapret и TgWsProxy" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Button x:Name="UpdateComponentsBtn" Style="{StaticResource PillButton}" Visibility="Collapsed"
-                                                        WindowChrome.IsHitTestVisibleInChrome="True" Click="UpdateComponentsBtn_Click" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="Обновить"/>
-                                                </Button>
-                                                <Button x:Name="ServicesRecheckBtn" Style="{StaticResource IconButton}" Width="32" Height="32" Margin="4,0,-4,0"
-                                                        VerticalAlignment="Center" ToolTip="Проверить ещё раз"
-                                                        WindowChrome.IsHitTestVisibleInChrome="True" Click="ServicesRecheckBtn_Click">
-                                                    <Viewbox Width="16" Height="16" RenderTransformOrigin="0.5,0.5">
-                                                        <Viewbox.RenderTransform><RotateTransform x:Name="ServicesRecheckSpin"/></Viewbox.RenderTransform>
-                                                        <Path Data="{StaticResource LucideRotateCw}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2"
-                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                                    </Viewbox>
-                                                </Button>
-                                            </StackPanel>
+                                        <Button x:Name="ServicesRecheckBtn" Style="{StaticResource ServiceRowButton}" Height="52"
+                                                ToolTip="Проверить обновления Nespamfix, Zapret и TgWsProxy"
+                                                WindowChrome.IsHitTestVisibleInChrome="True" Click="ServicesRecheckBtn_Click">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions>
+                                                <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="ServicesUpdateIcon" Data="{StaticResource LucideRefreshCw}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="ServicesUpdateText" Text="Проверить обновления" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="ServicesUpdateNote" Text="Nespamfix, Zapret и TgWsProxy" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <Viewbox Grid.Column="2" Width="16" Height="16" RenderTransformOrigin="0.5,0.5">
+                                                    <Viewbox.RenderTransform><RotateTransform x:Name="ServicesRecheckSpin"/></Viewbox.RenderTransform>
+                                                    <Path Data="{StaticResource LucideRotateCw}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                </Viewbox>
+                                            </Grid>
+                                        </Button>
+                                        <Grid x:Name="ComponentUpdateRow" Margin="10,0,10,6" Visibility="Collapsed" MinHeight="38">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="ComponentsUpdateLabel" Margin="0,0,8,0" FontFamily="{StaticResource FontText}" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <Button x:Name="UpdateComponentsBtn" Grid.Column="1" Style="{StaticResource PillButton}" Content="Обновить"
+                                                    WindowChrome.IsHitTestVisibleInChrome="True" Click="UpdateComponentsBtn_Click" VerticalAlignment="Center"/>
                                         </Grid>
                                         <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
                                         <Button x:Name="BackupMenuBtn" Style="{StaticResource ServiceRowButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="BackupMenuBtn_Click">
@@ -5147,7 +5150,21 @@
                                         <TextBlock Text="КОМПОНЕНТЫ" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold"
                                                    Foreground="{StaticResource BrushTextSecondary}" Margin="8,0,0,7"/>
                                         <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
-                                            <StackPanel x:Name="ComponentsContainer"/>
+                                            <StackPanel>
+                                                <Grid Margin="10,0,10,0" MinHeight="62">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="VersionsAppIcon" Data="{StaticResource LucideInfo}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,8,6,8">
+                                                        <TextBlock Text="{Binding Text, ElementName=SettingsAppVersionText}" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
+                                                        <TextBlock x:Name="VersionsAppNote" Text="Проверить версию" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                    <Button x:Name="VersionsAppButton" Grid.Column="2" Style="{StaticResource OutlinePillButton}" MinWidth="96" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="SettingsUpdateBtn_Click">
+                                                        <TextBlock x:Name="VersionsAppButtonText" Text="Проверить"/>
+                                                    </Button>
+                                                </Grid>
+                                                <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
+                                                <StackPanel x:Name="ComponentsContainer"/>
+                                            </StackPanel>
                                         </Border>
                                         <StackPanel x:Name="VersionPickerHost"/>
                                         <StackPanel x:Name="BackupConfirmHost"/>

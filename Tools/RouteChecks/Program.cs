@@ -58,4 +58,101 @@ foreach (var (mode, tag) in new[] { ("OnlySelected","proxy"), ("ExceptSelected",
     Check(config["routing"]!["rules"]!.AsArray().Any(rule => (string?)rule!["outboundTag"] == tag &&
         rule["process"]?.AsArray().Any(path => path!.ToString() == paths[0].Replace('\\','/')) == true), "TUN " + mode);
 }
+// The same host list must reach service startup, scanning, and generated strategies.
+object SteamMode(string value) => Enum.Parse(Service("SteamMode"), value);
+const string oldImages = "steamstatic.com,steamusercontent.com";
+const string images = oldImages + ",media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net";
+const string sampleArgs = "--wf-tcp-out=443 --lua-init=@zapret-antidpi.lua --filter-tcp=443 --hostlist-domains=example.org";
+foreach (string mode in new[] { "Off", "Media", "Cloud", "All" })
+{
+    bool media = mode is "Media" or "All";
+    bool cloud = mode is "Cloud" or "All";
+    foreach (bool test in new[] { false, true })
+    {
+        var cmd = (string)Call("SteamRules", "Apply", sampleArgs, SteamMode(mode), test, SteamMode("Off"))!;
+        Check(cmd.Contains("--hostlist-domains=" + images + " ") == media &&
+              cmd.Split("--name=SteamImages ").Length == (media ? 2 : 1) &&
+              cmd.Contains("--name=SteamCloudDUB ") == cloud &&
+              cmd.Contains("amazon-ssm-") == (test && cloud), $"Steam {mode} scan={test}");
+    }
+    if (!media) continue;
+    foreach (string alternate in new[] { "Off", mode })
+    {
+        var profile = (string)Call("SteamRules", "Profiles", SteamMode(mode), false, SteamMode(alternate), "", "")!;
+        string Strip(string value) => (string)Call("SteamRules", "RemoveGeneratedProfiles",
+            value + sampleArgs, SteamMode(mode), SteamMode(alternate))!;
+        Check(Strip(profile) == sampleArgs && Strip(profile.Replace(images, oldImages)) == sampleArgs,
+            $"Steam generated BAT {mode}, alternate={alternate}, current and legacy");
+        foreach (var invalid in new[] { profile.Replace(images, oldImages + ",example.org"), profile + profile })
+        {
+            try { Strip(invalid); throw new Exception("Accepted a modified or duplicate Steam profile"); }
+            catch (TargetInvocationException ex) when (ex.InnerException is InvalidDataException) { }
+        }
+    }
+}
+var domains = (HashSet<string>)Service("ZapretTrafficMatcher")
+    .GetField("SteamImageDomains", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+Check(domains.SetEquals(images.Split(',')) && !(bool)Call("ZapretTrafficMatcher", "MatchesDomain", domains, "unrelated.akamaihd.net")! &&
+      !(bool)Call("ZapretTrafficMatcher", "MatchesDomain", domains, "store.steampowered.com")!, "Steam media host boundaries");
+// Parse a standalone strategy as written by 1.2.1.34. Switching modes must never rewrite it.
+var candidateType = Service("ExperimentalStrategyCandidate");
+var candidate = Activator.CreateInstance(candidateType, "test", "test", new[] { "multisplit:pos=2" })!;
+var withSteam = candidateType.GetMethod("WithSteam")!.Invoke(candidate, [SteamMode("All"), SteamMode("Media")])!;
+var script = (string)candidateType.GetMethod("ToStrategyFile")!.Invoke(withSteam, ["example.org"])!;
+Check(script.Contains(images), "generated BAT includes new Steam media hosts");
+var second = Activator.CreateInstance(candidateType, "second", "second", new[] { "multisplit:pos=3" })!;
+var split = candidateType.GetMethod("Combine")!.Invoke(withSteam, [second, new[]{"a.example"}, "a.example,b.example"])!;
+var splitBat = (string)candidateType.GetMethod("ToStrategyFile")!.Invoke(split, ["a.example,b.example"])!;
+Check(splitBat.Contains("--hostlist-domains=a.example --payload=tls_client_hello --lua-desync=multisplit:pos=3 --new") &&
+    splitBat.Contains("--hostlist-domains=b.example --payload=tls_client_hello --lua-desync=multisplit:pos=2") &&
+    splitBat.Contains(images), "combined strategy keeps disjoint hosts and Steam");
+var previous = script.Replace(images, oldImages);
+var scratch = Directory.CreateTempSubdirectory("Nespamfix-Steam-");
+string batPath = Path.Combine(scratch.FullName, "auto-generated-test.bat");
+try
+{
+    File.WriteAllText(batPath, previous);
+    foreach (string target in new[] { "Off", "Media", "Cloud", "All" })
+    {
+        var parsed = ((Task<string>)Call("ZapretConfigService", "ParseConfigArgsV2Async",
+            batPath, scratch.FullName, CancellationToken.None, false, SteamMode(target))!).GetAwaiter().GetResult();
+        Check(parsed.Contains("example.org") && parsed.Contains(images) == (target is "Media" or "All") &&
+            parsed.Contains("--name=SteamCloudDUB ") == (target is "Cloud" or "All") &&
+            parsed.Contains("multisplit:pos=sniext+1") == (target is "Media" or "All") &&
+            File.ReadAllText(batPath) == previous, "legacy Steam BAT parsed without editing: " + target);
+    }
+}
+finally
+{
+    File.Delete(batPath);
+    scratch.Delete();
+}
+// Grouping changes the presentation only. Every probe has its own ID, result and log line.
+foreach (var (name, count, groups, oldCount) in new[] { ("Off",0,0,0), ("Media",16,4,3), ("Cloud",4,1,4), ("All",23,6,10) })
+{
+    var suiteMode = SteamMode(name);
+    Check((int)Call("ExperimentalStrategyScan", "VisibleCount", suiteMode)! == 15 + groups, $"Autogen {name} visible total");
+    string[] ids = (string[])Call("SteamScan", "KeysFor", suiteMode)!;
+    string[] old = (string[])Call("SteamScan", "LegacyKeys", suiteMode)!;
+    Check(ids.Distinct().Count() == count && old.Length == oldCount && old.All(ids.Contains), $"Steam suite {name} and historical coverage");
+    var config = Activator.CreateInstance(app.GetType("NetFix.Models.ZapretConfig", true)!)!;
+    foreach (var id in ids)
+        Call("SteamScan", "ParseResult", $"[STEAM] {id[5..]} OK 200 22222 0.5 0 1 http", config);
+    var lines = ((IEnumerable<string>)Call("SteamScan", "GroupResults", config, suiteMode)!).ToArray();
+    Check(lines.Length == groups && lines.All(s => !s.Contains('/')) &&
+        (int)Call("SteamScan", "Score", config, suiteMode)! == (count == 0 ? -1 : groups), $"Steam {name} group totals");
+    var display = ((int Passed, int Total))Call("SteamScan", "DisplayCounts", config)!;
+    Check(display == (groups, groups), $"Steam {name} visible counts");
+    if (count > 0)
+    {
+        var mixed = Activator.CreateInstance(config.GetType())!;
+        foreach (var id in ids)
+            Call("SteamScan", "ParseResult", $"[STEAM] {id[5..]} {(id == ids[0] ? "FAIL" : "OK")} 200 22222 0.5 0 1 http", mixed);
+        var partial = ((int Passed, int Total))Call("SteamScan", "DisplayCounts", mixed)!;
+        Check(partial == (groups - 1, groups), $"Steam {name} one failed probe loses one group");
+    }
+    config.GetType().GetProperty("ConfirmedSteamKeys", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(config, old);
+    ((System.Collections.IDictionary)config.GetType().GetProperty("Tests")!.GetValue(config)!).Clear();
+    if (count > oldCount) Check((int)Call("SteamScan", "Score", config, suiteMode)! == -1, "legacy BAT cannot confirm new probes");
+}
 Console.WriteLine($"Passed {passed} checks.");

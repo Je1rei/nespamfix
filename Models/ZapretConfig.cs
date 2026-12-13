@@ -21,21 +21,24 @@ public class ZapretConfig
     public bool IsPartiallyUsable => !IsValid && SuccessCount > 0;
     [System.Text.Json.Serialization.JsonIgnore]
     public int TotalTests => Tests.Count > 0 ? Tests.Count : SuccessCount + ErrorCount;
+    internal int DisplayPassed => Services.SteamScan.DisplayCounts(this).Passed;
+    internal int DisplayTotal => Services.SteamScan.DisplayCounts(this).Total;
     // Generated BAT metadata contains aggregate results only, confirmed twice before saving.
     internal string[] ConfirmedSteamKeys { get; set; } = [];
 
     // The full scan owns the cached counters. Filter only the copy used by the picker.
-    internal ZapretConfig FilterSteam(Func<string, bool> include)
+    internal ZapretConfig FilterSteam(Func<string, bool> include, bool complete = true)
     {
         if (Tests.Count == 0 && ConfirmedSteamKeys.Length != 0)
         {
             var generated = (ZapretConfig)MemberwiseClone();
             generated.ConfirmedSteamKeys = ConfirmedSteamKeys.Where(include).ToArray();
             generated.SuccessCount -= ConfirmedSteamKeys.Length - generated.ConfirmedSteamKeys.Length;
+            generated.IsValid &= complete;
             return generated;
         }
         var hidden = Tests.Where(t => t.Value.TransferOk.HasValue && !include(t.Key)).ToArray();
-        if (hidden.Length == 0) return this;
+        if (hidden.Length == 0 && complete) return this;
         var view = (ZapretConfig)MemberwiseClone();
         view.Tests = new(Tests);
         foreach (var (key, test) in hidden)
@@ -44,7 +47,7 @@ public class ZapretConfig
             if (test.IsSuccess) view.SuccessCount--;
             else view.ErrorCount--;
         }
-        view.IsValid = view.TotalTests > 0 && view.SuccessCount == view.TotalTests && view.ErrorCount == 0;
+        view.IsValid = complete && view.TotalTests > 0 && view.SuccessCount == view.TotalTests && view.ErrorCount == 0;
         return view;
     }
 

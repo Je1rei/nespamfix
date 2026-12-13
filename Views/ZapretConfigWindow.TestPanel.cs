@@ -12,7 +12,7 @@ public partial class ZapretConfigWindow
 {
     private const double TestPanelWidth = 380;
     private const double TestPanelSeconds = 0.32;
-    private const int DefaultTestCount = 12;
+    private const int DefaultTestCount = 15;
 
     private static readonly Color LogGray = NetFix.Services.ThemeService.Rgb(0xA1, 0xA1, 0xAA);
     private static readonly Color LogRed = NetFix.Services.ThemeService.Rgb(0xEF, 0x44, 0x44);
@@ -91,14 +91,14 @@ public partial class ZapretConfigWindow
         int run = ++_singleTestRun;
         _singleTestRunning = true;
         int total = (config is { IsFromMod: false, Tests.Count: > 0 }
-            ? config.Tests.Values.Count(t => !t.TransferOk.HasValue && t.Tls12Status != "N/A")
-            : DefaultTestCount) + SteamScan.CountFor(DisplayMode);
+            ? config.Tests.Values.Count(t => !t.TransferOk.HasValue)
+            : DefaultTestCount) + SteamScan.GroupCount(DisplayMode);
         int done = 0;
 
         TestConfigTitle.Text = config?.DisplayName ?? configToTest;
         TestConfigSub.Text = config is null || config.IsFromMod
             ? "Конфиг из мода"
-            : $"Прошлая проверка: {config.SuccessCount}/{config.TotalTests} · {config.PingText}";
+            : $"Прошлая проверка: {config.DisplayPassed}/{config.DisplayTotal} · {config.PingText}";
         TestLogBox.Document.Blocks.Clear();
         RemoveLegacyServiceBtn.Visibility = Visibility.Collapsed;
         SaveTestResultBtn.Visibility = Visibility.Hidden;
@@ -154,7 +154,8 @@ public partial class ZapretConfigWindow
         if (ZapretConfigService.LastSingleTestResult is { } saved && saved.Name == configToTest && saved.Tests.Count != 0)
         {
             var shown = DisplayResult(saved);
-            result = (shown.IsValid, $"Пройдено тестов: {shown.SuccessCount}/{shown.TotalTests}");
+            total = done = shown.DisplayTotal;
+            result = (shown.IsValid, $"Пройдено тестов: {shown.DisplayPassed}/{shown.DisplayTotal}");
         }
         var accent = result.isWorking ? ColorWorking : LogRed;
         SetTestProgress(result.isWorking ? total : done, total, accent);

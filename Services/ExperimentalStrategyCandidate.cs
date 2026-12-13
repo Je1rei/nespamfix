@@ -5,6 +5,23 @@ namespace NetFix.Services;
 
 internal sealed class ExperimentalStrategyCandidate(string name, string fileSlug, params string[] profiles)
 {
+    private string[]? PreferredHosts { get; init; }
+    private string[]? PreferredProfiles { get; init; }
+    private string[] Profiles => profiles;
+    public bool Combined => PreferredHosts != null;
+
+    public ExperimentalStrategyCandidate Combine(ExperimentalStrategyCandidate other, string[] hosts, string domains)
+    {
+        if (Combined || other.Combined || hosts.Length == 0 || !domains.Split(',').Except(hosts).Any() ||
+            hosts.Except(domains.Split(',')).Any()) throw new ArgumentException("Invalid domain split.");
+        var key = string.Join("|", domains, string.Join(",", hosts), string.Join(" ", profiles), string.Join(" ", other.Profiles));
+        var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..12].ToLowerInvariant();
+        return new ExperimentalStrategyCandidate($"Раздельные правила · {id}", $"split-{id}", profiles)
+        {
+            PreferredHosts = hosts.ToArray(), PreferredProfiles = other.Profiles, Mode = Mode
+        };
+    }
+
     public SteamMode Mode { get; private init; }
     public SteamMode Alternate { get; private init; }
     public string Name => name + (Mode == SteamMode.Off ? "" : $" · Steam ({SteamRules.Label(Mode)})") +
@@ -12,7 +29,8 @@ internal sealed class ExperimentalStrategyCandidate(string name, string fileSlug
     public string FileSlug => fileSlug + (Mode == SteamMode.Off ? "" : $"-steam-{Mode.ToString().ToLowerInvariant()}") +
         (Alternate == SteamMode.Off ? "" : $"-alt-{Alternate.ToString().ToLowerInvariant()}");
     public ExperimentalStrategyCandidate WithSteam(SteamMode mode, SteamMode alternate = SteamMode.Off) =>
-        new(name, fileSlug, profiles) { Mode = mode, Alternate = alternate & mode };
+        new(name, fileSlug, profiles) { Mode = mode, Alternate = alternate & mode,
+            PreferredHosts = PreferredHosts, PreferredProfiles = PreferredProfiles };
 
     // A compact selection from bol-van/zapret2 blockcheck2.d/standard (20, 30, 35, 50).
     private static readonly ExperimentalStrategyCandidate[][] Batches =
@@ -52,11 +70,17 @@ internal sealed class ExperimentalStrategyCandidate(string name, string fileSlug
 
     public static IReadOnlyList<ExperimentalStrategyCandidate> Generate(int batch = 0) => Batches[batch];
 
+    private static string[] Rule(string domains, string[] methods) =>
+    [
+        "--filter-tcp=443", "--filter-l7=tls", $"--hostlist-domains={domains}", "--payload=tls_client_hello",
+        .. methods.Select(profile => $"--lua-desync={profile}"),
+    ];
+
     private string[] Arguments(string domains) =>
     [
         "--wf-tcp-out=443", @"--lua-init=@..\lua\zapret-lib.lua", @"--lua-init=@..\lua\zapret-antidpi.lua",
-        "--filter-tcp=443", "--filter-l7=tls", $"--hostlist-domains={domains}", "--payload=tls_client_hello",
-        .. profiles.Select(profile => $"--lua-desync={profile}"),
+        .. (PreferredHosts == null ? Rule(domains, profiles) : Rule(string.Join(",", PreferredHosts), PreferredProfiles!)
+            .Append("--new").Concat(Rule(string.Join(",", domains.Split(',').Except(PreferredHosts)), profiles))),
     ];
 
     public ProcessStartInfo CreateStart(string root, string domains, bool dryRun = false)

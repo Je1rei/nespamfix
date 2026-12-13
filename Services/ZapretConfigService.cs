@@ -214,12 +214,12 @@ public class ZapretConfigService
             {
                 if (currentConfig != null)
                 {
-                    SteamScan.Complete(currentConfig);
-                    var successCount = currentConfig.SuccessCount;
-                    var totalCount = currentConfig.Tests.Count;
+                    steamScan.Complete(currentConfig);
+                    var successCount = currentConfig.DisplayPassed;
+                    var totalCount = currentConfig.DisplayTotal;
                     var failedTests = totalCount - successCount;
 
-                    currentConfig.IsValid = currentConfig.ErrorCount == 0 && currentConfig.SuccessCount == totalCount && totalCount > 0;
+                    currentConfig.IsValid = currentConfig.ErrorCount == 0 && currentConfig.SuccessCount == currentConfig.Tests.Count && totalCount > 0;
 
                     if (currentConfig.IsValid)
                     {
@@ -238,7 +238,7 @@ public class ZapretConfigService
                     else
                     {
                         onProgress?.Invoke($"[HEADER]❌ {currentConfig.Name} - НЕРАБОЧИЙ[/HEADER]");
-                        onProgress?.Invoke($"   🔹 Протестировано: {successCount}/{totalCount}, Не работает: {failedTests} сайтов");
+                        onProgress?.Invoke($"   🔹 Протестировано: {successCount}/{totalCount}, Не пройдено: {failedTests}");
                         onProgress?.Invoke("");
                     }
 
@@ -267,7 +267,7 @@ public class ZapretConfigService
                 return;
             }
 
-            if (currentConfig != null && SteamScan.Record(line, currentConfig, onProgress)) return;
+            if (currentConfig != null && steamScan.Record(line, currentConfig)) return;
             var testMatch = TestLineRegex.Match(line);
             if (testMatch.Success && currentConfig != null)
             {
@@ -374,7 +374,7 @@ public class ZapretConfigService
 
         if (currentConfig != null)
         {
-            SteamScan.Complete(currentConfig);
+            steamScan.Complete(currentConfig);
             var totalCountEnd = currentConfig.Tests.Count;
             currentConfig.IsValid = currentConfig.ErrorCount == 0 && currentConfig.SuccessCount == totalCountEnd && totalCountEnd > 0;
             if (currentConfig.IsValid || currentConfig.IsPartiallyUsable)
@@ -497,7 +497,7 @@ public class ZapretConfigService
                     return;
                 }
 
-                if (SteamScan.Record(line, currentConfig, onProgress)) return;
+                if (steamScan.Record(line, currentConfig)) return;
                 var testMatch = TestLineRegex.Match(line);
                 if (testMatch.Success)
                 {
@@ -596,12 +596,12 @@ public class ZapretConfigService
 
             if (currentConfig != null && foundTargetConfig)
             {
-                SteamScan.Complete(currentConfig);
+                steamScan.Complete(currentConfig);
                 currentConfig.IsValid = currentConfig.ErrorCount == 0 && currentConfig.SuccessCount == currentConfig.Tests.Count && currentConfig.Tests.Count > 0;
                 LastSingleTestResult = currentConfig;
 
-                var successCount = currentConfig.SuccessCount;
-                var totalCount = currentConfig.Tests.Count;
+                var successCount = currentConfig.DisplayPassed;
+                var totalCount = currentConfig.DisplayTotal;
                 var failedTests = totalCount - successCount;
 
                 if (currentConfig.IsValid)
@@ -613,7 +613,7 @@ public class ZapretConfigService
                 else
                 {
                     onProgress?.Invoke($"[HEADER]❌ {currentConfig.Name} - НЕРАБОЧИЙ[/HEADER]");
-                    onProgress?.Invoke($"   🔹 Протестировано: {successCount}/{totalCount}, Не работает: {failedTests} сайтов");
+                    onProgress?.Invoke($"   🔹 Протестировано: {successCount}/{totalCount}, Не пройдено: {failedTests}");
                     return (false, $"Конфиг не проходит все тесты. Пройдено {successCount}/{totalCount}");
                 }
             }
@@ -902,7 +902,7 @@ public class ZapretConfigService
             if (state != 2) return "";
             var result = args.ToString();
             var alternate = SteamMode.Off;
-            // Generated BAT files work standalone. Replace only the exact profiles emitted by this build.
+            // Only replace recognized Nespamfix profiles. The standalone BAT remains unchanged.
             var marker = lines.FirstOrDefault(l => l.StartsWith(SteamRules.GeneratedMarker, StringComparison.Ordinal));
             if (marker != null && GeneratedZapretStrategies.IsGeneratedName(Path.GetFileName(configPath)))
             {
@@ -910,10 +910,7 @@ public class ZapretConfigService
                 if (parts.Length != 2 || !Enum.TryParse<SteamMode>(parts[0], out var saved) || !Enum.IsDefined(saved) ||
                     saved == SteamMode.Off || !Enum.TryParse(parts[1], out alternate) || (alternate & ~saved) != 0)
                     throw new InvalidDataException("Неверная отметка Steam в сгенерированном конфиге.");
-                var embedded = SteamRules.Profiles(saved, false, alternate);
-                if (!result.Contains(embedded, StringComparison.Ordinal))
-                    throw new InvalidDataException("Правила Steam в сгенерированном конфиге изменились. Запустите автогенерацию заново.");
-                result = result.Replace(embedded, "");
+                result = SteamRules.RemoveGeneratedProfiles(result, saved, alternate);
             }
             result = SteamRules.Apply(result, steamTest ?? SteamRules.GetMode(zapretDir), steamTest.HasValue, alternate);
             if (quoteForService)

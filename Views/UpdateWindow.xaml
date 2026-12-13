@@ -114,15 +114,19 @@
 
                 <Grid Margin="0,22,0,0" Height="28">
                     <Button x:Name="WhatsNewLink" Style="{StaticResource TextLinkButton}" HorizontalAlignment="Left" VerticalAlignment="Center"
-                            Visibility="Collapsed" Click="WhatsNewLink_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Что нового" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <Viewbox Width="13" Height="13" Margin="6,0,0,0" VerticalAlignment="Center">
-                                <Path Data="{StaticResource LucideExternalLink}" Width="24" Height="24"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                            </Viewbox>
-                        </StackPanel>
+                            Visibility="Collapsed" Click="WhatsNewLink_Click" Content="Что нового">
+                        <Button.ContentTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <Viewbox Width="13" Height="13" Margin="6,0,0,0" VerticalAlignment="Center">
+                                        <Path Data="{StaticResource LucideExternalLink}" Width="24" Height="24"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Viewbox>
+                                </StackPanel>
+                            </DataTemplate>
+                        </Button.ContentTemplate>
                     </Button>
                     <StackPanel x:Name="ButtonPanel" Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="PrimaryBtn" Style="{StaticResource PillButton}" MinWidth="112" Margin="0,0,8,0" Click="PrimaryBtn_Click"/>

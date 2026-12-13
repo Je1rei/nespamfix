@@ -11,7 +11,9 @@ internal static class SteamRules
     internal const string GeneratedMarker = "rem Nespamfix Steam: ";
     internal const string Cloud = "steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com";
     internal const string Sample = "amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com";
-    internal const string Images = "steamstatic.com,steamusercontent.com";
+    private const string LegacyImages = "steamstatic.com,steamusercontent.com";
+    internal const string Images = LegacyImages +
+        ",media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net";
     private static string Flag(string root) => Path.Combine(root, "utils", "steam.enabled");
 
     internal static string Label(SteamMode mode) => mode switch
@@ -91,6 +93,26 @@ internal static class SteamRules
         if (args.Contains("--name=SteamCloudDUB ")) mode &= ~SteamMode.Cloud;
         if (args.Contains("--name=SteamImages ")) mode &= ~SteamMode.Media;
         return args.Insert(at, Profiles(mode, testing, alternate, cloudImport, imagesImport));
+    }
+
+    // Older generated BATs include the exact previous domain list. Leave the file and its metrics intact.
+    internal static string RemoveGeneratedProfiles(string args, SteamMode saved, SteamMode alternate)
+    {
+        string embedded = Profiles(saved, false, alternate);
+        int start = args.IndexOf(embedded, StringComparison.Ordinal);
+        if (start < 0 && saved.HasFlag(SteamMode.Media))
+        {
+            embedded = embedded.Replace(Images, LegacyImages, StringComparison.Ordinal);
+            start = args.IndexOf(embedded, StringComparison.Ordinal);
+        }
+        if (start < 0 || (start > 0 && args[start - 1] != ' '))
+            throw new InvalidDataException("Правила Steam в сгенерированном конфиге изменились. Запустите автогенерацию заново.");
+
+        string remaining = args.Remove(start, embedded.Length);
+        if (remaining.Contains("--name=SteamImages ", StringComparison.Ordinal) ||
+            remaining.Contains("--name=SteamCloudDUB ", StringComparison.Ordinal))
+            throw new InvalidDataException("В сгенерированном конфиге повторяются правила Steam.");
+        return remaining;
     }
 
     internal static string Profiles(SteamMode mode, bool testing, SteamMode alternate,

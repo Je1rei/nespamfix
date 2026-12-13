@@ -360,8 +360,8 @@ public partial class ZapretConfigWindow : Window
 
             var displayed = configs.Select(DisplayResult).ToList();
             var best = displayed.Where(c => c.IsValid).OrderBy(c => c.PingSortKey).ToList();
-            var partial = displayed.Where(c => c.IsPartiallyUsable).OrderByDescending(c => c.SuccessCount).ThenBy(c => c.PingSortKey).ToList();
-            int steamPassed = configs.Count(c => SteamScan.Score(c, DisplayMode) == SteamScan.CountFor(DisplayMode));
+            var partial = displayed.Where(c => c.IsPartiallyUsable).OrderByDescending(c => c.DisplayPassed).ThenBy(c => c.PingSortKey).ToList();
+            int steamPassed = configs.Count(c => SteamScan.Score(c, DisplayMode) == SteamScan.GroupCount(DisplayMode));
             string steamSummary = configs.Any(c => SteamScan.Score(c, DisplayMode) >= 0)
                 ? $"Все проверки Steam прошли: {steamPassed}. В списке есть сортировка «По Steam».\n\n"
                 : "";

@@ -137,57 +137,65 @@ public partial class MainWindow
         glow.SetActive(running || needsUpdate);
     }
 
-    private void ApplyServicesVersionInfo(bool checkFailed, string zapretCurrent, bool zapretNeedsUpdate, string zapretLatest,
-        string tgWsProxyCurrent, bool tgWsProxyNeedsUpdate, string tgWsProxyLatest)
-    {
-        if (!checkFailed)
-        {
-            ServicesZapretVersion.Text = FormatInstalledVersion(zapretCurrent);
-            ServicesTgWsVersion.Text = FormatInstalledVersion(tgWsProxyCurrent);
-        }
+    private bool _componentsChecked, _componentCheckFailed, _servicesChecking;
 
-        _zapretGlowUpdate = !checkFailed && zapretNeedsUpdate;
-        _tgWsGlowUpdate = !checkFailed && tgWsProxyNeedsUpdate;
+    private void ApplyServicesVersionInfo(bool checkFailed, string zapretCurrent, bool zapretNeedsUpdate,
+        string tgWsProxyCurrent, bool tgWsProxyNeedsUpdate)
+    {
+        _componentsChecked = true;
+        _componentCheckFailed = checkFailed;
+        if (!checkFailed || zapretCurrent.Length > 0) ServicesZapretVersion.Text = FormatInstalledVersion(zapretCurrent);
+        if (!checkFailed || tgWsProxyCurrent.Length > 0) ServicesTgWsVersion.Text = FormatInstalledVersion(tgWsProxyCurrent);
+        _zapretGlowUpdate = zapretNeedsUpdate;
+        _tgWsGlowUpdate = tgWsProxyNeedsUpdate;
         RefreshServiceGlows();
 
-        string zapretNew = TrimVersionPrefix(zapretLatest);
-        string tgWsNew = TrimVersionPrefix(tgWsProxyLatest);
+        ComponentsUpdateLabel.Text = zapretNeedsUpdate && tgWsProxyNeedsUpdate
+            ? "Zapret и TgWsProxy" : zapretNeedsUpdate ? "Zapret" : "TgWsProxy";
+        ComponentUpdateRow.Visibility = zapretNeedsUpdate || tgWsProxyNeedsUpdate ? Visibility.Visible : Visibility.Collapsed;
+        RenderServicesUpdate();
+    }
 
-        (string iconKey, string title, string note, bool canUpdate) = (checkFailed, zapretNeedsUpdate, tgWsProxyNeedsUpdate) switch
+    private void RenderServicesUpdate()
+    {
+        bool appAvailable = _appRelease?.HasUpdate == true;
+        bool appFailed = _appRelease is { Error.Length: > 0 };
+        bool componentsAvailable = _zapretGlowUpdate || _tgWsGlowUpdate;
+        const string all = "Nespamfix, Zapret и TgWsProxy";
+        var (icon, title, note) = (_servicesChecking, appAvailable, appFailed || _componentCheckFailed, componentsAvailable) switch
         {
-            (true, _, _) => ("LucideCircleAlert", "Не удалось проверить", "Нет ответа от GitHub", false),
-            (_, true, true) => ("LucideCircleArrowDown", "Доступны обновления", $"Zapret {zapretNew}, TgWsProxy {tgWsNew}", true),
-            (_, true, false) => ("LucideCircleArrowDown", $"Доступна Zapret {zapretNew}", $"Сейчас {TrimVersionPrefix(zapretCurrent)}", true),
-            (_, false, true) => ("LucideCircleArrowDown", $"Доступна TgWsProxy {tgWsNew}", $"Сейчас {TrimVersionPrefix(tgWsProxyCurrent)}", true),
-            _ => ("LucideCircleCheck", "Всё обновлено", "Стоят последние версии", false)
+            (true, _, _, _) => ("LucideRefreshCw", "Проверяю обновления…", all),
+            (_, true, _, _) => ("LucideCircleArrowDown", "Обновление Nespamfix", _componentCheckFailed ? "Компоненты не проверены" : "Проверить и открыть"),
+            (_, _, true, _) => ("LucideCircleAlert", "Не удалось проверить", appFailed && _componentCheckFailed ? all : appFailed ? "Nespamfix" : "Компоненты"),
+            (_, _, _, true) => ("LucideCircleArrowDown", "Есть обновления", "Проверить ещё раз"),
+            _ when _appRelease == null || !_componentsChecked => ("LucideRefreshCw", "Проверить обновления", all),
+            _ => ("LucideCircleCheck", "Всё обновлено", "Проверить ещё раз")
         };
 
-        ServicesUpdateIcon.Data = (Geometry)FindResource(iconKey);
-        ServicesUpdateIcon.Stroke = canUpdate ? ServicesUpdateAccentBrush : ServicesUpdateMutedBrush;
+        ServicesUpdateIcon.Data = (Geometry)FindResource(icon);
+        ServicesUpdateIcon.Stroke = appAvailable || componentsAvailable ? ServicesUpdateAccentBrush : ServicesUpdateMutedBrush;
         ServicesUpdateText.Text = title;
         ServicesUpdateNote.Text = note;
-        UpdateComponentsBtn.Visibility = canUpdate ? Visibility.Visible : Visibility.Collapsed;
-        ServicesRecheckBtn.Visibility = canUpdate ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void ServicesRecheckBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (!ServicesRecheckBtn.IsEnabled) return;
-
-        ServicesRecheckBtn.IsEnabled = false;
-        ServicesUpdateText.Text = "Проверяю обновления…";
-        ServicesUpdateNote.Text = "Zapret и TgWsProxy";
-        var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever, SpeedRatio = 1 };
+        if (_servicesChecking || _appUpdateBusy || _exitInProgress) return;
+        _servicesChecking = true;
+        RenderServicesUpdate();
+        var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
         ServicesRecheckSpin.BeginAnimation(RotateTransform.AngleProperty, spin);
         try
         {
-            await UpdateVersionStatusAsync();
+            await Task.WhenAll(UpdateVersionStatusAsync(), RunAppUpdateAsync(confirmShownVersion: false));
         }
         finally
         {
             ServicesRecheckSpin.BeginAnimation(RotateTransform.AngleProperty, null);
             ServicesRecheckSpin.Angle = 0;
-            ServicesRecheckBtn.IsEnabled = true;
+            _servicesChecking = false;
+            ServicesRecheckBtn.IsEnabled = !_appUpdateBusy;
+            RenderServicesUpdate();
         }
     }
 

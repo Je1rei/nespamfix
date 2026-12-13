@@ -257,6 +257,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SettingsAppVersionText.Text = $"Nespamfix {AppVersion.Current}";
         SoundService.Initialize(_settings.UiSoundsEnabled, _settings.UiSoundsVolume, _settings.UiSoundPack, _settings.UiSoundChoices);
         SoundService.PanelsSwoosh = _settings.UiPanelsSwoosh;
         SoundService.MuteClick(FixBtn);
@@ -3222,8 +3223,11 @@ public partial class MainWindow : Window
         }
     }
 
+    private int _versionStatusId;
+
     private async Task UpdateVersionStatusAsync()
     {
+        int id = ++_versionStatusId;
         AppendLog(UpdateSearchText, activityOnly: true, updateSearch: true);
         try
         {
@@ -3241,8 +3245,15 @@ public partial class MainWindow : Window
             TgWsProxyVersionIcon.Visibility = Visibility.Collapsed;
 
             var versionInfo = await GetDetailedVersionInfoAsync();
-            ApplyServicesVersionInfo(false, versionInfo.zapretCurrent, versionInfo.zapretNeedsUpdate, versionInfo.zapretLatest,
-                versionInfo.tgWsProxyCurrent, versionInfo.tgWsProxyNeedsUpdate, versionInfo.tgWsProxyLatest);
+            if (id != _versionStatusId)
+            {
+                AppendLog("Проверка компонентов завершена", activityOnly: true, updateSearch: false);
+                return;
+            }
+            bool unavailable = (versionInfo.zapretCurrent.Length > 0 && versionInfo.zapretLatest.Length == 0) ||
+                               (versionInfo.tgWsProxyCurrent.Length > 0 && versionInfo.tgWsProxyLatest.Length == 0);
+            ApplyServicesVersionInfo(unavailable, versionInfo.zapretCurrent, versionInfo.zapretNeedsUpdate,
+                versionInfo.tgWsProxyCurrent, versionInfo.tgWsProxyNeedsUpdate);
 
             if (versionInfo.allUpToDate)
             {
@@ -3310,10 +3321,11 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppendLog("Не удалось проверить обновления компонентов", "warn", activityOnly: true, updateSearch: false);
+            if (id != _versionStatusId) return;
             VersionStatusIcon.Data = Geometry.Parse("M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z");
             VersionStatusIcon.Fill = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
             VersionStatusTitle.Text = "Не удалось проверить";
-            ApplyServicesVersionInfo(true, "", false, "", "", false, "");
+            ApplyServicesVersionInfo(true, "", false, "", false);
             VersionStatusTitle.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
 
             ZapretVersionText.Text = "-";
@@ -5763,23 +5775,26 @@ public partial class MainWindow : Window
         AppendLog(UpdateSearchText, activityOnly: true, updateSearch: true);
         try
         {
-            var (hasUpdate, newVersion, downloadUrl, error) = await NetFix.Services.UpdateService.CheckAsync();
-            if (!string.IsNullOrEmpty(error))
+            int id = ++_appCheckId;
+            var result = await UpdateService.CheckLatestAsync();
+            if (id != _appCheckId || _appUpdateBusy || _exitInProgress)
+            {
+                AppendLog("Проверка Nespamfix завершена", activityOnly: true, updateSearch: false);
+                return;
+            }
+            if (result.Error.Length > 0)
                 AppendLog("Не удалось проверить обновления Nespamfix", "warn", activityOnly: true, updateSearch: false);
-            else if (hasUpdate && !string.IsNullOrEmpty(newVersion))
-                AppendLog($"Найдено обновление Nespamfix {newVersion}", "update", activityOnly: true, updateSearch: false);
+            else if (result.HasUpdate)
+                AppendLog($"Найдено обновление Nespamfix {result.Version}", "update", activityOnly: true, updateSearch: false);
             else
                 AppendLog("Установлена актуальная версия Nespamfix", "ok", activityOnly: true, updateSearch: false);
             updateActivityFinished = true;
-            ShowStartupUpdateResultInSettings(hasUpdate, newVersion, downloadUrl, error);
-            if (_settings.AutoUpdates && !_exitInProgress && hasUpdate && !string.IsNullOrEmpty(newVersion) &&
-                !string.IsNullOrEmpty(downloadUrl))
+            ApplyAppRelease(result);
+            if (_settings.AutoUpdates && result.HasUpdate)
             {
-                var window = new NetFix.Views.UpdateWindow();
-                window.Owner = this;
-                window.ReduceMotion = _settings.MaxPerformance;
-                window.InitWithUpdate(newVersion, downloadUrl);
-                window.ShowDialog();
+                SetAppBusy(true);
+                try { ShowAppOffer(result, verifyOnOpen: false); }
+                finally { SetAppBusy(false); }
             }
         }
         catch (Exception ex)

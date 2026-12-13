@@ -130,45 +130,61 @@ public partial class UpdateWindow : Window
         _state = UpdateState.DownloadError;
         SetStatus("LucideCircleAlert", ErrorColor,
             "Не удалось скачать обновление",
-            "Проверьте интернет, выключите VPN и попробуйте ещё раз.");
+            "Проверьте подключение и повторите загрузку. Подробности есть в журнале Nespamfix.");
         HideProgress();
         ShowVersions(SuccessColor);
         SetButtons("Попробовать снова", "Отмена");
     }
 
-    private async Task CheckWithRetriesAsync()
+    internal void VerifyOfferOnOpen()
     {
-        const int maxAttempts = 3;
-
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            if (_state != UpdateState.Checking) return;
-
-            StatusText.Text = attempt == 1
-                ? "Подключаюсь к GitHub…"
-                : $"Подключаюсь к GitHub, попытка {attempt} из {maxAttempts}…";
-
-            var (hasUpdate, newVersion, downloadUrl, error) = await UpdateService.CheckAsync();
-            if (_state != UpdateState.Checking) return;
-
-            if (string.IsNullOrEmpty(error) && !string.IsNullOrEmpty(newVersion))
-            {
-                if (hasUpdate)
-                    ShowUpdateAvailableState(newVersion, downloadUrl);
-                else
-                    ShowUpToDateState();
-                return;
-            }
-
-            if (attempt < maxAttempts)
-                await Task.Delay(1500);
-        }
-
-        if (_state == UpdateState.Checking)
-            ShowErrorState();
+        ShowCheckingState();
+        Loaded += VerifyOnLoad;
     }
 
-    private async Task DownloadAsync()
+    private async void VerifyOnLoad(object sender, RoutedEventArgs e)
+    {
+        Loaded -= VerifyOnLoad;
+        await CheckWithRetriesAsync(confirm: true);
+    }
+
+    private async Task CheckWithRetriesAsync(bool confirm = false)
+    {
+        var token = _downloadCancellation.Token;
+        try
+        {
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                if (_state != UpdateState.Checking || token.IsCancellationRequested) return;
+                StatusText.Text = attempt == 1
+                    ? "Проверяю последнюю версию на GitHub…"
+                    : $"Подключаюсь к GitHub, попытка {attempt} из 3…";
+                var fresh = await UpdateService.CheckLatestAsync(token);
+                if (_state != UpdateState.Checking || token.IsCancellationRequested) return;
+                if (fresh.Error.Length > 0 && attempt < 3)
+                {
+                    await Task.Delay(1500, token);
+                    continue;
+                }
+
+                if (Owner is MainWindow main) main.ApplyAppRelease(fresh);
+                if (fresh.Error.Length > 0) ShowErrorState();
+                else if (!fresh.HasUpdate) ShowUpToDateState();
+                else if (confirm && fresh.Matches(_downloadUrl)) await DownloadAsync(fresh);
+                else
+                {
+                    string previous = _newVersion;
+                    ShowUpdateAvailableState(fresh.Version, fresh.Url);
+                    if (previous.Length > 0 && previous != fresh.Version)
+                        StatusText.Text = $"Вместо {previous} теперь доступна {fresh.Version}. Установить эту версию и перезапустить Nespamfix?";
+                }
+                return;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private async Task DownloadAsync(UpdateService.ReleaseCheck fresh)
     {
         ShowDownloadingState();
         try
@@ -177,8 +193,17 @@ public partial class UpdateWindow : Window
             _speedSampleBytes = 0;
             _speedSampleMs = 0;
             _bytesPerSecond = 0;
-            var download = await UpdateService.DownloadVerifiedAsync(_downloadUrl, null, _downloadCancellation.Token,
-                (downloaded, total) => Dispatcher.Invoke(() => ReportBytes(downloaded, total)));
+            var download = await UpdateService.DownloadVerifiedAsync(fresh, _downloadUrl, null, _downloadCancellation.Token,
+                (downloaded, total) => Dispatcher.InvokeAsync(() => ReportBytes(downloaded, total)),
+                status => Dispatcher.InvokeAsync(() =>
+                {
+                    if (_state != UpdateState.Downloading) return;
+                    StatusText.Text = status;
+                    ProgressSpeed.Text = "";
+                    _bytesPerSecond = 0;
+                    _speedSampleMs = _speedClock.ElapsedMilliseconds;
+                    _speedSampleBytes = -1;
+                }));
             _downloadedArchive = download.Path;
             _state = UpdateState.Downloaded;
             HideProgress();
@@ -214,7 +239,8 @@ public partial class UpdateWindow : Window
                 break;
             case UpdateState.Available:
             case UpdateState.DownloadError:
-                await DownloadAsync();
+                ShowCheckingState();
+                await CheckWithRetriesAsync(confirm: true);
                 break;
             case UpdateState.UpToDate:
                 Close();
@@ -299,6 +325,12 @@ public partial class UpdateWindow : Window
         if (_state != UpdateState.Downloading) return;
 
         long now = _speedClock.ElapsedMilliseconds;
+        if (_speedSampleBytes < 0 || downloaded < _speedSampleBytes)
+        {
+            _speedSampleMs = now;
+            _speedSampleBytes = downloaded;
+            _bytesPerSecond = 0;
+        }
         long deltaMs = now - _speedSampleMs;
         if (deltaMs >= 150)
         {
@@ -312,8 +344,9 @@ public partial class UpdateWindow : Window
             SetProgress((double)downloaded / total);
 
         ProgressDetails.Visibility = Visibility.Visible;
+        string percent = downloaded > 0 && downloaded * 100 < total ? "<1%" : $"{downloaded * 100 / Math.Max(1, total)}%";
         ProgressAmount.Text = total > 0
-            ? $"{Math.Floor(downloaded * 100.0 / total)}%  ·  {FormatMegabytes(downloaded)} из {FormatMegabytes(total)} МБ"
+            ? $"{percent}  ·  {FormatMegabytes(downloaded)} из {FormatMegabytes(total)} МБ"
             : $"{FormatMegabytes(downloaded)} МБ";
         if (_bytesPerSecond <= 0)
         {

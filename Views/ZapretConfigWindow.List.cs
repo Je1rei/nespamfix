@@ -45,7 +45,9 @@ public partial class ZapretConfigWindow
 
     private SteamMode _steamMode;
     private SteamMode DisplayMode => IncludeSteam.IsChecked == true ? _steamMode : SteamMode.Off;
-    private ZapretConfig DisplayResult(ZapretConfig config) => config.FilterSteam(key => SteamScan.Includes(DisplayMode, key));
+    private ZapretConfig DisplayResult(ZapretConfig config) => config.FilterSteam(
+        key => SteamScan.Includes(DisplayMode, key),
+        config.IsFromMod || DisplayMode == SteamMode.Off || SteamScan.Score(config, DisplayMode) >= 0);
 
     private void IncludeSteam_Click(object sender, RoutedEventArgs e)
     {
@@ -201,7 +203,7 @@ public partial class ZapretConfigWindow
         if (!current.IsFromMod)
         {
             parts.Add(current.PingText);
-            parts.Add($"{current.SuccessCount}/{current.TotalTests}");
+            parts.Add($"{current.DisplayPassed}/{current.DisplayTotal}");
         }
         string? tested = LastTestedText();
         if (tested is not null) parts.Add(tested);
@@ -319,8 +321,8 @@ public partial class ZapretConfigWindow
         var ordered = source.OrderByDescending(c => favorites.Contains(c.Name));
         ordered = _sort switch
         {
-            ConfigSort.Tests => ordered.ThenByDescending(c => c.IsFromMod ? -1 : c.SuccessCount).ThenBy(c => c.PingSortKey),
-            ConfigSort.Steam => ordered.ThenByDescending(c => SteamScan.Score(c, DisplayMode)).ThenByDescending(c => c.SuccessCount).ThenBy(c => c.PingSortKey),
+            ConfigSort.Tests => ordered.ThenByDescending(c => c.IsFromMod ? -1 : c.DisplayPassed).ThenBy(c => c.PingSortKey),
+            ConfigSort.Steam => ordered.ThenByDescending(c => SteamScan.Score(c, DisplayMode)).ThenByDescending(c => c.DisplayPassed).ThenBy(c => c.PingSortKey),
             ConfigSort.Name => ordered.ThenBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase),
             _ => ordered.ThenByDescending(c => c.IsValid || c.IsFromMod || c.IsGenerated).ThenBy(c => c.IsFromMod ? int.MaxValue : c.PingSortKey)
         };
@@ -451,8 +453,10 @@ public partial class ZapretConfigWindow
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(NameIndent, 0, 8, 0), Children = { nameRow } };
         string? subtitle = ConfigSubtitle(config);
         int score = SteamScan.Score(config, DisplayMode);
-        if (score >= 0)
-            subtitle = $"Steam {score}/{SteamScan.CountFor(DisplayMode)}" + (subtitle is null ? "" : $" · {subtitle}");
+        if (score < 0 && DisplayMode != SteamMode.Off && !config.IsFromMod)
+            subtitle = "Steam · нужна проверка";
+        else if (score >= 0)
+            subtitle = $"Steam {score}/{SteamScan.GroupCount(DisplayMode)}" + (subtitle is null ? "" : $" · {subtitle}");
         if (subtitle is not null)
         {
             texts.Children.Add(new TextBlock
@@ -467,6 +471,7 @@ public partial class ZapretConfigWindow
 
         var status = config.IsGenerated ? Badge("Автогенерация", ColorWorking)
             : config.IsFromMod ? Badge("Мод", ColorNeutral)
+            : score < 0 && DisplayMode != SteamMode.Off ? Badge("Нет данных", ColorNeutral)
             : config.IsValid ? Badge("Работает", ColorWorking)
             : Badge("Частично", ColorPartial);
         status.HorizontalAlignment = HorizontalAlignment.Center;
@@ -474,12 +479,13 @@ public partial class ZapretConfigWindow
         var ping = CellText(config.IsFromMod || config.AveragePing <= 0 ? "-" : $"{config.AveragePing} мс");
         if (config.IsGenerated && config.Tests.Count == 0 && config.AveragePing > 0)
             ping.ToolTip = "Среднее время ответа HTTPS в повторной проверке";
-        var tests = CellText(config.IsFromMod || config.IsGenerated && config.TotalTests == 0 ? "-" : $"{config.SuccessCount}/{config.TotalTests}");
+        var tests = CellText(config.IsFromMod || config.IsGenerated && config.DisplayTotal == 0 ? "-" : $"{config.DisplayPassed}/{config.DisplayTotal}");
 
-        var steam = config.Tests.Values.Where(t => t.TransferOk.HasValue).ToList();
-        if (steam.Count > 0)
-            tests.ToolTip = $"Проверка Steam · {config.SteamRulesTested ?? "режим неизвестен"}\n" +
-                string.Join("\n", steam.Select(t => $"{(t.IsSuccess ? "✓" : "×")} {t.ServiceName} · {t.TransferDetails}"));
+        var groups = SteamScan.GroupResults(config, DisplayMode).ToArray();
+        if (DisplayMode != SteamMode.Off && !config.IsFromMod)
+            tests.ToolTip = (score < 0 ? "Набор проверок изменился. Проверьте конфиг заново." :
+                $"Проверка Steam · {SteamRules.Label(DisplayMode)}") +
+                (groups.Length > 0 ? "\n" + string.Join("\n", groups) : "");
 
         var more = new Button
         {

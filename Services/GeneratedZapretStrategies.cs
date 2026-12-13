@@ -14,7 +14,7 @@ internal static class GeneratedZapretStrategies
 
     private const string MetricsHeader = "rem Nespamfix Autogen Metrics: ";
 
-    public static async Task<string> SaveAsync(string script, string displayName, string fileSlug, int averagePing, int passed, int total)
+    public static async Task<string> SaveAsync(string script, string displayName, string fileSlug, int averagePing, int passed, int total, SteamMode mode)
     {
         var root = ZapretPaths.RootV2;
         if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
@@ -23,7 +23,7 @@ internal static class GeneratedZapretStrategies
         var id = ScriptId(script);
         var name = $"{Prefix}{fileSlug}.bat";
         if (!IsGeneratedName(name)) throw new IOException("Недопустимое имя стратегии автогенерации.");
-        var metrics = FormattableString.Invariant($"{id}|{averagePing}|{passed}|{total}");
+        var metrics = FormattableString.Invariant($"{id}|{averagePing}|{passed}|{total}|{string.Join(",", SteamScan.KeysFor(mode))}");
         var target = Path.Combine(root, name);
         var temporary = Path.Combine(root, $"{name}.{Guid.NewGuid():N}.tmp");
         try
@@ -75,19 +75,25 @@ internal static class GeneratedZapretStrategies
                 var name = Path.GetFileName(path);
                 int ping = 0, passed = 0, total = 0;
                 var steam = SteamMode.Off;
+                string[] confirmedKeys = [];
                 if (name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
                 {
                     if (reader.ReadLine() is not { } metrics || !metrics.StartsWith(MetricsHeader, StringComparison.Ordinal)) continue;
                     var values = metrics[MetricsHeader.Length..].Split('|');
                     var script = reader.ReadToEnd();
-                    if (values.Length != 4 || !values[0].Equals(ScriptId(script), StringComparison.OrdinalIgnoreCase)
+                    if (values.Length is not (4 or 5) || !values[0].Equals(ScriptId(script), StringComparison.OrdinalIgnoreCase)
                         || !int.TryParse(values[1], NumberStyles.None, CultureInfo.InvariantCulture, out ping)
                         || !int.TryParse(values[2], NumberStyles.None, CultureInfo.InvariantCulture, out passed)
                         || !int.TryParse(values[3], NumberStyles.None, CultureInfo.InvariantCulture, out total)
                         || total == 0 || passed > total) continue;
                     if (script.StartsWith(SteamRules.GeneratedMarker, StringComparison.Ordinal) &&
                         (!Enum.TryParse(script[SteamRules.GeneratedMarker.Length..].Split(' ')[0], out steam) ||
-                         !Enum.IsDefined(steam) || passed != total || total <= SteamScan.CountFor(steam))) continue;
+                         !Enum.IsDefined(steam) || passed != total)) continue;
+                    // Four fields identify the original ten-probe suite. Never grant unmeasured checks.
+                    confirmedKeys = values.Length == 4 ? SteamScan.LegacyKeys(steam) :
+                        values[4].Split(',', StringSplitOptions.RemoveEmptyEntries);
+                    if (total <= confirmedKeys.Length || confirmedKeys.Distinct().Count() != confirmedKeys.Length ||
+                        confirmedKeys.Any(key => !SteamScan.Includes(steam, key))) continue;
                 }
                 else if (!name.Equals($"{LegacyPrefix}{ScriptId(reader.ReadToEnd())}.bat", StringComparison.OrdinalIgnoreCase))
                 {
@@ -103,7 +109,7 @@ internal static class GeneratedZapretStrategies
                     existing.IsGenerated = true;
                     if (existing.Tests.Count == 0 && total > 0)
                     {
-                        existing.ConfirmedSteamKeys = SteamScan.KeysFor(steam);
+                        existing.ConfirmedSteamKeys = confirmedKeys;
                         existing.AveragePing = ping;
                         existing.SuccessCount = passed;
                         existing.ErrorCount = total - passed;
@@ -116,7 +122,7 @@ internal static class GeneratedZapretStrategies
                     Name = name,
                     CustomName = marker[Header.Length..],
                     IsGenerated = true,
-                    ConfirmedSteamKeys = SteamScan.KeysFor(steam),
+                    ConfirmedSteamKeys = confirmedKeys,
                     AveragePing = ping,
                     SuccessCount = passed,
                     ErrorCount = total - passed,

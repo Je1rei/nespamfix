@@ -435,65 +435,75 @@ public partial class MainWindow
         DonateHeartScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
     }
 
-    private string? _appUpdateUrl;
-    private string? _appUpdateArchivePath;
+    private UpdateService.ReleaseCheck? _appRelease;
     private bool _appUpdateBusy;
+    private int _appCheckId;
+    private static readonly SolidColorBrush ErrorNoteBrush = CreateFrozenBrush(0xef, 0x44, 0x44);
 
-    private async void SettingsUpdateBtn_Click(object sender, RoutedEventArgs e)
+    private async void SettingsUpdateBtn_Click(object sender, RoutedEventArgs e) =>
+        await RunAppUpdateAsync(confirmShownVersion: true);
+
+    private void SetAppBusy(bool busy)
     {
-        if (_appUpdateBusy) return;
+        _appUpdateBusy = busy;
+        SettingsUpdateBtn.IsEnabled = VersionsAppButton.IsEnabled = !busy;
+        ServicesRecheckBtn.IsEnabled = !busy && !_servicesChecking;
+    }
+
+    private async Task RunAppUpdateAsync(bool confirmShownVersion)
+    {
+        if (_appUpdateBusy || _exitInProgress) return;
+        ++_appCheckId; // An older startup response must not replace a manual check or open a second dialog.
+        SetAppBusy(true);
         try
         {
-            if (_appUpdateArchivePath is not null)
-                OpenUrl(Path.GetDirectoryName(_appUpdateArchivePath)!);
-            else if (_appUpdateUrl is null)
-                await CheckAppUpdateInlineAsync();
-            else
-                await DownloadAppUpdateInlineAsync(_appUpdateUrl);
+            if (confirmShownVersion && _appRelease is { HasUpdate: true } offer)
+            {
+                ShowAppOffer(offer, verifyOnOpen: true);
+                return;
+            }
+
+            SettingsUpdateBtnText.Text = VersionsAppButtonText.Text = "Проверяю…";
+            SettingsAppUpdateNote.Visibility = Visibility.Collapsed;
+            VersionsAppNote.Text = "Запрашиваю релиз…";
+            var result = await UpdateService.CheckLatestAsync();
+            for (int attempt = 2; result.Error.Length > 0 && attempt <= 3 && !_exitInProgress; attempt++)
+            {
+                await Task.Delay(1500);
+                result = await UpdateService.CheckLatestAsync();
+            }
+            if (_exitInProgress) return;
+            ApplyAppRelease(result);
+            if (result.HasUpdate) ShowAppOffer(result, verifyOnOpen: false);
         }
         catch (Exception ex)
         {
-            AppendLog($"Проверка обновлений Nespamfix: {ex.Message}", "error");
-            SetAppUpdateState("Не удалось проверить", ErrorNoteBrush, "LucideCircleAlert", "Повторить");
+            ApplyAppRelease(new("", null, ex.Message));
         }
-        finally
-        {
-            _appUpdateBusy = false;
-            SettingsUpdateBtn.IsHitTestVisible = true;
-        }
+        finally { SetAppBusy(false); }
     }
 
-    private static readonly SolidColorBrush ErrorNoteBrush = CreateFrozenBrush(0xef, 0x44, 0x44);
-
-    private async Task CheckAppUpdateInlineAsync()
+    private void ShowAppOffer(UpdateService.ReleaseCheck offer, bool verifyOnOpen)
     {
-        _appUpdateBusy = true;
-        SettingsUpdateBtn.IsHitTestVisible = false;
-        SettingsUpdateBtnText.Text = "Проверяю…";
-        SettingsAppUpdateNote.Visibility = Visibility.Collapsed;
+        var window = new NetFix.Views.UpdateWindow { Owner = this, ReduceMotion = _settings.MaxPerformance };
+        window.InitWithUpdate(offer.Version, offer.Url);
+        if (verifyOnOpen) window.VerifyOfferOnOpen();
+        window.ShowDialog();
+    }
 
-        const int maxAttempts = 3;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+    internal void ApplyAppRelease(UpdateService.ReleaseCheck result)
+    {
+        _appRelease = result;
+        if (result.Error.Length > 0)
         {
-            var (hasUpdate, newVersion, downloadUrl, error) = await UpdateService.CheckAsync();
-            if (string.IsNullOrEmpty(error) && !string.IsNullOrEmpty(newVersion))
-            {
-                if (hasUpdate && !string.IsNullOrEmpty(downloadUrl))
-                {
-                    _appUpdateUrl = downloadUrl;
-                    SetAppUpdateState($"Доступна {newVersion}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
-                }
-                else
-                {
-                    SetAppUpdateState("Последняя версия", null, "LucideCircleCheck", "Проверить");
-                }
-                return;
-            }
-            if (attempt < maxAttempts)
-                await Task.Delay(1500);
+            ServiceDebugLog.Write("update", $"Не удалось проверить релиз: {ServiceDebugLog.Compact(result.Error)}");
+            SetAppUpdateState("Не удалось проверить", ErrorNoteBrush, "LucideCircleAlert", "Повторить");
         }
-
-        SetAppUpdateState("Релиз не удалось проверить", ErrorNoteBrush, "LucideCircleAlert", "Повторить");
+        else if (result.HasUpdate)
+            SetAppUpdateState($"Доступна {result.Version}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
+        else
+            SetAppUpdateState("Последняя версия", null, "LucideCircleCheck", "Проверить");
+        RenderServicesUpdate();
     }
 
     internal async Task InstallDownloadedUpdateAsync(UpdateService.VerifiedDownload download, CancellationToken token = default)
@@ -537,44 +547,6 @@ public partial class MainWindow
         }
     }
 
-    private async Task DownloadAppUpdateInlineAsync(string url)
-    {
-        _appUpdateBusy = true;
-        SettingsUpdateBtn.IsHitTestVisible = false;
-        SettingsUpdateBtnText.Text = "Скачиваю…";
-        try
-        {
-            var download = await UpdateService.DownloadVerifiedAsync(url, progress =>
-                Dispatcher.BeginInvoke(() => SettingsUpdateBtnText.Text = $"Скачиваю… {progress}%"));
-            _appUpdateArchivePath = download.Path;
-            SettingsUpdateBtnText.Text = "Устанавливаю…";
-            await InstallDownloadedUpdateAsync(download);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Не удалось обновить Nespamfix: {ex.Message}", "error");
-            if (_appUpdateArchivePath is not null)
-                SetAppUpdateState("Не удалось установить", ErrorNoteBrush, "LucideCircleAlert", "Открыть папку");
-            else
-                SetAppUpdateState("Не удалось скачать", ErrorNoteBrush, "LucideCircleAlert", "Обновить");
-        }
-    }
-
-    private void ShowStartupUpdateResultInSettings(bool hasUpdate, string? newVersion, string? downloadUrl, string? error)
-    {
-        if (_appUpdateBusy || _appUpdateArchivePath is not null || !string.IsNullOrEmpty(error) || string.IsNullOrEmpty(newVersion)) return;
-
-        if (hasUpdate && !string.IsNullOrEmpty(downloadUrl))
-        {
-            _appUpdateUrl = downloadUrl;
-            SetAppUpdateState($"Доступна {newVersion}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
-        }
-        else if (!hasUpdate)
-        {
-            SetAppUpdateState("Последняя версия", null, "LucideCircleCheck", "Проверить");
-        }
-    }
-
     private void SetAppUpdateState(string note, Brush? noteBrush, string iconKey, string buttonText)
     {
         SettingsAppUpdateNote.Text = note;
@@ -582,6 +554,10 @@ public partial class MainWindow
         SettingsAppUpdateNote.Visibility = Visibility.Visible;
         SettingsUpdateIcon.Data = (Geometry)FindResource(iconKey);
         SettingsUpdateIcon.Stroke = noteBrush ?? (Brush)FindResource("BrushTextSecondary");
-        SettingsUpdateBtnText.Text = buttonText;
+        SettingsUpdateBtnText.Text = VersionsAppButtonText.Text = buttonText;
+        VersionsAppNote.Text = note;
+        VersionsAppNote.Foreground = SettingsAppUpdateNote.Foreground;
+        VersionsAppIcon.Data = SettingsUpdateIcon.Data;
+        VersionsAppIcon.Stroke = SettingsUpdateIcon.Stroke;
     }
 }

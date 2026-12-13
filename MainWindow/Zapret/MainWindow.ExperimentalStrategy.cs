@@ -38,7 +38,7 @@ public partial class MainWindow
         var steam = SteamRules.GetMode(ZapretPaths.RootV2);
         ShowDialogCard("Автогенерация",
             "Nespamfix сравнит разные стратегии Zapret с прямым подключением. " +
-            (steam == SteamMode.Off ? "" : $"Steam · {SteamRules.Label(steam)}. Проверок Steam за замер: {SteamScan.CountFor(steam)}. ") +
+            (steam == SteamMode.Off ? "" : $"Steam · {SteamRules.Label(steam)}. Всего тестов за замер: {ExperimentalStrategyScan.VisibleCount(steam)}. ") +
             $"Поиск займёт до {ExperimentalStrategyScan.SearchMinutes} минут и завершится раньше, если вариант подтвердится. " +
             "Результат каждого HTTPS-запроса будет в общем журнале Nespamfix. " +
             "Если служба Zapret работает, она будет приостановлена на время проверки.",
@@ -180,7 +180,7 @@ public partial class MainWindow
         }
 
         var rows = new StackPanel();
-        int expectedChecks = report.Baseline?.Checks.Count ?? report.CurrentStrategy?.Checks.Count ?? 0;
+        int expectedChecks = report.Baseline?.DisplayExpected ?? report.CurrentStrategy?.DisplayExpected ?? 0;
         if (report.CurrentStrategy is { } currentStrategy)
             rows.Children.Add(CreateExperimentalStrategyResultRow(currentStrategy, expectedChecks, recommended: false));
         if (report.Candidates.Count > 0)
@@ -216,8 +216,8 @@ public partial class MainWindow
         if (recommended)
             title.SetResourceReference(TextBlock.ForegroundProperty, "BrushSuccess");
 
-        int total = Math.Max(attempt.Checks.Count, expectedChecks);
-        string count = total > 0 ? $"{attempt.Passed}/{total}" : "Без замеров";
+        int total = Math.Max(attempt.DisplayExpected, expectedChecks);
+        string count = total > 0 ? $"{attempt.DisplayPassed}/{total}" : "Без замеров";
         var stats = FaqText(attempt.MedianMilliseconds is { } median ? $"{count} · {median:0.#} мс" : count, 12, primary: false);
         stats.Margin = new Thickness(12, 0, 0, 0);
         stats.TextWrapping = TextWrapping.NoWrap;
@@ -232,9 +232,17 @@ public partial class MainWindow
         }
         if (attempt.Checks.Count > 0)
         {
-            var targets = attempt.Checks.GroupBy(check => check.Service).Select(group =>
+            var targets = attempt.Checks.GroupBy(check => check.Service switch
             {
-                var faults = string.Join(", ", group.Where(check => !check.Success).Select(check => check.Detail).Distinct());
+                "YouTube HTTPS" or "YouTube · миниатюры" => "YouTube",
+                "Discord HTTPS" or "Discord · аватары" => "Discord",
+                _ => check.Service
+            }).Select(group =>
+            {
+                if (group.First().SteamId != null)
+                    return $"{group.Key} · {SteamScan.Status(group.Count(c => c.Success), group.Count())}";
+                var faults =
+                    string.Join(", ", group.Where(check => !check.Success).Select(check => check.Detail).Distinct());
                 string text = $"{group.Key} {group.Count(check => check.Success)}/{group.Count()}";
                 return faults.Length > 0 ? $"{text} · {faults}" : text;
             });
