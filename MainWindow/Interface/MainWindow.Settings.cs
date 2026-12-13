@@ -552,7 +552,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            AppendLog($"Не удалось скачать обновление Nespamfix: {ex.Message}", "error");
+            AppendLog($"Не удалось обновить Nespamfix: {ex.Message}", "error");
             if (_appUpdateArchivePath is not null)
                 SetAppUpdateState("Не удалось установить", ErrorNoteBrush, "LucideCircleAlert", "Открыть папку");
             else

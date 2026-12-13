@@ -4074,7 +4074,7 @@
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Text="Проверять обновления Nespamfix при запуске" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold"
                                                        Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
-                                            <TextBlock Text="При выходе новой версии появится предложение скачать ZIP." FontFamily="{StaticResource FontText}" FontSize="12.5"
+                                            <TextBlock Text="Если есть новая версия, Nespamfix предложит установить её в один клик." FontFamily="{StaticResource FontText}" FontSize="12.5"
                                                        Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         </StackPanel>
                                     </Grid>

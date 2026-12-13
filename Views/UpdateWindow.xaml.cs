@@ -106,7 +106,7 @@ public partial class UpdateWindow : Window
         _downloadUrl = downloadUrl;
         SetStatus("LucideArrowDownToLine", SuccessColor,
             "Доступна новая версия",
-            "Скачаю и проверю ZIP с GitHub. Его можно распаковать в отдельную папку и запустить новую версию.",
+            "Nespamfix сам скачает, проверит и установит обновление, а затем перезапустится.",
             hero: true);
         HideProgress();
         ShowVersions(SuccessColor);
@@ -193,7 +193,7 @@ public partial class UpdateWindow : Window
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Скачивание обновления не удалось: {ex.Message}");
+            Console.WriteLine($"Не удалось обновить Nespamfix: {ex.Message}");
             if (_downloadedArchive is null) ShowDownloadErrorState();
             else
             {
