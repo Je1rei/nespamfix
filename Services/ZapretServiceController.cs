@@ -62,6 +62,25 @@ public static class ZapretServiceController
                WinwsProcessNames.Contains(Path.GetFileNameWithoutExtension(executable), StringComparer.OrdinalIgnoreCase);
     }
 
+    internal static SteamMode? RegisteredSteamMode()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{SERVICE_NAME}");
+            if (key?.GetValue("ImagePath") is not string command ||
+                !string.Equals(ReadServiceExecutable(command), Path.Combine(ZapretPaths.RootV2, "bin", "winws2.exe"), StringComparison.OrdinalIgnoreCase))
+                return null;
+            var mode = SteamMode.Off;
+            if (command.Contains("--name=SteamImages ", StringComparison.Ordinal)) mode |= SteamMode.Media;
+            if (command.Contains("--name=SteamCloudDUB ", StringComparison.Ordinal)) mode |= SteamMode.Cloud;
+            return mode;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
     internal static bool StartsOnBoot()
     {
         using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{SERVICE_NAME}");

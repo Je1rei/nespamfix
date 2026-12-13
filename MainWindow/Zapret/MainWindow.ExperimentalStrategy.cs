@@ -35,8 +35,10 @@ public partial class MainWindow
             ShowNotification("Автогенерация", "Для этой проверки нужен установленный Zapret 2.", isError: true);
             return;
         }
+        var steam = SteamRules.GetMode(ZapretPaths.RootV2);
         ShowDialogCard("Автогенерация",
             "Nespamfix сравнит разные стратегии Zapret с прямым подключением. " +
+            (steam == SteamMode.Off ? "" : $"Steam · {SteamRules.Label(steam)}. Проверок Steam за замер: {SteamScan.CountFor(steam)}. ") +
             $"Поиск займёт до {ExperimentalStrategyScan.SearchMinutes} минут и завершится раньше, если вариант подтвердится. " +
             "Результат каждого HTTPS-запроса будет в общем журнале Nespamfix. " +
             "Если служба Zapret работает, она будет приостановлена на время проверки.",

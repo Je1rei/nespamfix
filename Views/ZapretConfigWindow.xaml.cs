@@ -40,6 +40,9 @@ public partial class ZapretConfigWindow : Window
         InitializeComponent();
         NetFix.Controls.WindowEnter.Attach(this, WindowShell);
         _zapretPath = zapretPath;
+        _steamMode = SteamRules.GetMode(Path.GetDirectoryName(zapretPath) ?? "");
+        IncludeSteam.Visibility = _steamMode == SteamMode.Off ? Visibility.Collapsed : Visibility.Visible;
+        IncludeSteam.ToolTip = $"Учитывать проверки Steam ({SteamRules.Label(_steamMode)}) в результатах.\nГалочка не меняет правила сети и не удаляет результаты.";
         _testMode = testMode;
         _selectedConfig = selectedConfig;
         Loaded += OnLoaded;
@@ -307,6 +310,7 @@ public partial class ZapretConfigWindow : Window
                 _zapretPath,
                 status => Dispatcher.Invoke(() =>
                 {
+                    if (!SteamScan.ShowProgress(status, DisplayMode)) return;
                     Color logColor;
                     if (status.Contains("❌") || status.Contains("НЕ РАБОТАЕТ") || status.Contains("НЕРАБОЧИЙ"))
                         logColor = NetFix.Services.ThemeService.Rgb(0xef, 0x44, 0x44);
@@ -354,12 +358,19 @@ public partial class ZapretConfigWindow : Window
             var idealConfigs = configs.Where(c => c.IsValid).OrderBy(c => c.PingSortKey).ToList();
             var partialConfigs = configs.Where(c => c.IsPartiallyUsable).OrderByDescending(c => c.SuccessCount).ThenBy(c => c.PingSortKey).ToList();
 
-            if (idealConfigs.Count > 0)
+            var displayed = configs.Select(DisplayResult).ToList();
+            var best = displayed.Where(c => c.IsValid).OrderBy(c => c.PingSortKey).ToList();
+            var partial = displayed.Where(c => c.IsPartiallyUsable).OrderByDescending(c => c.SuccessCount).ThenBy(c => c.PingSortKey).ToList();
+            int steamPassed = configs.Count(c => SteamScan.Score(c, DisplayMode) == SteamScan.CountFor(DisplayMode));
+            string steamSummary = configs.Any(c => SteamScan.Score(c, DisplayMode) >= 0)
+                ? $"Все проверки Steam прошли: {steamPassed}. В списке есть сортировка «По Steam».\n\n"
+                : "";
+            if (best.Count > 0)
             {
                 _cache = new ZapretConfigCache
                 {
                     LastTested = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                    CurrentConfig = idealConfigs[0].Name,
+                    CurrentConfig = best[0].Name,
                     ValidConfigs = idealConfigs,
                     PartialConfigs = partialConfigs
                 };
@@ -371,21 +382,21 @@ public partial class ZapretConfigWindow : Window
                 LogContainer.Visibility = Visibility.Collapsed;
                 StopIndeterminateAnimation();
                 StatusPanel.Visibility = Visibility.Visible;
-                SetStatus("LucideCircleCheck", StatusSuccess, $"Найдено идеальных конфигов: {idealConfigs.Count}",
-                    $"Они прошли все тесты без ошибок. Лучшие по пингу:\n\n{TopConfigsText(idealConfigs)}\n\nОткройте список и выберите конфиг.");
+                SetStatus("LucideCircleCheck", StatusSuccess, $"Найдено идеальных конфигов: {best.Count}",
+                    $"{steamSummary}Лучшие по пингу:\n\n{TopConfigsText(best)}\n\nОткройте список и выберите конфиг.");
 
                 SecondaryBtn.Content = "Выбрать конфиг";
                 SetMainButton(SecondaryBtn, PrimaryBtn);
                 PrimaryBtn.Visibility = Visibility.Visible;
                 PrimaryBtn.Content = "Отмена";
             }
-            else if (partialConfigs.Count > 0)
+            else if (partial.Count > 0)
             {
                 _cache = new ZapretConfigCache
                 {
                     LastTested = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                    CurrentConfig = partialConfigs[0].Name,
-                    ValidConfigs = new List<ZapretConfig>(),
+                    CurrentConfig = partial[0].Name,
+                    ValidConfigs = idealConfigs,
                     PartialConfigs = partialConfigs
                 };
                 ZapretConfigService.SaveCache(_cache);
@@ -397,7 +408,7 @@ public partial class ZapretConfigWindow : Window
                 StopIndeterminateAnimation();
                 StatusPanel.Visibility = Visibility.Visible;
                 SetStatus("LucideTriangleAlert", StatusWarning, "Идеальных конфигов нет",
-                    $"Нашлось частично рабочих: {partialConfigs.Count}. Их можно использовать как запасной вариант. Лучшие:\n\n{TopConfigsText(partialConfigs)}\n\nЕсли что-то будет работать нестабильно, переключитесь на другой.");
+                    $"{steamSummary}Частично работают: {partial.Count}. Лучшие по результатам проверки:\n\n{TopConfigsText(partial)}\n\nЕсли что-то будет работать нестабильно, переключитесь на другой.");
 
                 SecondaryBtn.Content = "Закрыть";
                 SetMainButton(PrimaryBtn, SecondaryBtn);

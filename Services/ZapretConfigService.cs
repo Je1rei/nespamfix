@@ -901,7 +901,21 @@ public class ZapretConfigService
 
             if (state != 2) return "";
             var result = args.ToString();
-            result = SteamRules.Apply(result, steamTest ?? SteamRules.GetMode(zapretDir), steamTest.HasValue);
+            var alternate = SteamMode.Off;
+            // Generated BAT files work standalone. Replace only the exact profiles emitted by this build.
+            var marker = lines.FirstOrDefault(l => l.StartsWith(SteamRules.GeneratedMarker, StringComparison.Ordinal));
+            if (marker != null && GeneratedZapretStrategies.IsGeneratedName(Path.GetFileName(configPath)))
+            {
+                var parts = marker[SteamRules.GeneratedMarker.Length..].Split(' ');
+                if (parts.Length != 2 || !Enum.TryParse<SteamMode>(parts[0], out var saved) || !Enum.IsDefined(saved) ||
+                    saved == SteamMode.Off || !Enum.TryParse(parts[1], out alternate) || (alternate & ~saved) != 0)
+                    throw new InvalidDataException("Неверная отметка Steam в сгенерированном конфиге.");
+                var embedded = SteamRules.Profiles(saved, false, alternate);
+                if (!result.Contains(embedded, StringComparison.Ordinal))
+                    throw new InvalidDataException("Правила Steam в сгенерированном конфиге изменились. Запустите автогенерацию заново.");
+                result = result.Replace(embedded, "");
+            }
+            result = SteamRules.Apply(result, steamTest ?? SteamRules.GetMode(zapretDir), steamTest.HasValue, alternate);
             if (quoteForService)
                 result = Regex.Replace(result, "\"([^\"]*)\"", m => QuoteForServiceCommandLine(m.Groups[1].Value));
             return System.Text.RegularExpressions.Regex.Replace(result, @"\s+", " ").Trim();

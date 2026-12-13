@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Text;
 using System.Windows;
 using NetFix.Services;
@@ -46,7 +47,7 @@ public partial class MainWindow
         var status = DiagnosticsEngine.CheckAppStatus();
         var cache = ZapretConfigService.LoadCache();
 
-        sb.AppendLine($"NetFix {AppVersion.Display}");
+        sb.AppendLine($"Nespamfix {AppVersion.Display}");
         sb.AppendLine($"Дата: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine($"Windows: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
         sb.AppendLine();
@@ -62,6 +63,25 @@ public partial class MainWindow
         sb.AppendLine($"Моды: стратегии {_settings.ActiveStrategyMods.Count}, списки {_settings.ActiveListMods.Count}, hosts {_settings.ActiveHostsMods.Count}");
         sb.AppendLine($"Схема: при включении {_settings.PostStartActions.Count}, при выключении {_settings.PostStopActions.Count}, по запуску программ {_settings.AutoStartPrograms.Count}");
         sb.AppendLine();
+        sb.AppendLine("== Steam ==");
+        if (ZapretPaths.IsInsideV2(zapretDir))
+        {
+            sb.AppendLine($"В настройках выбран режим «{SteamRules.Label(SteamRules.GetMode(zapretDir))}»");
+            var registered = ZapretServiceController.RegisteredSteamMode();
+            sb.AppendLine(registered.HasValue
+                ? $"В команде службы Zapret 2 — «{SteamRules.Label(registered.Value)}»"
+                : "Не удалось определить режим службы Zapret 2");
+        }
+        var config = cache?.GetSelectableConfigs().FirstOrDefault(c => c.Name == cache.CurrentConfig);
+        if (config?.SteamRulesTested is string mode)
+        {
+            sb.AppendLine($"Сохранённая проверка выбранной стратегии, режим «{mode}»");
+            foreach (var test in config.Tests.Values.Where(t => t.TransferOk.HasValue))
+                sb.AppendLine($"{test.ServiceName} — {(test.IsSuccess ? "OK" : "ошибка")}, {test.TransferDetails}");
+        }
+        sb.AppendLine("Загрузка изображений при создании отчёта, текущая сеть");
+        foreach (var line in await CheckSteamImagesAsync()) sb.AppendLine(line);
+        sb.AppendLine();
         sb.AppendLine("== Сайты ==");
         foreach (var result in await SiteProbe.ProbeAllAsync(SiteProbe.All))
             sb.AppendLine($"{result.Site.Name}: {(result.Ok ? $"открывается, {result.Milliseconds} мс" : $"не открывается ({result.Error})")}");
@@ -70,6 +90,58 @@ public partial class MainWindow
         sb.AppendLine(ReadLogTail(ServiceDebugLog.LogPath, ReportLogLines));
 
         return Anonymize(sb.ToString());
+    }
+
+    private static async Task<string[]> CheckSteamImagesAsync()
+    {
+        const string cover = "/store_item_assets/steam/apps/292030/header.jpg";
+        const string library = "/store_item_assets/steam/apps/292030/library_600x900.jpg";
+        var urls = new[]
+        {
+            "https://shared.akamai.steamstatic.com" + cover,
+            "https://shared.fastly.steamstatic.com" + cover,
+            "https://shared.akamai.steamstatic.com" + library,
+            "https://cdn.akamai.steamstatic.com/steam/apps/292030/library_600x900.jpg",
+            "https://avatars.akamai.steamstatic.com/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg"
+        };
+        var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool readHosts = false;
+        try
+        {
+            foreach (var row in File.ReadLines(ZapretOptionsService.GetSystemHostsPath()))
+            {
+                var fields = row.Split('#')[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length > 1 && System.Net.IPAddress.TryParse(fields[0], out _))
+                    foreach (var host in fields.Skip(1)) pinned.Add(host.TrimEnd('.'));
+            }
+            readHosts = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        using var client = new HttpClient(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false, UseCookies = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(5)
+        }) { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 512 * 1024 };
+        return await Task.WhenAll(urls.Select(async url =>
+        {
+            var uri = new Uri(url);
+            string source = !readHosts ? "hosts не проверен" : pinned.Contains(uri.Host) ? "есть в hosts" : "нет в hosts";
+            bool avatar = uri.Host.StartsWith("avatars.", StringComparison.OrdinalIgnoreCase);
+            string kind = avatar ? "Аватар" : url.EndsWith(cover, StringComparison.Ordinal) ? "Магазин" : "Библиотека";
+            string prefix = $"{kind} · {uri.Host} ({source})";
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var response = await client.GetAsync(uri);
+                var body = await response.Content.ReadAsByteArrayAsync();
+                bool image = response.StatusCode == System.Net.HttpStatusCode.OK &&
+                    response.Content.Headers.ContentType?.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true &&
+                    body.Length > (avatar ? 512 : 20480);
+                return $"{prefix} — {(image ? "OK" : "ошибка")}, HTTP {(int)response.StatusCode}, {body.Length} Б, {sw.ElapsedMilliseconds} мс";
+            }
+            catch (OperationCanceledException) { return $"{prefix} — тайм-аут, {sw.ElapsedMilliseconds} мс"; }
+            catch (HttpRequestException ex) { return $"{prefix} — {ex.HttpRequestError}, {sw.ElapsedMilliseconds} мс"; }
+        }));
     }
 
     private static string ReadVersion(string path)

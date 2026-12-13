@@ -8,6 +8,7 @@ internal enum SteamMode { Off = 0, Media = 1, Cloud = 2, All = Media | Cloud }
 
 internal static class SteamRules
 {
+    internal const string GeneratedMarker = "rem Nespamfix Steam: ";
     internal const string Cloud = "steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com";
     internal const string Sample = "amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com";
     internal const string Images = "steamstatic.com,steamusercontent.com";
@@ -68,7 +69,7 @@ internal static class SteamRules
     }
 
     // Insert at a profile boundary. Never edit the user's BAT, hosts or exclusion lists.
-    internal static string Apply(string args, SteamMode mode, bool testing)
+    internal static string Apply(string args, SteamMode mode, bool testing, SteamMode alternate = SteamMode.Off)
     {
         if (mode == SteamMode.Off) return args;
         if (!args.Contains("zapret-antidpi.lua", StringComparison.OrdinalIgnoreCase) ||
@@ -87,15 +88,24 @@ internal static class SteamRules
         string before = args[..at];
         string cloudImport = before.Contains("--template=h ") ? "--import=h " : "";
         string imagesImport = before.Contains("--template=i ") ? "--import=i " : "";
-        string blobs = before.Contains("blobs.lua") ? "" : @"--lua-init=@..\lua\blobs.lua ";
+        if (args.Contains("--name=SteamCloudDUB ")) mode &= ~SteamMode.Cloud;
+        if (args.Contains("--name=SteamImages ")) mode &= ~SteamMode.Media;
+        return args.Insert(at, Profiles(mode, testing, alternate, cloudImport, imagesImport));
+    }
+
+    internal static string Profiles(SteamMode mode, bool testing, SteamMode alternate,
+        string cloudImport = "", string imagesImport = "")
+    {
         string hosts = testing ? $"{Cloud},{Sample}" : Cloud;
         string profiles = "";
-        if (mode.HasFlag(SteamMode.Cloud) && !args.Contains("--name=SteamCloudDUB "))
+        if (mode.HasFlag(SteamMode.Cloud))
             profiles += $"--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains={hosts} {cloudImport}" +
-            "--payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new ";
-        if (mode.HasFlag(SteamMode.Media) && !args.Contains("--name=SteamImages "))
-            profiles = blobs + profiles + $"--name=SteamImages --filter-tcp=443 --hostlist-domains={Images} {imagesImport}" +
-            "--payload=tls_client_hello --lua-desync=multisplit:pos=2,sld+2,midsld+2,endhost-3:seqovl=600:seqovl_pattern=tls_google3 --new ";
-        return args.Insert(at, profiles);
+                "--payload=tls_client_hello --lua-desync=" + (alternate.HasFlag(SteamMode.Cloud)
+                    ? "multisplit:pos=1,midsld" : "hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4") + " --new ";
+        if (mode.HasFlag(SteamMode.Media))
+            profiles += $"--name=SteamImages --filter-tcp=443 --hostlist-domains={Images} {imagesImport}" +
+                "--payload=tls_client_hello --lua-desync=multisplit:pos=" + (alternate.HasFlag(SteamMode.Media)
+                    ? "sniext+1" : "2,sld+2,midsld+2,endhost-3") + " --new ";
+        return profiles;
     }
 }

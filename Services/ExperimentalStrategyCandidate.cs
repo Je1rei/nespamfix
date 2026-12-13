@@ -5,8 +5,14 @@ namespace NetFix.Services;
 
 internal sealed class ExperimentalStrategyCandidate(string name, string fileSlug, params string[] profiles)
 {
-    public string Name { get; } = name;
-    public string FileSlug { get; } = fileSlug;
+    public SteamMode Mode { get; private init; }
+    public SteamMode Alternate { get; private init; }
+    public string Name => name + (Mode == SteamMode.Off ? "" : $" · Steam ({SteamRules.Label(Mode)})") +
+        (Alternate == SteamMode.Off ? "" : $" · вариант 2 ({SteamRules.Label(Alternate)})");
+    public string FileSlug => fileSlug + (Mode == SteamMode.Off ? "" : $"-steam-{Mode.ToString().ToLowerInvariant()}") +
+        (Alternate == SteamMode.Off ? "" : $"-alt-{Alternate.ToString().ToLowerInvariant()}");
+    public ExperimentalStrategyCandidate WithSteam(SteamMode mode, SteamMode alternate = SteamMode.Off) =>
+        new(name, fileSlug, profiles) { Mode = mode, Alternate = alternate & mode };
 
     // A compact selection from bol-van/zapret2 blockcheck2.d/standard (20, 30, 35, 50).
     private static readonly ExperimentalStrategyCandidate[][] Batches =
@@ -73,12 +79,13 @@ internal sealed class ExperimentalStrategyCandidate(string name, string fileSlug
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        if (dryRun) start.ArgumentList.Add("--dry-run");
-        foreach (var argument in Arguments(domains)) start.ArgumentList.Add(argument);
+        var args = SteamRules.Apply(string.Join(' ', Arguments(domains)), Mode, true, Alternate);
+        start.Arguments = (dryRun ? "--dry-run " : "") + ZapretVpnCaptureFilter.Restrict(args, bin);
         return start;
     }
 
     public string ToStrategyFile(string domains) =>
+        (Mode == SteamMode.Off ? "" : $"{SteamRules.GeneratedMarker}{Mode} {Alternate}\r\n") +
         "@echo off\r\nsetlocal\r\nset \"BIN=%~dp0bin\\\"\r\ncd /d \"%BIN%\" || exit /b 1\r\n" +
-        $"start \"\" /min \"%BIN%winws2.exe\" {string.Join(' ', Arguments(domains))}\r\n";
+        $"start \"\" /min \"%BIN%winws2.exe\" {SteamRules.Apply(string.Join(' ', Arguments(domains)), Mode, false, Alternate)}\r\n";
 }

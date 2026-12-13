@@ -39,12 +39,13 @@ internal static class ExperimentalStrategyScan
     private static int _running;
     public static bool IsRunning => Volatile.Read(ref _running) != 0;
 
-    public sealed record Check(string Service, int Round, bool Success, double? Milliseconds, string Detail);
+    public sealed record Check(string Service, int Round, bool Success, double? Milliseconds, string Detail, string? SteamId = null);
 
-    public sealed record Attempt(string Name, IReadOnlyList<Check> Checks, string? Failure = null)
+    public sealed record Attempt(string Name, IReadOnlyList<Check> Checks, string? Failure = null, SteamMode Mode = SteamMode.Off)
     {
+        public int Expected => Endpoints.Length * Repeats + SteamScan.CountFor(Mode);
         public int Passed => Checks.Count(check => check.Success);
-        public bool FullyPassed => Failure is null && Checks.Count == Endpoints.Length * Repeats && Passed == Checks.Count;
+        public bool FullyPassed => Failure is null && Checks.Count == Expected && Passed == Checks.Count;
         public double? MedianMilliseconds
         {
             get
@@ -86,7 +87,9 @@ internal static class ExperimentalStrategyScan
             !ZapretPaths.IsInstalled(ZapretPaths.GenerationV2))
             throw new InvalidOperationException("Подбор доступен для установленного и выбранного Zapret 2.");
 
-        var candidates = ExperimentalStrategyCandidate.Generate(batch);
+        var mode = SteamRules.GetMode(ZapretPaths.RootV2);
+        log($"Steam · {SteamRules.Label(mode)} · проверок за замер={SteamScan.CountFor(mode)} · тест передачи S3 использует публичный файл");
+        var candidates = ExperimentalStrategyCandidate.Generate(batch).Select(c => c.WithSteam(mode)).ToList();
         var domains = string.Join(",", Endpoints.Where(endpoint => endpoint.ApplyStrategy).Select(endpoint => new Uri(endpoint.Url).Host));
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -138,7 +141,7 @@ internal static class ExperimentalStrategyScan
             if (originalPid.HasValue)
             {
                 progress?.Report("Проверяю текущую стратегию Zapret для сравнения.");
-                currentStrategy = new Attempt("Текущая стратегия Zapret", await MeasureAsync(client, "Текущая стратегия Zapret", cancellation, log).ConfigureAwait(false));
+                currentStrategy = new Attempt("Текущая стратегия Zapret", await MeasureAsync(client, "Текущая стратегия Zapret", mode, cancellation, log).ConfigureAwait(false), Mode: mode);
                 LogAttempt(log, "Исходный замер", currentStrategy);
                 EnsureNoOtherPreset(originalPid);
                 if (service?.ReadStatus().ProcessId != (uint)originalPid.Value)
@@ -151,7 +154,7 @@ internal static class ExperimentalStrategyScan
 
             EnsureNoOtherPreset(null);
             progress?.Report("Проверяю соединение без стратегии.");
-            baseline = new Attempt("Без стратегии", await MeasureAsync(client, "Без стратегии", cancellation, log).ConfigureAwait(false));
+            baseline = new Attempt("Без стратегии", await MeasureAsync(client, "Без стратегии", mode, cancellation, log).ConfigureAwait(false), Mode: mode);
             LogAttempt(log, "Прямое соединение", baseline);
             EnsureNoOtherPreset(null);
             if (baseline.FullyPassed)
@@ -176,7 +179,11 @@ internal static class ExperimentalStrategyScan
                     LogAttempt(log, "Основная проверка", result);
                     EnsureNoOtherPreset(null);
 
-                    if (!result.FullyPassed) continue;
+                    if (!result.FullyPassed)
+                    {
+                        TrySteamAlternative(candidates, i, result);
+                        continue;
+                    }
 
                     progress?.Report($"Подтверждаю рабочий вариант · {candidate.Name}");
                     var repeated = await RunCandidateAsync(client, candidate, domains, "Повторная проверка", cancellation, log).ConfigureAwait(false);
@@ -184,7 +191,11 @@ internal static class ExperimentalStrategyScan
                     LogAttempt(log, "Повторная проверка", repeated);
                     EnsureNoOtherPreset(null);
                     cancellation.ThrowIfCancellationRequested();
-                    if (!repeated.FullyPassed) continue;
+                    if (!repeated.FullyPassed)
+                    {
+                        TrySteamAlternative(candidates, i, repeated);
+                        continue;
+                    }
 
                     winner = candidate;
                     break;
@@ -267,6 +278,7 @@ internal static class ExperimentalStrategyScan
             ActiveLinkTypes = NetworkInterface.GetAllNetworkInterfaces()
                 .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up && adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
                 .Select(adapter => adapter.NetworkInterfaceType.ToString()).Distinct().Order().ToArray(),
+            Steam = mode.ToString(),
             StrategyBatch = batch + 1,
             GeneratedCandidates = candidates.Select(candidate => candidate.Name).ToArray(),
             report.Summary,
@@ -290,8 +302,21 @@ internal static class ExperimentalStrategyScan
         return report;
     }
 
+    private static void TrySteamAlternative(List<ExperimentalStrategyCandidate> list, int index, Attempt result)
+    {
+        if (result.Failure != null || result.Mode == SteamMode.Off || list[index].Alternate != SteamMode.Off ||
+            result.Checks.Any(c => c.SteamId == null && !c.Success)) return;
+        var retry = SteamMode.Off;
+        foreach (var check in result.Checks.Where(c => !c.Success))
+        {
+            if (check.SteamId is "Akamai" or "Fastly" or "Avatars") retry |= SteamMode.Media;
+            if (check.SteamId is "CloudS3" or "S3Transfer") retry |= SteamMode.Cloud;
+        }
+        if (retry != SteamMode.Off) list.Insert(index + 1, list[index].WithSteam(result.Mode, retry));
+    }
+
     private static void LogAttempt(Action<string> log, string phase, Attempt attempt) =>
-        log($"{phase} · {attempt.Name} · пройдено={attempt.Passed}/{Endpoints.Length * Repeats} · " +
+        log($"{phase} · {attempt.Name} · пройдено={attempt.Passed}/{attempt.Expected} · " +
             (attempt.Failure ?? (attempt.FullyPassed ? "все пробы пройдены" : "есть непройденные пробы")));
 
     private static Attempt[] Rank(IEnumerable<Attempt> attempts) => attempts.OrderByDescending(item => item.FullyPassed)
@@ -317,7 +342,11 @@ internal static class ExperimentalStrategyScan
                 for (int i = 1; i <= Repeats && !child.HasExited; i++)
                     checks.AddRange(await Task.WhenAll(Endpoints.Select(endpoint => ProbeAsync(client, endpoint, i, context, token, log)))
                         .ConfigureAwait(false));
-                return new Attempt(candidate.Name, checks, child.HasExited ? $"Процесс завершился с кодом {child.ExitCode}." : null);
+                if (!child.HasExited && checks.All(c => c.Success))
+                    checks.AddRange(await SteamScan.ProbeAsync(candidate.Mode, context, token, log).ConfigureAwait(false));
+                else if (candidate.Mode != SteamMode.Off)
+                    log($"{context} · Steam пропущен, основные проверки не пройдены");
+                return new Attempt(candidate.Name, checks, child.HasExited ? $"Процесс завершился с кодом {child.ExitCode}." : null, candidate.Mode);
             }
             finally
             {
@@ -335,16 +364,17 @@ internal static class ExperimentalStrategyScan
         {
             return new Attempt(candidate.Name, checks, ex is Win32Exception native
                 ? $"Процесс не запустился. Код Windows {native.NativeErrorCode}."
-                : "Вариант не удалось запустить.");
+                : "Вариант не удалось запустить.", candidate.Mode);
         }
     }
 
-    private static async Task<IReadOnlyList<Check>> MeasureAsync(HttpClient client, string context, CancellationToken token, Action<string> log)
+    private static async Task<IReadOnlyList<Check>> MeasureAsync(HttpClient client, string context, SteamMode mode, CancellationToken token, Action<string> log)
     {
         var checks = new List<Check>();
         for (int i = 1; i <= Repeats; i++)
             checks.AddRange(await Task.WhenAll(Endpoints.Select(endpoint => ProbeAsync(client, endpoint, i, context, token, log)))
                 .ConfigureAwait(false));
+        checks.AddRange(await SteamScan.ProbeAsync(mode, context, token, log).ConfigureAwait(false));
         return checks;
     }
 

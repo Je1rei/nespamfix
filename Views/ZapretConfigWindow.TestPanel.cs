@@ -87,12 +87,12 @@ public partial class ZapretConfigWindow
             : !string.IsNullOrEmpty(_selectedConfig) ? _selectedConfig : _cache?.CurrentConfig;
         if (_cache is null || string.IsNullOrEmpty(configToTest) || _singleTestRunning || _legacyServiceRemovalInProgress) return;
 
-        var config = FindConfig(configToTest);
+        var config = FindConfig(configToTest) is { } stored ? DisplayResult(stored) : null;
         int run = ++_singleTestRun;
         _singleTestRunning = true;
         int total = (config is { IsFromMod: false, Tests.Count: > 0 }
             ? config.Tests.Values.Count(t => !t.TransferOk.HasValue && t.Tls12Status != "N/A")
-            : DefaultTestCount) + SteamScan.Count;
+            : DefaultTestCount) + SteamScan.CountFor(DisplayMode);
         int done = 0;
 
         TestConfigTitle.Text = config?.DisplayName ?? configToTest;
@@ -128,6 +128,7 @@ public partial class ZapretConfigWindow
             {
                 if (run != _singleTestRun || !_singleTestRunning) return;
                 if (status.Contains("[HEADER]")) return;
+                if (!SteamScan.ShowProgress(status, DisplayMode)) return;
                 if (status.Contains("🟢") || status.Contains("🔴"))
                 {
                     done++;
@@ -150,6 +151,11 @@ public partial class ZapretConfigWindow
         if (!result.isWorking && ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName))
             RemoveLegacyServiceBtn.Visibility = Visibility.Visible;
 
+        if (ZapretConfigService.LastSingleTestResult is { } saved && saved.Name == configToTest && saved.Tests.Count != 0)
+        {
+            var shown = DisplayResult(saved);
+            result = (shown.IsValid, $"Пройдено тестов: {shown.SuccessCount}/{shown.TotalTests}");
+        }
         var accent = result.isWorking ? ColorWorking : LogRed;
         SetTestProgress(result.isWorking ? total : done, total, accent);
         TestProgressText.Text = result.isWorking ? "Конфиг работает" : "Конфиг не прошёл проверку";
@@ -182,8 +188,8 @@ public partial class ZapretConfigWindow
             RenderCurrentCard();
             SaveTestResultBtn.Content = "Записано";
             SaveTestResultBtn.IsEnabled = false;
-            string note = tested.IsValid ? "Конфиг записан в рабочие"
-                : tested.IsPartiallyUsable ? "Конфиг записан в частично рабочие"
+            string note = DisplayResult(tested).IsValid ? "По выбранным проверкам конфиг работает"
+                : tested.IsPartiallyUsable ? "Результат сохранён"
                 : "Конфиг не прошёл ни одного теста и убран из списка";
             AppendColoredLog(note, LogGray, TestLogBox, TestLogScroll);
         }
