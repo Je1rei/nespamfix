@@ -226,17 +226,7 @@ public partial class MainWindow : Window
     private ModEntry? _pendingToggleMod;
     private DragAdorner? _currentDragAdorner;
 
-    private DispatcherTimer _netTimer = null!;
     private DispatcherTimer _pingTimer = null!;
-    private long _lastBytesReceived = 0;
-    private long _lastBytesSent = 0;
-    private bool _speedTestDone = false;
-
-    private readonly List<double> _dlSamples = new();
-    private readonly List<double> _ulSamples = new();
-    private double _finalDownloadMbps = 0;
-    private double _finalUploadMbps = 0;
-
     private DispatcherTimer _auroraTimer = null!;
     private double _t = 0;
     private double _splitProgress = 0;
@@ -258,6 +248,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SettingsAppVersionText.Text = $"Nespamfix {AppVersion.Current}";
+        VersionsAppNumber.Text = AppVersion.Current;
         SoundService.Initialize(_settings.UiSoundsEnabled, _settings.UiSoundsVolume, _settings.UiSoundPack, _settings.UiSoundChoices);
         SoundService.PanelsSwoosh = _settings.UiPanelsSwoosh;
         SoundService.MuteClick(FixBtn);
@@ -446,7 +437,6 @@ public partial class MainWindow : Window
             _firstShowAfterTrayStart = true;
             _auroraTimer?.Stop();
             _monitorTimer?.Stop();
-            _netTimer?.Stop();
             _pingTimer?.Stop();
         }
         else if (Environment.GetCommandLineArgs().Contains("--autostart"))
@@ -592,7 +582,6 @@ public partial class MainWindow : Window
                 Dispatcher.Invoke(() =>
                 {
                     _monitorTimer?.Start();
-                    _netTimer?.Start();
                     _pingTimer?.Start();
                 });
             });
@@ -638,7 +627,6 @@ public partial class MainWindow : Window
             Dispatcher.Invoke(() =>
             {
                 _monitorTimer?.Start();
-                _netTimer?.Start();
                 _pingTimer?.Start();
             });
         });
@@ -653,13 +641,17 @@ public partial class MainWindow : Window
 
     private async void ExitApp(bool restart = false)
     {
-        if (_exitInProgress) return;
+        if (_exitInProgress || VpnDetails.ReviewingDisconnect) return;
         _exitInProgress = true;
-        IsEnabled = false;
         try
         {
-            if (VpnDetails.IsConnected || VpnDetails.IsArmed || VpnDetails.ConnectionPhase.Length > 0)
-                await Services.Vpn.VpnRuntime.Instance.DisconnectAsync(release: true);
+            if ((VpnDetails.WantsConnection || VpnDetails.IsArmed || VpnDetails.ConnectionPhase.Length > 0) &&
+                !await VpnDetails.RequestDisconnectAsync())
+            {
+                _exitInProgress = false;
+                return;
+            }
+            IsEnabled = false;
             if (restart && Environment.ProcessPath is { Length: > 0 } path)
                 Process.Start(new ProcessStartInfo(path, "--restarted") { UseShellExecute = true })?.Dispose();
         }
@@ -1204,18 +1196,28 @@ public partial class MainWindow : Window
             if (ReferenceEquals(_configWindow, w)) _configWindow = null;
             else if (_configWindow is not null) return;
             UpdateDiscordSection();
+            if (w.ConfigWasApplied)
+            {
+                ClearAppliedZapretChanges();
+                UpdateSelectedConfigDisplay();
+                UpdateActiveApps();
+                var applied = ZapretConfigService.LoadCache();
+                if (applied is not null && !string.IsNullOrEmpty(applied.CurrentConfig))
+                    AppendLog($"Стратегия изменена: {applied.GetDisplayName(applied.CurrentConfig)}", "ok");
+            }
             onClosed?.Invoke(w);
             if (!w.ConfigWasApplied && w.ConfigToRestore is { Length: > 0 } previous)
-                _ = RestoreZapretAfterTestAsync(previous);
+                _ = RestoreZapretAfterTestAsync(previous, w.ServiceRemoval);
         };
         w.Show();
         UpdateDiscordSection();
     }
 
-    private async Task RestoreZapretAfterTestAsync(string configName)
+    private async Task RestoreZapretAfterTestAsync(string configName, Task serviceRemoval)
     {
         try
         {
+            await serviceRemoval;
             await Task.Delay(TimeSpan.FromSeconds(2));
             if (Dispatcher.HasShutdownStarted || _configWindow is not null || IsBypassBusy) return;
             if (ZapretServiceController.IsWinwsRunning()) return;
@@ -1236,7 +1238,7 @@ public partial class MainWindow : Window
         ShowConfigWindow(testMode: true);
     }
 
-    private async void SelectConfigBtn_Click(object s, RoutedEventArgs e)
+    private void SelectConfigBtn_Click(object s, RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(_settings.ZapretPath) || !File.Exists(_settings.ZapretPath))
             return;
@@ -1259,26 +1261,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        ShowConfigWindow(testMode: false, onClosed: async (w) =>
+        ShowConfigWindow(testMode: false, onClosed: w =>
         {
-            UpdateSelectedConfigDisplay();
-
-            if (w.ConfigWasApplied)
-            {
-                var applied = ZapretConfigService.LoadCache();
-                if (applied is not null && !string.IsNullOrEmpty(applied.CurrentConfig))
-                    AppendLog($"Стратегия изменена: {applied.GetDisplayName(applied.CurrentConfig)}", "ok");
-                var status = DiagnosticsEngine.CheckAppStatus();
-                if (!status.ZapretRunning)
-                {
-                    ZapretToggle_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                }
-                else
-                {
-
-                }
-            }
-
+            if (!w.ConfigWasApplied) UpdateSelectedConfigDisplay();
         });
     }
 
@@ -3720,7 +3705,6 @@ public partial class MainWindow : Window
         StopConnectionAnalysis();
         _auroraTimer?.Stop();
         _monitorTimer?.Stop();
-        _netTimer?.Stop();
         _pingTimer?.Stop();
 
         if (MainPage != null && MainPage.Visibility == Visibility.Visible && SettingsService.IsOnboarded)
@@ -6949,17 +6933,9 @@ public partial class MainWindow : Window
 
     private void InitNetworkMonitor()
     {
-        var (rx, tx) = GetNetworkBytes();
-        _lastBytesReceived = rx;
-        _lastBytesSent = tx;
-
         DownloadLbl.Text = "-";
         UploadLbl.Text   = "-";
         PingLbl.Text     = "-";
-
-        _netTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _netTimer.Tick += NetTimer_Tick;
-        _netTimer.Start();
 
         _pingTimer = new DispatcherTimer { Interval = PingInterval };
         _pingTimer.Tick += async (s, e) => await UpdatePingAsync();
@@ -6971,13 +6947,11 @@ public partial class MainWindow : Window
             {
                 StopConnectionAnalysis();
                 _monitorTimer?.Stop();
-                _netTimer?.Stop();
                 _pingTimer?.Stop();
             }
             else
             {
                 _monitorTimer?.Start();
-                _netTimer?.Start();
                 _pingTimer?.Start();
                 if (DiagPage.Visibility == Visibility.Visible && DiagConnectionScreen.Visibility == Visibility.Visible)
                 {
@@ -6988,216 +6962,6 @@ public partial class MainWindow : Window
 
         RunStartupSpeedTest();
         Task.Run(async () => await UpdatePingAsync());
-    }
-
-    private static readonly HttpClient _speedHttp = new()
-    {
-        Timeout = TimeSpan.FromSeconds(16)
-    };
-
-    private async Task RunSpeedTestAsync()
-    {
-        _speedTestDone = false;
-        _dlSamples.Clear();
-        _ulSamples.Clear();
-
-        Dispatcher.Invoke(() =>
-        {
-            DownloadLbl.Text = "-";
-            UploadLbl.Text   = "-";
-        });
-
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-
-        try
-        {
-            var urls = Enumerable.Repeat("https://speedtest.selectel.ru/100MB", 4).ToArray();
-            long totalDlBytes = 0;
-            var dlCancel = new CancellationTokenSource(TimeSpan.FromSeconds(14));
-
-            var sampleCts = new CancellationTokenSource();
-            long prevBytes = 0;
-            var sampleTask = Task.Run(async () =>
-            {
-                while (!sampleCts.Token.IsCancellationRequested)
-                {
-                    try { await Task.Delay(1000, sampleCts.Token); }
-                    catch { break; }
-                    long now = Interlocked.Read(ref totalDlBytes);
-                    double instantMbps = (now - prevBytes) * 8.0 / 1_000_000.0;
-                    prevBytes = now;
-                    if (instantMbps > 0.1)
-                    {
-                        lock (_dlSamples) _dlSamples.Add(instantMbps);
-                        double speed = CalcFinalSpeed(_dlSamples);
-                        Dispatcher.Invoke(() => DownloadLbl.Text = $"{speed:0.0}");
-                    }
-                }
-            });
-
-            var dlTasks = urls.Select(async url =>
-            {
-                try
-                {
-                    _speedHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
-                    using var resp = await _speedHttp.GetAsync(
-                        url + "?nocache=" + Guid.NewGuid(),
-                        HttpCompletionOption.ResponseHeadersRead,
-                        dlCancel.Token);
-                    using var stream = await resp.Content.ReadAsStreamAsync(dlCancel.Token);
-                    var pool = System.Buffers.ArrayPool<byte>.Shared;
-                    var buf = pool.Rent(131072);
-                    try
-                    {
-                        int read;
-                        while ((read = await stream.ReadAsync(buf, 0, 131072, dlCancel.Token)) > 0)
-                            Interlocked.Add(ref totalDlBytes, read);
-                    }
-                    finally { pool.Return(buf); }
-                }
-                catch (OperationCanceledException) { }
-                catch { }
-            }).ToArray();
-
-            await Task.WhenAll(dlTasks);
-            sampleCts.Cancel();
-            try { await sampleTask; } catch { }
-
-            sw.Stop();
-            double dlSec = sw.Elapsed.TotalSeconds;
-            _finalDownloadMbps = dlSec > 0
-                ? totalDlBytes * 8.0 / dlSec / 1_000_000.0
-                : CalcFinalSpeed(_dlSamples);
-            Dispatcher.Invoke(() => DownloadLbl.Text = _finalDownloadMbps > 0
-                ? $"{_finalDownloadMbps:0.0}" : "-");
-        }
-        catch { }
-
-        try
-        {
-            sw.Restart();
-            long totalUlBytes = 0;
-            var ulCancel = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-            var ulSampleCts = new CancellationTokenSource();
-            long prevUlBytes = 0;
-            var ulSampleTask = Task.Run(async () =>
-            {
-                while (!ulSampleCts.Token.IsCancellationRequested)
-                {
-                    try { await Task.Delay(1000, ulSampleCts.Token); }
-                    catch { break; }
-                    long now = Interlocked.Read(ref totalUlBytes);
-                    double instantMbps = (now - prevUlBytes) * 8.0 / 1_000_000.0;
-                    prevUlBytes = now;
-                    if (instantMbps > 0.1)
-                    {
-                        lock (_ulSamples) _ulSamples.Add(instantMbps);
-                        double speed = CalcFinalSpeed(_ulSamples);
-                        Dispatcher.Invoke(() => UploadLbl.Text = $"{speed:0.0}");
-                    }
-                }
-            });
-
-            var ulTasks = Enumerable.Range(0, 4).Select(async _ =>
-            {
-                try
-                {
-                    var pool = System.Buffers.ArrayPool<byte>.Shared;
-                    int size = 4 * 1024 * 1024;
-                    var data = pool.Rent(size);
-                    try
-                    {
-                        Random.Shared.NextBytes(data);
-                        while (!ulCancel.Token.IsCancellationRequested)
-                        {
-                            try
-                            {
-                                var content = new ByteArrayContent(data, 0, size);
-                                var req = new HttpRequestMessage(HttpMethod.Post, "https://httpbin.org/post") { Content = content };
-                                using var resp = await _speedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ulCancel.Token);
-                                Interlocked.Add(ref totalUlBytes, size);
-                            }
-                            catch (OperationCanceledException) { break; }
-                            catch { break; }
-                        }
-                    }
-                    finally { pool.Return(data); }
-                }
-                catch { }
-            }).ToArray();
-
-            await Task.WhenAll(ulTasks);
-            ulSampleCts.Cancel();
-            try { await ulSampleTask; } catch { }
-
-            sw.Stop();
-            double ulSec = sw.Elapsed.TotalSeconds;
-            _finalUploadMbps = ulSec > 0
-                ? totalUlBytes * 8.0 / ulSec / 1_000_000.0
-                : CalcFinalSpeed(_ulSamples);
-        }
-        catch { }
-
-        _speedTestDone = true;
-        Dispatcher.Invoke(() =>
-        {
-            DownloadLbl.Text = _finalDownloadMbps > 0 ? $"{_finalDownloadMbps:0.0}" : "-";
-            UploadLbl.Text   = _finalUploadMbps > 0   ? $"{_finalUploadMbps:0.0}"   : "-";
-        });
-
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-    }
-
-    private async void NetTimer_Tick(object? sender, EventArgs e)
-    {
-        if (_settings.MaxPerformance)
-        {
-            _netTimer?.Stop();
-            return;
-        }
-
-        long rx, tx;
-        try
-        {
-            (rx, tx) = await Task.Run(GetNetworkBytes);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Замер сети пропущен: {ex.Message}");
-            return;
-        }
-        _lastBytesReceived = rx;
-        _lastBytesSent = tx;
-
-        if (_speedTestDone)
-            _netTimer.Stop();
-    }
-
-    private static (long rx, long tx) GetNetworkBytes()
-    {
-        long rx = 0, tx = 0;
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (ni.OperationalStatus != OperationalStatus.Up) continue;
-            if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-            if (ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-            if (ni.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)) continue;
-            if (ni.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)) continue;
-            if (ni.Description.Contains("VPN", StringComparison.OrdinalIgnoreCase)) continue;
-
-            var stats = ni.GetIPv4Statistics();
-            rx += stats.BytesReceived;
-            tx += stats.BytesSent;
-        }
-        return (rx, tx);
-    }
-
-    private static string FormatSpeed(double bytesPerSec)
-    {
-        double mbps = (bytesPerSec * 8.0) / 1_000_000.0;
-        return mbps >= 1 ? $"{mbps:0.0} Мбит/с" : $"{mbps * 1000:0} Кбит/с";
     }
 
     internal static long? LastLatencyMs { get; private set; }
@@ -7277,42 +7041,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private static double CalcFinalSpeed(List<double> samples)
-    {
-        if (samples.Count == 0) return 0;
-
-        var stable = samples.Count > 2 ? samples.Skip(2).ToList() : samples;
-        if (stable.Count == 0) return 0;
-
-        var sorted = stable.OrderByDescending(x => x).ToList();
-        int takeCount = Math.Max(1, (int)(sorted.Count * 0.2));
-
-        return sorted.Take(takeCount).Average();
-    }
-
     private async void RescanBtn_Click(object sender, RoutedEventArgs e)
     {
-        RescanBtn.IsEnabled = false;
-
-        var rotateAnim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
-        {
-            RepeatBehavior = RepeatBehavior.Forever, SpeedRatio = 1
-        };
-        var transform = new RotateTransform();
-        RescanBtn.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
-        RescanBtn.RenderTransform = transform;
-        transform.BeginAnimation(RotateTransform.AngleProperty, rotateAnim);
-
-        PingLbl.Text = "…";
-        DownloadLbl.Text = "…";
-        UploadLbl.Text = "…";
-
-        await RunSpeedTestOnceAsync();
-        await Task.Run(async () => await UpdatePingAsync());
-
-        transform.BeginAnimation(RotateTransform.AngleProperty, null);
-        RescanBtn.RenderTransform = null;
-        RescanBtn.IsEnabled = true;
+        await Task.WhenAll(RunSpeedTestOnceAsync(), UpdatePingAsync());
     }
 
     private void DnsMenuBtn_Click(object s, RoutedEventArgs e)
@@ -7665,10 +7396,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ClearAppliedZapretChanges()
+    {
+        _savedGameFilterMode = null;
+        _savedIPSetMode = null;
+        _savedYoutubeWsMode = null;
+        _savedSteam = null;
+        SmoothToggle(ExtraRestartNoticeBorder, false);
+    }
+
     private async void ExtraRestartServiceBtn_Click(object sender, RoutedEventArgs e)
     {
         if (RefuseWhileServiceSwitching() || RefuseWhileBypassBusy()) return;
-        ExtraRestartServiceBtn.IsEnabled = false;
+        ExtraFeaturesContainer.IsEnabled = false;
         ExtraRestartServiceBtn.Content = "Перезапускаю…";
 
         try
@@ -7690,11 +7430,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            _savedGameFilterMode = null;
-            _savedIPSetMode = null;
-            _savedYoutubeWsMode = null;
-            _savedSteam = null;
-            SmoothToggle(ExtraRestartNoticeBorder, false);
+            ClearAppliedZapretChanges();
         }
         catch (Exception ex)
         {
@@ -7702,8 +7438,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            ExtraRestartServiceBtn.IsEnabled = true;
-            ExtraRestartServiceBtn.Content = "Перезапустить";
+            ExtraFeaturesContainer.IsEnabled = true;
+            ExtraRestartServiceBtn.Content = "Применить";
         }
     }
 
@@ -7751,11 +7487,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            _savedGameFilterMode = null;
-            _savedIPSetMode = null;
-            _savedYoutubeWsMode = null;
-            _savedSteam = null;
-            SmoothToggle(ExtraRestartNoticeBorder, false);
+            ClearAppliedZapretChanges();
         }
         finally
         {

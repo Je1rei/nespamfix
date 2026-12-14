@@ -152,7 +152,7 @@ public class ZapretConfigService
     public static async Task<(List<ZapretConfig> configs, Process? process)> TestAllConfigsAsync(
         string zapretPath,
         Action<string>? onProgress = null,
-        Action<int, int>? onConfigTested = null)
+        Action<int, int>? onConfigTested = null, CancellationToken cancellation = default)
     {
         if ((CheckStockTestVpn() ?? CheckStockTestConflict()) is { } conflict)
             throw new InvalidOperationException(conflict);
@@ -341,8 +341,14 @@ public class ZapretConfigService
         };
 
         using var watchdog = new ConfigTestWatchdog(process, ConfigRegex);
+        cancellation.ThrowIfCancellationRequested();
         process.Start();
         RunningTestProcesses[process.Id] = process;
+        using var cancelScan = cancellation.Register(() =>
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (Exception ex) { ServiceDebugLog.Write("scan", $"Не удалось остановить проверку: {ex.Message}"); }
+        });
         process.BeginOutputReadLine();
 
         try
@@ -400,7 +406,7 @@ public class ZapretConfigService
     public static async Task<(bool isWorking, string message)> TestSingleConfigAsync(
         string zapretPath,
         string configName,
-        Action<string>? onProgress = null)
+        Action<string>? onProgress = null, CancellationToken cancellation = default)
     {
         LastSingleTestResult = null;
         if ((CheckStockTestVpn() ?? CheckStockTestConflict()) is { } conflict)
@@ -568,8 +574,14 @@ public class ZapretConfigService
         };
 
         using var watchdog = new ConfigTestWatchdog(process, ConfigRegex);
+        cancellation.ThrowIfCancellationRequested();
         process.Start();
         RunningTestProcesses[process.Id] = process;
+        using var cancelScan = cancellation.Register(() =>
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (Exception ex) { ServiceDebugLog.Write("scan", $"Не удалось остановить проверку: {ex.Message}"); }
+        });
         process.BeginOutputReadLine();
 
         try

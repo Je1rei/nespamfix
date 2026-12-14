@@ -1423,7 +1423,7 @@
                                                 </StackPanel>
                                         </Grid>
                                     </Border>
-                                    <Border Grid.Column="4" Style="{StaticResource CardBorder}" Height="86">
+                                    <Border Grid.Column="4" Style="{StaticResource CardBorder}" Height="86" x:Name="SpeedCard">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
@@ -1435,28 +1435,32 @@
                                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                             </Viewbox>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <controls:VectorText Text="СКОРОСТЬ" FontFamily="{StaticResource FontText}" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource BrushTextSecondary}"/>
-                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                    <Viewbox Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,5,0">
-                                                        <Path Data="{StaticResource LucideArrowDown}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2.4"
-                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                                    </Viewbox>
-                                                    <controls:VectorText x:Name="DownloadLbl" Text="-" FontFamily="{StaticResource FontMono}" FontWeight="SemiBold" FontSize="17" Foreground="{StaticResource BrushTextPrimary}"/>
-                                                    <controls:VectorText Text=" Мб/с" FontFamily="{StaticResource FontMono}" FontWeight="SemiBold" FontSize="17" Foreground="{StaticResource BrushTextSecondary}"/>
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                    <Viewbox Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,5,0">
-                                                        <Path Data="{StaticResource LucideArrowUp}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2.4"
-                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                                    </Viewbox>
-                                                    <controls:VectorText x:Name="UploadLbl" Text="-" FontFamily="{StaticResource FontMono}" FontWeight="Medium" FontSize="13" Foreground="{StaticResource BrushTextSecondary}"/>
-                                                    <controls:VectorText Text=" Мб/с" FontFamily="{StaticResource FontText}" FontWeight="Medium" FontSize="13" Foreground="{StaticResource BrushTextSecondary}"/>
-                                                </StackPanel>
+                                                <controls:VectorText x:Name="SpeedTitle" Text="СКОРОСТЬ" FontFamily="{StaticResource FontText}" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource BrushTextSecondary}"/>
+                                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,3,0,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Viewbox Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,5,0">
+                                                            <Path Data="{StaticResource LucideArrowDown}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2.4"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                        </Viewbox>
+                                                        <controls:VectorText x:Name="DownloadLbl" Text="-" FontFamily="{StaticResource FontMono}" FontWeight="SemiBold" FontSize="17" Foreground="{StaticResource BrushTextPrimary}"/>
+                                                        <controls:VectorText Text=" Мбит/с" FontFamily="{StaticResource FontMono}" FontWeight="SemiBold" FontSize="17" Foreground="{StaticResource BrushTextSecondary}"/>
+                                                    </StackPanel>
+                                                </Viewbox>
+                                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Viewbox Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,5,0">
+                                                            <Path Data="{StaticResource LucideArrowUp}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2.4"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                        </Viewbox>
+                                                        <controls:VectorText x:Name="UploadLbl" Text="-" FontFamily="{StaticResource FontMono}" FontWeight="Medium" FontSize="13" Foreground="{StaticResource BrushTextSecondary}"/>
+                                                        <controls:VectorText Text=" Мбит/с" FontFamily="{StaticResource FontText}" FontWeight="Medium" FontSize="13" Foreground="{StaticResource BrushTextSecondary}"/>
+                                                    </StackPanel>
+                                                </Viewbox>
                                             </StackPanel>
                                             <Button x:Name="RescanBtn" Grid.Column="1" Style="{StaticResource IconButton}"
                                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-6,0"
-                                                    ToolTip="Просканировать ещё раз" Click="RescanBtn_Click">
-                                                <Viewbox Width="14" Height="14">
+                                                    ToolTip="Измерить скорость и пинг" Click="RescanBtn_Click">
+                                                <Viewbox x:Name="SpeedRefreshIcon" Width="14" Height="14">
                                                     <Path Data="{StaticResource LucideRotateCw}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2"
                                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                                 </Viewbox>
@@ -4587,11 +4591,19 @@
                                                 </TextBlock>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                     <Ellipse x:Name="VpnServiceDot" Width="6" Height="6" Fill="{DynamicResource Nb_FFA1A1AA}" VerticalAlignment="Center" Margin="0,1,6,0"/>
-                                                    <TextBlock x:Name="VpnServiceStatus" Text="Выключен" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}"/>
+                                                    <TextBlock x:Name="VpnServiceStatus" MaxWidth="154" TextTrimming="CharacterEllipsis" Text="Выключен" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}"/>
                                                 </StackPanel>
                                             </StackPanel>
-                                            <Button x:Name="VpnServiceToggle" Grid.Column="2" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center"
-                                                    WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="VPN" Click="VpnToggle_Click"/>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="VpnServiceSettingsButton" Style="{StaticResource IconButton}" Width="32" Height="32"
+                                                        Margin="1,0,4,0" ToolTip="Настройки VPN" AutomationProperties.Name="Настройки VPN"
+                                                        WindowChrome.IsHitTestVisibleInChrome="True" Click="VpnSettings_Click">
+                                                    <Path Data="{StaticResource SettingsIcon}" Width="17" Height="17" Stretch="Uniform"
+                                                          Fill="{DynamicResource BrushTextSecondary}" IsHitTestVisible="False"/>
+                                                </Button>
+                                                <Button x:Name="VpnServiceToggle" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center"
+                                                        WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="VPN" Click="VpnToggle_Click"/>
+                                            </StackPanel>
                                         </Grid>
                                         </Grid>
                                         <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0"/>
@@ -4897,9 +4909,9 @@
                                                     <Ellipse Width="6" Height="6" Fill="{DynamicResource Nb_FFEAB308}" VerticalAlignment="Center" Margin="0,1,7,0"/>
                                                     <TextBlock Text="Изменения ещё не действуют" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
                                                 </StackPanel>
-                                                <TextBlock Text="Перезапустите Zapret, чтобы они заработали" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="13,2,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="Нажмите «Применить», чтобы перезапустить Zapret с новыми настройками." FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="13,2,0,0" TextWrapping="Wrap"/>
                                                 <StackPanel Orientation="Horizontal" Margin="13,10,0,0">
-                                                    <Button x:Name="ExtraRestartServiceBtn" Content="Перезапустить" Style="{StaticResource PillButton}" MinWidth="112" Margin="0,0,8,0"
+                                                    <Button x:Name="ExtraRestartServiceBtn" Content="Применить" Style="{StaticResource PillButton}" MinWidth="112" Margin="0,0,8,0"
                                                             WindowChrome.IsHitTestVisibleInChrome="True" Click="ExtraRestartServiceBtn_Click"/>
                                                     <Button x:Name="ExtraRestartCancelBtn" Content="Отмена" Style="{StaticResource OutlinePillButton}"
                                                             WindowChrome.IsHitTestVisibleInChrome="True" Click="ExtraRestartCancelBtn_Click"/>
@@ -5154,9 +5166,13 @@
                                                 <Grid Margin="10,0,10,0" MinHeight="62">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="VersionsAppIcon" Data="{StaticResource LucideInfo}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,8,6,8">
-                                                        <TextBlock Text="{Binding Text, ElementName=SettingsAppVersionText}" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
-                                                        <TextBlock x:Name="VersionsAppNote" Text="Проверить версию" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,8,8,8">
+                                                        <TextBlock Text="Nespamfix" FontFamily="{StaticResource FontText}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                                        <Grid Margin="0,3,0,0">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                            <Ellipse Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,6,0,0" Fill="{Binding Foreground, ElementName=VersionsAppNote}"/>
+                                                            <TextBlock Grid.Column="1" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap"><Run x:Name="VersionsAppNote" Text="Не проверено"/><Run Text="  ·  "/><Run x:Name="VersionsAppNumber"/></TextBlock>
+                                                        </Grid>
                                                     </StackPanel>
                                                     <Button x:Name="VersionsAppButton" Grid.Column="2" Style="{StaticResource OutlinePillButton}" MinWidth="96" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="SettingsUpdateBtn_Click">
                                                         <TextBlock x:Name="VersionsAppButtonText" Text="Проверить"/>

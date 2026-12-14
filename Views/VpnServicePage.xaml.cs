@@ -297,9 +297,29 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         return "";
     }
 
+    internal bool ReviewingDisconnect { get; private set; }
+
+    internal async Task<bool> RequestDisconnectAsync(CancellationToken token = default)
+    {
+        if (ReviewingDisconnect) return false;
+        ReviewingDisconnect = true;
+        try
+        {
+            return await _runtime.DisconnectReviewedAsync((policy, items) =>
+            {
+                var owner = Window.GetWindow(this);
+                if (owner is MainWindow main && (!main.IsVisible || main.WindowState == WindowState.Minimized))
+                    main.ShowFromTray();
+                var dialog = new VpnDisconnectWindow(policy, items, _settings.AppPreviews) { Owner = owner };
+                return dialog.ShowDialog() == true ? dialog.Allowed : null;
+            }, token);
+        }
+        finally { ReviewingDisconnect = false; }
+    }
+
     private async Task<string> ReleaseKillSwitchAsync(CancellationToken token)
     {
-        await _runtime.DisconnectAsync(release: true, token);
+        if (!await RequestDisconnectAsync(token)) return "Блокировка сохранена.";
         await RefreshProtectionAsync();
         return "Текущая блокировка снята.";
     }
@@ -696,17 +716,19 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
 
     public bool NeedsServer => !WantsConnection && _settings.ActiveServer.Length == 0;
 
-    public async Task ToggleConnectionAsync()
+    public async Task<bool> ToggleConnectionAsync()
     {
-        if (!CanToggleConnection || NeedsServer) return;
+        if (!CanToggleConnection || NeedsServer) return false;
+        bool cancelled = false;
         bool disconnect = WantsConnection;
         _connectionPhase = disconnect ? "Отключение…" : "Подключение…";
         await RunServerActionAsync(_connectionPhase, async token =>
         {
-            if (disconnect) await _runtime.DisconnectAsync(release: true, token);
+            if (disconnect) cancelled = !await RequestDisconnectAsync(token);
             else await _runtime.ConnectAsync(_settings, token);
             return "";
         }, allowDuringRecovery: disconnect);
+        return !cancelled;
     }
 
     public async Task StartOnWindowsLaunchAsync()
@@ -719,12 +741,14 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         });
     }
 
-    public async Task DisableComponentAsync()
+    public async Task<bool> DisableComponentAsync()
     {
+        bool cancelled = false;
         await RunServerActionAsync("Отключение VPN…", async token =>
         {
-            await _runtime.DisconnectAsync(release: true, token);
-            return "Компонент VPN отключён.";
+            cancelled = !await RequestDisconnectAsync(token);
+            return cancelled ? "" : "Компонент VPN отключён.";
         });
+        return !cancelled;
     }
 }

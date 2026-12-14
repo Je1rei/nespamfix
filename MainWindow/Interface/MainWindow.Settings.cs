@@ -465,7 +465,7 @@ public partial class MainWindow
 
             SettingsUpdateBtnText.Text = VersionsAppButtonText.Text = "Проверяю…";
             SettingsAppUpdateNote.Visibility = Visibility.Collapsed;
-            VersionsAppNote.Text = "Запрашиваю релиз…";
+            SetVersionsAppStatus(ComponentState.Checking);
             var result = await UpdateService.CheckLatestAsync();
             for (int attempt = 2; result.Error.Length > 0 && attempt <= 3 && !_exitInProgress; attempt++)
             {
@@ -503,7 +503,16 @@ public partial class MainWindow
             SetAppUpdateState($"Доступна {result.Version}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
         else
             SetAppUpdateState("Последняя версия", null, "LucideCircleCheck", "Проверить");
+        SetVersionsAppStatus(result.Error.Length > 0 ? ComponentState.CheckFailed :
+            result.HasUpdate ? ComponentState.UpdateAvailable : ComponentState.UpToDate);
         RenderServicesUpdate();
+    }
+
+    private void SetVersionsAppStatus(ComponentState state)
+    {
+        var (text, color) = ComponentStatus(state);
+        VersionsAppNote.Text = text;
+        VersionsAppNote.Foreground = new SolidColorBrush(color);
     }
 
     internal async Task InstallDownloadedUpdateAsync(UpdateService.VerifiedDownload download, CancellationToken token = default)
@@ -555,8 +564,6 @@ public partial class MainWindow
         SettingsUpdateIcon.Data = (Geometry)FindResource(iconKey);
         SettingsUpdateIcon.Stroke = noteBrush ?? (Brush)FindResource("BrushTextSecondary");
         SettingsUpdateBtnText.Text = VersionsAppButtonText.Text = buttonText;
-        VersionsAppNote.Text = note;
-        VersionsAppNote.Foreground = SettingsAppUpdateNote.Foreground;
         VersionsAppIcon.Data = SettingsUpdateIcon.Data;
         VersionsAppIcon.Stroke = SettingsUpdateIcon.Stroke;
     }

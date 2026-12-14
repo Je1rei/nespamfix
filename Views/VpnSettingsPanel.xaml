@@ -10,40 +10,6 @@
                 <Setter Property="Padding" Value="4,9"/>
                 <Setter Property="Focusable" Value="True"/>
             </Style>
-            <Style x:Key="VpnAppDetailsToggle" TargetType="ToggleButton">
-                <Setter Property="Width" Value="32"/>
-                <Setter Property="Height" Value="32"/>
-                <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
-                <Setter Property="Background" Value="Transparent"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ToggleButton">
-                            <Border x:Name="HitArea" CornerRadius="7" Background="{TemplateBinding Background}"
-                                    BorderThickness="1" BorderBrush="Transparent">
-                                <Viewbox Width="16" Height="16">
-                                    <Path x:Name="Chevron" Data="{StaticResource LucideChevronRight}" Width="24" Height="24"
-                                          Stroke="{TemplateBinding Foreground}" StrokeThickness="2"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                </Viewbox>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="HitArea" Property="Background" Value="{DynamicResource BrushSurfaceHover}"/>
-                                </Trigger>
-                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="HitArea" Property="BorderBrush" Value="{DynamicResource BrushTextSecondary}"/>
-                                </Trigger>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Chevron" Property="Data" Value="{StaticResource LucideChevronDown}"/>
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter Property="Visibility" Value="Hidden"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
             <Style x:Key="VpnModeChoice" TargetType="RadioButton" BasedOn="{StaticResource OnboardChoiceCard}">
                 <Setter Property="MinHeight" Value="38"/>
                 <Setter Property="Padding" Value="11,6"/>
@@ -103,7 +69,27 @@
             <DockPanel Margin="0,0,0,17">
                 <Button Content="←" DockPanel.Dock="Left" Style="{StaticResource OutlinePillButton}" Click="Back_Click"
                         AutomationProperties.Name="Назад" Margin="0,0,11,0"/>
-                <TextBlock x:Name="PageTitle" Text="Настройки VPN" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="PageTitle" Text="Настройки VPN" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button x:Name="AppsHelp" Style="{StaticResource IconButton}" Margin="5,0,0,0" Focusable="True"
+                            Visibility="{Binding Visibility, ElementName=Apps}" Click="AppsHelp_Click" MouseLeave="AppsHelp_Close" LostKeyboardFocus="AppsHelp_Close" Unloaded="AppsHelp_Close"
+                            AutomationProperties.Name="Как работает выбор приложений" ToolTipService.InitialShowDelay="200"
+                            ToolTipService.ShowDuration="20000" ToolTipService.ShowsToolTipOnKeyboardFocus="True">
+                        <Button.ToolTip>
+                            <ToolTip Style="{StaticResource NfRichToolTip}" MaxWidth="310">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource NfToolTipTitle}" Text="Как работает выбор группы"/>
+                                    <TextBlock Style="{StaticResource NfToolTipBody}" Text="Переключатель задаёт маршрут для всей группы. Нажмите стрелку, чтобы посмотреть дочерние процессы."/>
+                                    <TextBlock Style="{StaticResource NfToolTipBody}" Margin="0,6,0,0" Text="Помощники из папки приложения получают тот же маршрут после запуска. Общие процессы и программы из других папок добавьте отдельно."/>
+                                </StackPanel>
+                            </ToolTip>
+                        </Button.ToolTip>
+                        <Viewbox Width="17" Height="17">
+                            <Path Data="{StaticResource LucideCircleQuestionMark}" Width="24" Height="24" StrokeThickness="2"
+                                  Stroke="{DynamicResource BrushTextSecondary}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Viewbox>
+                    </Button>
+                </StackPanel>
             </DockPanel>
             <Border x:Name="DeferredSettingsNotice" Grid.Row="1" Visibility="Collapsed" CornerRadius="10"
                     Background="{DynamicResource BrushInputBackground}" Padding="10,8" Margin="0,0,0,12">
@@ -283,7 +269,6 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <StackPanel>
                         <Border Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" CornerRadius="20" Padding="12">
@@ -345,30 +330,7 @@
                                         <CheckBox Style="{StaticResource SettingsSwitchRow}" Foreground="{DynamicResource BrushTextPrimary}" Tag="{Binding}"
                                               IsChecked="{Binding Selected, Mode=OneWay}" Click="App_Click"
                                               AutomationProperties.Name="{Binding Label}" AutomationProperties.ItemStatus="{Binding Details}"
-                                              ToolTip="{Binding Executables}">
-                                        <DockPanel VerticalAlignment="Center">
-                                            <Grid Width="30" Height="30" Margin="0,0,11,0" DockPanel.Dock="Left">
-                                                <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="Uniform"/>
-                                                <Border Background="{DynamicResource BrushInputBackground}" CornerRadius="6">
-                                                    <Border.Style>
-                                                        <Style TargetType="Border">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
-                                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Border.Style>
-                                                    <TextBlock Text="&#xECAA;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center"
-                                                               Foreground="{DynamicResource BrushTextSecondary}"/>
-                                                </Border>
-                                            </Grid>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                <TextBlock Text="{Binding Details}" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,3,0,0"/>
-                                            </StackPanel>
-                                        </DockPanel>
+                                              ToolTip="{Binding Executables}" Content="{Binding}" ContentTemplate="{StaticResource VpnProcessHeader}">
                                         </CheckBox>
                                     </DockPanel>
                                     <ItemsControl ItemsSource="{Binding Children}" Margin="36,0,6,6">
@@ -387,7 +349,7 @@
                                                 <Border BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0"
                                                         Padding="8,6" ToolTip="{Binding ImagePath}">
                                                     <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Pid, StringFormat='PID {0}'}"
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Status}"
                                                                    Foreground="{DynamicResource BrushTextSecondary}" FontSize="11.5" Margin="10,0,0,0"/>
                                                         <TextBlock Text="{Binding Name}" Foreground="{DynamicResource BrushTextPrimary}"
                                                                    FontSize="12.5" TextWrapping="WrapWithOverflow"/>
@@ -402,12 +364,6 @@
                         </ItemsControl>
                     </DockPanel>
                 </Border>
-                <StackPanel Grid.Row="2">
-                        <TextBlock Text="Выбор группы охватывает её исполняемые файлы. Подходящие дочерние процессы добавляются автоматически."
-                                   Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,9,0,0"/>
-                        <TextBlock Text="Дочерние .exe из папки приложения наследуют его маршрут после обнаружения. Общие и внешние .exe добавляйте отдельно."
-                                   Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,6,0,0"/>
-                </StackPanel>
             </Grid>
             <DockPanel Grid.Row="3" Margin="0,12,4,0">
                 <Button x:Name="DoneButton" DockPanel.Dock="Right" Content="Готово" Style="{StaticResource OutlinePillButton}"

@@ -26,7 +26,9 @@ public partial class ZapretConfigWindow : Window
     private readonly bool _testMode;
     private ZapretConfigCache? _cache;
     private bool _isTesting = false;
-    private Process? _testProcess = null;
+    private readonly CancellationTokenSource _scanLifetime = new();
+    private bool _applying;
+    internal Task ServiceRemoval { get; private set; } = Task.CompletedTask;
     private DateTime _testStartTime;
     private int _totalConfigs = 0;
 
@@ -124,71 +126,16 @@ public partial class ZapretConfigWindow : Window
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_applying) { e.Cancel = true; return; }
         if (_shutdownDone) return;
         _shutdownDone = true;
         _isTesting = false;
         StopSingleTest();
         _panelTimer?.Stop();
 
-        if (_testProcess != null && !_testProcess.HasExited)
-        {
-            try
-            {
-                ForceKillProcessTree(_testProcess.Id);
-                _testProcess.Dispose();
-            }
-            catch { }
-        }
-
-        if (_testMode)
-        {
-            try
-            {
-                var processes = ZapretServiceController.GetWinwsProcesses();
-                foreach (var proc in processes)
-                {
-                    try
-                    {
-                        ForceKillProcessTree(proc.Id);
-                        proc.Dispose();
-                    }
-                    catch { }
-                }
-
-                ZapretConfigService.StopRunningTests();
-            }
-            catch { }
-        }
-    }
-
-    private static void ForceKillProcessTree(int pid)
-    {
-        try
-        {
-            var process = Process.GetProcessById(pid);
-            process.Kill(true);
-            process.WaitForExit(2000);
-        }
-        catch (ArgumentException)
-        {
-        }
-        catch (Exception)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "taskkill",
-                    Arguments = $"/F /PID {pid} /T",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                };
-                using var proc = Process.Start(psi);
-                proc?.WaitForExit(2000);
-            }
-            catch { }
-        }
+        // Only the scan owns its child process. The newly applied service must survive closing this window.
+        _scanLifetime.Cancel();
+        _scanLifetime.Dispose();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -268,16 +215,14 @@ public partial class ZapretConfigWindow : Window
         {
             ConfigToRestore ??= ZapretConfigService.LoadCache()?.CurrentConfig;
             SetStatus("LucideRefreshCw", StatusNeutral, "Останавливаю Zapret", "Во время проверки обход будет выключен.");
-            foreach (var p in ZapretServiceController.GetWinwsProcesses())
-                try { p.Kill(); } catch { }
-            foreach (var p in ForkIdentity.OwnedProcesses("winws"))
-                try { p.Kill(); } catch { }
-
-            await Task.Delay(1000);
         }
 
         SetStatus("LucideRefreshCw", StatusNeutral, "Удаляю службу Zapret", "Как «Remove Services» в service.bat. После проверки служба создастся заново с выбранным конфигом.");
-        if (!await ZapretServiceController.RemoveServiceAsync())
+        var removal = ZapretServiceController.RemoveServiceAsync();
+        ServiceRemoval = removal;
+        bool removed = await removal;
+        if (_shutdownDone) return;
+        if (!removed)
         {
             ShowStockTestFailure("Служба не удалена",
                 ZapretServiceController.LastError ?? "Не удалось удалить службу zapret, поэтому проверка не запущена.");
@@ -289,7 +234,7 @@ public partial class ZapretConfigWindow : Window
             SetStatus("LucideFlaskConical", StatusNeutral, "Запускаю проверку",
                 "Около 10 минут. Окно можно свернуть, проверка продолжится.");
 
-            await Task.Delay(3000);
+            await Task.Delay(3000, _scanLifetime.Token);
 
             StatusPanel.Visibility = Visibility.Collapsed;
             ProgressBarContainer.Visibility = Visibility.Visible;
@@ -347,10 +292,9 @@ public partial class ZapretConfigWindow : Window
                         else
                             TimeRemainingText.Text = $"Осталось: ~{(int)(estimatedSecondsRemaining / 60)} мин";
                     }
-                })
+                }), _scanLifetime.Token
             );
-
-            _testProcess = testProcess;
+            testProcess?.Dispose();
 
             if (!_isTesting) return;
             SoundService.Play(UiSound.Completion);
@@ -370,7 +314,7 @@ public partial class ZapretConfigWindow : Window
                 _cache = new ZapretConfigCache
                 {
                     LastTested = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                    CurrentConfig = best[0].Name,
+                    CurrentConfig = ConfigToRestore ?? best[0].Name,
                     ValidConfigs = idealConfigs,
                     PartialConfigs = partialConfigs
                 };
@@ -395,7 +339,7 @@ public partial class ZapretConfigWindow : Window
                 _cache = new ZapretConfigCache
                 {
                     LastTested = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                    CurrentConfig = partial[0].Name,
+                    CurrentConfig = ConfigToRestore ?? partial[0].Name,
                     ValidConfigs = idealConfigs,
                     PartialConfigs = partialConfigs
                 };
@@ -525,6 +469,7 @@ public partial class ZapretConfigWindow : Window
         }
         else if (SecondaryBtn.Content?.ToString() == "Применить")
         {
+            if (_applying || IsTestRunning) return;
             var configToApply = !string.IsNullOrEmpty(_selectedConfig) ? _selectedConfig : _cache?.CurrentConfig;
             if (_cache != null && !string.IsNullOrEmpty(configToApply))
             {
@@ -538,9 +483,15 @@ public partial class ZapretConfigWindow : Window
 
                 var oldConfigName = _cache.CurrentConfig;
                 bool generated = _cache.GetSelectableConfigs().Any(config => config.Name == configToApply && config.IsGenerated);
-                bool success = generated
-                    ? await ZapretConfigService.ActivateGeneratedAsync(_zapretPath, configToApply, _cache)
-                    : await ZapretConfigService.ApplyConfigAsync(_zapretPath, configToApply);
+                _applying = true;
+                bool success;
+                try
+                {
+                    success = generated
+                        ? await ZapretConfigService.ActivateGeneratedAsync(_zapretPath, configToApply, _cache)
+                        : await ZapretConfigService.ApplyConfigAsync(_zapretPath, configToApply);
+                }
+                finally { _applying = false; }
 
                 SecondaryBtn.IsEnabled = true;
                 PrimaryBtn.IsEnabled = true;
@@ -588,35 +539,6 @@ public partial class ZapretConfigWindow : Window
         }
         else
         {
-            _isTesting = false;
-
-            if (_testProcess != null && !_testProcess.HasExited)
-            {
-                try
-                {
-                    ForceKillProcessTree(_testProcess.Id);
-                    _testProcess.Dispose();
-                }
-                catch { }
-            }
-
-            try
-            {
-                var processes = ZapretServiceController.GetWinwsProcesses();
-                foreach (var proc in processes)
-                {
-                    try
-                    {
-                        ForceKillProcessTree(proc.Id);
-                        proc.Dispose();
-                    }
-                    catch { }
-                }
-
-                ZapretConfigService.StopRunningTests();
-            }
-            catch { }
-
             Close();
         }
     }

@@ -303,7 +303,7 @@ public static class ConnectionAnalysisService
         }
         catch { }
 
-        ProcessIconCache[path] = null;
+        // A missing file or temporary access failure must not poison future refreshes.
         return null;
     }
 

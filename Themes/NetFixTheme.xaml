@@ -1622,4 +1622,65 @@
         <Setter Property="HorizontalAlignment" Value="Right"/>
         <Setter Property="VerticalAlignment" Value="Bottom"/>
     </Style>
+    <Style x:Key="VpnAppDetailsToggle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="32"/>
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="HitArea" CornerRadius="7" Background="{TemplateBinding Background}"
+                            BorderThickness="1" BorderBrush="Transparent">
+                        <Viewbox Width="16" Height="16">
+                            <Path x:Name="Chevron" Data="{StaticResource LucideChevronRight}" Width="24" Height="24"
+                                  Stroke="{TemplateBinding Foreground}" StrokeThickness="2"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                        </Viewbox>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HitArea" Property="Background" Value="{DynamicResource BrushSurfaceHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="HitArea" Property="BorderBrush" Value="{DynamicResource BrushTextSecondary}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Chevron" Property="Data" Value="{StaticResource LucideChevronDown}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Visibility" Value="Hidden"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <DataTemplate x:Key="VpnProcessHeader">
+        <DockPanel VerticalAlignment="Center">
+            <Grid Width="30" Height="30" Margin="0,0,11,0" DockPanel.Dock="Left">
+                <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="Uniform"/>
+                <Border Background="{DynamicResource BrushInputBackground}" CornerRadius="6">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path Width="24" Height="24" Data="{StaticResource LucideLayoutGrid}"
+                              Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                    </Viewbox>
+                </Border>
+            </Grid>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Details}" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,3,0,0"/>
+            </StackPanel>
+        </DockPanel>
+    </DataTemplate>
 </ResourceDictionary>

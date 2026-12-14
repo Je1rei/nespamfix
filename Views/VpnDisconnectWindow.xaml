@@ -1,0 +1,39 @@
+<Window x:Class="NetFix.Views.VpnDisconnectWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Отключение VPN" Width="534" Height="570" MinWidth="490" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource BrushSurface}"
+        FontFamily="{StaticResource FontText}" Foreground="{DynamicResource BrushTextPrimary}">
+    <Window.Resources>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}"/>
+    </Window.Resources>
+    <Grid Margin="22,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="Перед отключением VPN" FontSize="21" FontWeight="SemiBold"/>
+        <TextBlock Grid.Row="1" x:Name="Explanation" Margin="0,8,0,14" FontSize="13" TextWrapping="Wrap"
+                   Foreground="{DynamicResource BrushTextSecondary}"/>
+        <Border Grid.Row="2" CornerRadius="16" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" Padding="9">
+            <ScrollViewer Style="{StaticResource GutterScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="Rows"/>
+            </ScrollViewer>
+        </Border>
+        <StackPanel Grid.Row="3" Margin="0,12,0,14">
+            <DockPanel>
+                <Button x:Name="RefreshButton" DockPanel.Dock="Right" Style="{StaticResource OutlinePillButton}"
+                        Content="Обновить список" Click="Refresh_Click" Padding="12,4"/>
+                <TextBlock x:Name="Summary" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" Margin="0,0,8,0"/>
+            </DockPanel>
+            <TextBlock x:Name="Hint" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12.5"
+                       Foreground="{DynamicResource BrushTextSecondary}"/>
+        </StackPanel>
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Button Content="Оставить VPN" x:Name="Keep" Style="{StaticResource OutlinePillButton}"
+                    IsCancel="True" HorizontalAlignment="Left" Padding="14,6"/>
+            <Button Grid.Column="1" x:Name="Proceed" Style="{StaticResource PillButton}" Click="Proceed_Click" Padding="16,6"/>
+        </Grid>
+    </Grid>
+</Window>

@@ -58,6 +58,65 @@ foreach (var (mode, tag) in new[] { ("OnlySelected","proxy"), ("ExceptSelected",
     Check(config["routing"]!["rules"]!.AsArray().Any(rule => (string?)rule!["outboundTag"] == tag &&
         rule["process"]?.AsArray().Any(path => path!.ToString() == paths[0].Replace('\\','/')) == true), "TUN " + mode);
 }
+// Process safety uses the saved session policy, not the current checkboxes in the editor.
+// A fresh process must be able to show the last known icon and helper names without any live IDs.
+var previewType = Service("Vpn.VpnAppPreview");
+var pixels = System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96,
+    System.Windows.Media.PixelFormats.Bgra32, null, new byte[] { 70, 120, 255, 255 }, 4);
+pixels.Freeze();
+var originalPreview = Call("Vpn.VpnAppPreview", "Capture", "Desktop", pixels, new[] { "helper.exe" }, null);
+var previewJson = System.Text.Json.JsonSerializer.Serialize(originalPreview, previewType);
+var coldPreview = System.Text.Json.JsonSerializer.Deserialize(previewJson, previewType);
+var mergedPreview = Call("Vpn.VpnAppPreview", "Capture", "Desktop", null, new[] { "HELPER.exe", "second.exe" }, coldPreview);
+var restoreIcon = previewType.GetMethod("RestoreIcon", BindingFlags.Instance | BindingFlags.NonPublic)!;
+Check(restoreIcon.Invoke(mergedPreview, null) is System.Windows.Media.Imaging.BitmapSource { IsFrozen: true },
+    "VPN icon survives serialization and missing executable");
+Check(((string[])previewType.GetProperty("Helpers")!.GetValue(mergedPreview)!).Length == 2 &&
+    !previewJson.Contains("Pid", StringComparison.OrdinalIgnoreCase), "VPN idle helpers deduplicated without PID");
+var brokenPreview = Activator.CreateInstance(previewType, "Desktop", new byte[] { 1, 2 }, Array.Empty<string>());
+Check(restoreIcon.Invoke(brokenPreview, null) == null, "VPN invalid cached icon uses fallback");
+
+var childType = Service("Vpn.VpnProcessTree+ChildProcess");
+object Fixture(int pid, int parent, string path, long time)
+{
+    var child = Activator.CreateInstance(childType, pid, parent, Path.GetFileName(path), path)!;
+    childType.GetProperty("Created", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(child, time);
+    return child;
+}
+var fixtures = new[]
+{
+    Fixture(30100, 0, @"C:\Apps\Codex\Codex.exe", 100),
+    Fixture(30101, 30100, @"C:\Apps\Codex\resources\codex-sandbox.exe", 101),
+    Fixture(30102, 30100, @"C:\Apps\Codex\resources\node.exe", 102),
+    Fixture(30103, 30100, @"C:\Apps\Other\node.exe", 103),
+    Fixture(30104, 0, @"C:\Apps\ChatGPT\ChatGPT.exe", 104),
+    Fixture(30105, 30104, @"C:\Apps\ChatGPT\helper.exe", 105),
+    Fixture(30106, 0, @"C:\Apps\Claude\claude.exe", 106),
+    Fixture(30107, 30106, @"C:\Apps\Claude\worker.exe", 107),
+    Fixture(30108, 30106, @"C:\Apps\Claude\unrelated.exe", 99),
+    Fixture(30109, 0, @"C:\Apps\Codex\codex-windows-sandbox-service.exe", 109),
+    Fixture(30110, 0, @"C:\Apps\Other\Nespamfix.exe", 110),
+};
+var snapshot = Array.CreateInstance(childType, fixtures.Length);
+Array.Copy(fixtures, snapshot, fixtures.Length);
+int[] ClassifyApps(string mode, string[] names, int[] network)
+{
+    var policy = Activator.CreateInstance(Service("Vpn.VpnDisconnectPolicy"), Enum.Parse(Service("Vpn.VpnAppMode"), mode),
+        names, Array.Empty<string>(), "")!;
+    var result = (Array)Call("Vpn.VpnDisconnectReview", "Classify", policy, snapshot, network.ToHashSet())!;
+    return result.Cast<object>().Select(i => (int)childType.GetProperty("Pid")!.GetValue(i.GetType().GetProperty("Process")!.GetValue(i)!)!)
+        .Order().ToArray();
+}
+string[] assistants = ["codex.exe", "ChatGPT.exe", "Claude.exe"];
+int[] expectedApps = [30100,30101,30102,30104,30105,30106,30107];
+Check(ClassifyApps("OnlySelected", assistants, []).SequenceEqual(expectedApps), "selected families and scoped children");
+Check(ClassifyApps("OnlySelected", ["claude.exe"], []).SequenceEqual(new[]{30106,30107}), "ignore reused parent PID");
+Check(ClassifyApps("ExceptSelected", assistants, [30103,30104,30109,30110]).SequenceEqual(new[]{30103}), "exceptions and protected services");
+Check(ClassifyApps("ExceptSelected", ["other.exe"], []).SequenceEqual(expectedApps), "idle AI clients in except mode");
+Check(ClassifyApps("All", [], []).SequenceEqual(expectedApps), "AI clients in global mode");
+Check(!Equals(Call("Vpn.VpnDisconnectReview","Key", fixtures[0]),
+    Call("Vpn.VpnDisconnectReview","Key", Fixture(30100,0,@"C:\Apps\Codex\Codex.exe", 999))), "PID reuse never inherits selection");
+
 // The same host list must reach service startup, scanning, and generated strategies.
 object SteamMode(string value) => Enum.Parse(Service("SteamMode"), value);
 const string oldImages = "steamstatic.com,steamusercontent.com";
@@ -155,4 +214,39 @@ foreach (var (name, count, groups, oldCount) in new[] { ("Off",0,0,0), ("Media",
     ((System.Collections.IDictionary)config.GetType().GetProperty("Tests")!.GetValue(config)!).Clear();
     if (count > oldCount) Check((int)Call("SteamScan", "Score", config, suiteMode)! == -1, "legacy BAT cannot confirm new probes");
 }
+var speedStub = new SpeedStub();
+using var speedClient = new System.Net.Http.HttpClient(speedStub);
+Task RunSpeed(CancellationToken token) => (Task)Call("HomeSpeedTest", "MeasureAsync", speedClient,
+    token, (Action<double?>)(_ => { }), (Action<string>)(_ => { }))!;
+var failed = RunSpeed(CancellationToken.None);
+failed.GetAwaiter().GetResult();
+var failedSpeed = failed.GetType().GetProperty("Result")!.GetValue(failed)!;
+Check(failedSpeed.GetType().GetProperty("Download")!.GetValue(failedSpeed) == null &&
+    failedSpeed.GetType().GetProperty("Upload")!.GetValue(failedSpeed) == null, "speed rejects HTML and HTTP 413");
+Check(speedStub.BackupRequests == 2, "speed retries download via backup");
+int sent = speedStub.Requests;
+try
+{
+    RunSpeed(new CancellationToken(true)).GetAwaiter().GetResult();
+    throw new Exception("cancelled speed session completed");
+}
+catch (OperationCanceledException) { Check(speedStub.Requests == sent, "cancelled VPN speed test sends nothing"); }
 Console.WriteLine($"Passed {passed} checks.");
+
+sealed class SpeedStub : System.Net.Http.HttpMessageHandler
+{
+    public int Requests;
+    public int BackupRequests;
+    protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
+        System.Net.Http.HttpRequestMessage request, CancellationToken token)
+    {
+        Interlocked.Increment(ref Requests);
+        if (request.RequestUri!.Host == "speedtest.selectel.ru") Interlocked.Increment(ref BackupRequests);
+        var status = request.Method == System.Net.Http.HttpMethod.Post ? System.Net.HttpStatusCode.RequestEntityTooLarge
+            : System.Net.HttpStatusCode.OK;
+        return Task.FromResult(new System.Net.Http.HttpResponseMessage(status)
+        {
+            Content = new System.Net.Http.StringContent("unavailable", Encoding.UTF8, "text/html")
+        });
+    }
+}

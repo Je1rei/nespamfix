@@ -18,6 +18,24 @@ internal sealed class CodexFamily
     internal static bool IsMember(string name) => IgnoreCase.Equals(name, "codex") || Helpers.Contains(name);
     internal static bool IsHelper(string file) => Helpers.Contains(Path.GetFileNameWithoutExtension(file));
 
+    // The packaged UI may be named ChatGPT.exe. This lookup is strictly for display.
+    internal static string? PackageIconPath(string image)
+    {
+        if (!VpnApplications.IsLocalExecutable(image)) return null;
+        const string prefix = @"\WindowsApps\OpenAI.Codex_";
+        int start = image.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return null;
+        int boundary = image.IndexOf('\\', start + prefix.Length);
+        if (boundary < 0 || !image.AsSpan(boundary).StartsWith(@"\app\", StringComparison.OrdinalIgnoreCase)) return null;
+        var app = Path.Combine(image[..boundary], "app");
+        foreach (var name in new[] { "ChatGPT.exe", "Codex.exe" })
+        {
+            var path = Path.Combine(app, name);
+            if (File.Exists(path)) return path;
+        }
+        return null;
+    }
+
     // The Windows service is launched by SCM, often before the desktop app starts.
     internal static string? InstalledRoot()
     {

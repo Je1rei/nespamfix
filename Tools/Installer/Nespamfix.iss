@@ -45,6 +45,8 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 [Code]
 var
   MigrationPage: TInputQueryWizardPage;
+  PortableChoice: TInputOptionWizardPage;
+  HasInstallation, PortableDetected: Boolean;
   MigrationOk: Boolean;
   NetFixPage: TInputOptionWizardPage;
   NetFixFound: Integer;
@@ -133,17 +135,80 @@ begin
     MigrationPage.Values[0] := Folder;
 end;
 
+function IsLocalPreview(const Version: String): Boolean; forward;
+
+function UsePortableFolder: Boolean;
+begin
+  Result := False;
+  if HasInstallation then exit;
+  Result := PortableDetected or PortableChoice.Values[0];
+end;
+
+function PortableFolder: String;
+begin
+  Result := '';
+  if UsePortableFolder then Result := Trim(MigrationPage.Values[0]);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if PageID = MigrationPage.ID then
+    Result := not UsePortableFolder
+  else if not HasInstallation then
+    if PageID = PortableChoice.ID then Result := PortableDetected;
+end;
+
+function CreateInstallationPage(const Destination: String): Integer;
+var
+  Existing, Target: Int64;
+  FileName, Heading, Details: String;
+  Info: TOutputMsgWizardPage;
+begin
+  FileName := AddBackslash(Destination) + 'Nespamfix.exe';
+  HasInstallation := FileExists(FileName);
+  if HasInstallation then
+  begin
+    Heading := 'Найдена установленная копия Nespamfix';
+    Details := 'Установщик заменит файлы программы версией {#Version}.';
+    if GetPackedVersion(FileName, Existing) and StrToVersion('{#Version}', Target) then
+    begin
+      Heading := 'Установлена версия Nespamfix ' + VersionToStr(Existing);
+      if ComparePackedVersion(Existing, Target) = 0 then
+        Details := 'Установщик переустановит эту версию.'
+      else if (ComparePackedVersion(Existing, Target) > 0) and not IsLocalPreview(VersionToStr(Existing)) then
+        Details := 'Установленная версия новее. Для обновления скачайте более новый установщик.'
+      else
+        Details := 'Nespamfix обновится до версии {#Version}.';
+    end;
+    Info := CreateOutputMsgPage(wpSelectDir, 'Обновление Nespamfix', Heading,
+      Details + #13#10#13#10 + 'Настройки, стратегии и результаты сканирования сохранятся.' + #13#10#13#10 + 'Папка программы' + #13#10 + Destination);
+    Result := Info.ID;
+  end
+  else
+  begin
+    PortableChoice := CreateInputOptionPage(wpSelectDir, 'Установка Nespamfix',
+      'Перенос данных из портативной версии',
+      'Если вы впервые устанавливаете Nespamfix, нажмите «Далее». ' +
+      'Настройки из профиля Windows загрузятся автоматически.', False, False);
+    PortableChoice.Add('Я запускал Nespamfix из архива и хочу выбрать его папку');
+    Result := PortableChoice.ID;
+  end;
+end;
+
 procedure InitializeWizard;
 var
   Detection: AnsiString;
   BrowseButton: TNewButton;
+  AfterID: Integer;
 begin
   ExtractTemporaryFile('Migration.ps1');
-  MigrationPage := CreateInputQueryPage(wpSelectDir, 'Переход со старой копии Nespamfix',
-    'Сохранение настроек и стратегий',
-    'Если вы запускали Nespamfix из архива, укажите папку с прежним Nespamfix.exe. ' +
-    'Если это первая установка или данные уже в профиле Windows, оставьте поле пустым. Для NetFix есть отдельный шаг.');
-  MigrationPage.Add('Папка старой копии Nespamfix (необязательно)', False);
+  AfterID := CreateInstallationPage(WizardDirValue);
+  MigrationPage := CreateInputQueryPage(AfterID, 'Переход с портативной версии',
+    'Сохранение настроек и результатов сканирования',
+    'Выберите папку с прежним Nespamfix.exe. Если данные уже есть в профиле Windows, ' +
+    'установщик их не заменит. Чтобы пропустить перенос, оставьте поле пустым.');
+  MigrationPage.Add('Папка портативной версии Nespamfix', False);
   BrowseButton := TNewButton.Create(MigrationPage);
   BrowseButton.Parent := MigrationPage.Surface;
   BrowseButton.Caption := 'Обзор…';
@@ -152,9 +217,13 @@ begin
   BrowseButton.Top := MigrationPage.Edits[0].Top;
   MigrationPage.Edits[0].Width := BrowseButton.Left - ScaleX(8);
   BrowseButton.OnClick := @SelectPortableFolder;
-  if (RunMigration(ExpandConstant('{tmp}'), 'Detect', WizardDirValue, '') = 0)
-     and LoadStringFromFile(ExpandConstant('{tmp}\legacy-path.txt'), Detection) then
-    MigrationPage.Values[0] := Trim(UTF8Decode(Detection));
+  if not HasInstallation then
+    if (RunMigration(ExpandConstant('{tmp}'), 'Detect', WizardDirValue, '') = 0)
+       and LoadStringFromFile(ExpandConstant('{tmp}\legacy-path.txt'), Detection) then
+    begin
+      MigrationPage.Values[0] := Trim(UTF8Decode(Detection));
+      PortableDetected := MigrationPage.Values[0] <> '';
+    end;
   DetectNetFix;
 end;
 
@@ -185,12 +254,12 @@ begin
     Result := 'Уже установлена более новая версия Nespamfix (' + VersionToStr(ExistingVersion) + ').';
     exit;
   end;
-  if Pos(Chr(34), MigrationPage.Values[0]) > 0 then
+  if Pos(Chr(34), PortableFolder) > 0 then
   begin
     Result := 'Укажите путь к папке без кавычек.';
     exit;
   end;
-  Status := RunMigration(ExpandConstant('{tmp}'), 'Check', WizardDirValue, Trim(MigrationPage.Values[0]));
+  Status := RunMigration(ExpandConstant('{tmp}'), 'Check', WizardDirValue, PortableFolder);
   case Status of
     0: Result := '';
     10: Result := 'Закройте Nespamfix через меню значка рядом с часами и повторите установку.';
@@ -210,7 +279,7 @@ begin
   if CurStep = ssPostInstall then
   begin
     MigrationOk := RunMigration(ExpandConstant('{app}'), 'Apply',
-      ExpandConstant('{app}'), Trim(MigrationPage.Values[0])) = 0;
+      ExpandConstant('{app}'), PortableFolder) = 0;
     if not MigrationOk then
       RaiseException('Не удалось завершить перенос автозапуска. Повторите установку перед запуском Nespamfix.');
     ApplyNetFixChoices;

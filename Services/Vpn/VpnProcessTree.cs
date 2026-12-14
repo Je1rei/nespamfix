@@ -43,7 +43,10 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
     private sealed record Image(long CreationTime, string Path);
     private sealed record Member(Image Image, string? RootDirectory);
 
-    internal sealed record ChildProcess(int Pid, int ParentPid, string Name, string ImagePath);
+    internal sealed record ChildProcess(int Pid, int ParentPid, string Name, string ImagePath)
+    {
+        internal long Created { get; init; }
+    }
 
     internal static ILookup<int, ChildProcess> ReadLiveChildren() =>
         ReadLiveProcessTree().ToLookup(process => process.ParentPid);
@@ -59,7 +62,7 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
         return roots;
     }
 
-    private static List<ChildProcess> ReadLiveProcessTree()
+    internal static List<ChildProcess> ReadLiveProcessTree()
     {
         GetSystemTimePreciseAsFileTime(out long snapshotTime);
         var entries = Snapshot();
@@ -70,7 +73,7 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
             if (images[entry.Pid] is not { } child) continue;
             int parentPid = images.GetValueOrDefault(entry.ParentPid) is { } parent &&
                 parent.CreationTime < child.CreationTime ? (int)entry.ParentPid : 0;
-            processes.Add(new ChildProcess((int)entry.Pid, parentPid, entry.Name, child.Path));
+            processes.Add(new ChildProcess((int)entry.Pid, parentPid, entry.Name, child.Path) { Created = child.CreationTime });
         }
         return processes;
     }
@@ -188,7 +191,7 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
         return candidates.Order(IgnoreCase).ToArray();
     }
 
-    private static string? GetInstallationFolder(string image)
+    internal static string? GetInstallationFolder(string image)
     {
         var directory = Path.GetDirectoryName(image);
         if (directory is null || IgnoreCase.Equals(directory, Path.GetPathRoot(image)) ||

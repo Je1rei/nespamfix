@@ -40,6 +40,7 @@ internal sealed class VpnRuntime
     private long _connectionLatency = -1;
     private CancellationTokenSource? _descendantWatch;
     private ConnectionPolicy? _connection;
+    private ConnectionPolicy? _lastConnectedPolicy;
     private VpnRoutingUpdate? _routingUpdate;
     private VpnNativeBypass? _nativeBypass;
     private VpnAppRelay? _appRelay;
@@ -87,6 +88,9 @@ internal sealed class VpnRuntime
     public string CoreVersion => ReadVersion(VersionFile) ?? BundledVersion;
     internal string CurrentCorePath => FindCore(ReadVersion(VersionFile));
     internal string ProbeCorePath => _connection?.CorePath ?? CurrentCorePath;
+    internal sealed record SpeedSession(int Port, CancellationToken Lifetime);
+    private volatile SpeedSession? _speedSession;
+    internal SpeedSession? CurrentSpeedSession => IsConnected ? _speedSession : null;
     internal int? ActiveCorePid => IsConnected ? _core?.Id : null;
     internal string? FindConnectedProbeUplink() => VpnRouteConflict.FindProbeUplink(_probeUplink);
     internal Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> ReadObservedRoutes() =>
@@ -220,6 +224,7 @@ internal sealed class VpnRuntime
             ConnectedAppMode = options.AppMode;
             ResumeConnectedTime();
             _health = new CancellationTokenSource();
+            _speedSession = new SpeedSession(_probePort, _health.Token);
             _ = MonitorAsync(_core!, _appRelay?.Process ?? _permit!, _probePort, verifySystemRoute, _health.Token);
             if (_connection is { ProcessTree: not null } connection)
             {
@@ -228,6 +233,7 @@ internal sealed class VpnRuntime
                 _descendantWatch = new CancellationTokenSource();
                 _ = TrackDescendantsAsync(connection, _descendantWatch.Token);
             }
+            _lastConnectedPolicy = _connection;
             ServiceDebugLog.Write("vpn", $"VPN подключён, Xray {CoreVersion}, киллсвитч {(options.UsesKillSwitch ? "активен" : "выключен")}.");
         }
         catch (Exception ex)
@@ -511,11 +517,56 @@ internal sealed class VpnRuntime
         throw new IOException("Xray завершился до открытия прокси приложений.");
     }
 
-    public async Task DisconnectAsync(bool release, CancellationToken token = default)
+    private VpnDisconnectPolicy? DisconnectPolicy()
     {
+        var session = _connection ?? _lastConnectedPolicy;
+        return session == null ? null : new(session.Options.AppMode, session.Applications, session.Paths, session.CorePath);
+    }
+
+    internal async Task<bool> DisconnectReviewedAsync(
+        Func<VpnDisconnectPolicy, VpnDisconnectReview.Item[], HashSet<VpnDisconnectReview.Identity>?> confirm,
+        CancellationToken token)
+    {
+        var session = _connection ?? _lastConnectedPolicy;
+        var policy = DisconnectPolicy();
+        HashSet<VpnDisconnectReview.Identity> allowed = [];
+        if (policy != null)
+        {
+            var items = await Task.Run(() => VpnDisconnectReview.Read(policy), token);
+            if (items.Length > 0)
+            {
+                var decision = confirm(policy, items);
+                if (decision == null) return false;
+                allowed = decision;
+            }
+        }
         await _operation.WaitAsync(token);
         try
         {
+            if (!ReferenceEquals(session, _connection ?? _lastConnectedPolicy))
+                throw new InvalidOperationException("Сеанс VPN изменился. Проверьте приложения ещё раз.");
+            if (DisconnectPolicy() is { } current)
+            {
+                var remaining = await Task.Run(() => VpnDisconnectReview.Read(current), token);
+                if (remaining.Any(i => i.Required || !allowed.Contains(VpnDisconnectReview.Key(i.Process))))
+                    throw new InvalidOperationException("Список приложений изменился. VPN оставлен включённым. Повторите проверку.");
+            }
+            token.ThrowIfCancellationRequested();
+            await DisconnectLockedAsync(true);
+            return true;
+        }
+        finally { _operation.Release(); }
+    }
+
+    public async Task DisconnectAsync(bool release, CancellationToken token = default)
+    {
+        await _operation.WaitAsync(token);
+        try { await DisconnectLockedAsync(release); }
+        finally { _operation.Release(); }
+    }
+
+    private async Task DisconnectLockedAsync(bool release)
+    {
             CancelRecoveryLocked();
             lock (_connectedTime) _connectedTime.Reset();
             bool hadVpnSession = _core is not null;
@@ -525,9 +576,11 @@ internal sealed class VpnRuntime
                 if (release) await ReleaseProtectionAsync();
             }
             if (hadVpnSession) ServiceDebugLog.Write("vpn", "VPN выключен.");
-            if (release) ServiceDebugLog.Write("vpn", "Текущая блокировка киллсвитча снята.");
-        }
-        finally { _operation.Release(); }
+            if (release)
+            {
+                _lastConnectedPolicy = null;
+                ServiceDebugLog.Write("vpn", "Текущая блокировка киллсвитча снята.");
+            }
     }
 
     public async Task SetKillSwitchPreferenceAsync(bool enabled, CancellationToken token)
@@ -560,6 +613,7 @@ internal sealed class VpnRuntime
 
     private async Task StopProcessesAsync(bool keepDescendantWatch = false)
     {
+        _speedSession = null;
         lock (_connectedTime)
         {
             ConnectedServer = null;

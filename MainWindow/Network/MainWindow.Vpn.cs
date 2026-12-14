@@ -40,10 +40,14 @@ public partial class MainWindow
         _changingVpnComponent = true;
         try
         {
-            if (!enable && (VpnDetails.IsConnected || VpnDetails.IsArmed))
+            if (!enable && (VpnDetails.WantsConnection || VpnDetails.IsArmed))
             {
-                await VpnDetails.DisableComponentAsync();
-                if (VpnDetails.IsConnected || VpnDetails.IsArmed)
+                if (!await VpnDetails.DisableComponentAsync())
+                {
+                    UseVpnCB.IsChecked = true;
+                    return;
+                }
+                if (VpnDetails.WantsConnection || VpnDetails.IsArmed)
                 {
                     UseVpnCB.IsChecked = true;
                     AppendLog("Не удалось выключить VPN", "warn");
@@ -136,7 +140,12 @@ public partial class MainWindow
     }
 
     private async void VpnToggle_Click(object sender, RoutedEventArgs e) => await ToggleVpnAsync();
-    private void VpnSettings_Click(object sender, RoutedEventArgs e) => VpnDetails.OpenSettings();
+    private void VpnSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (VpnDetails.IsBusy || !_settings.EnableVpn) return;
+        if (!_vpnPageOpen) ShowVpnWindow();
+        if (_vpnPageOpen) VpnDetails.OpenSettings();
+    }
 
     internal async Task ResumeUpgradedServicesAsync(bool zapret, bool vpn)
     {
@@ -220,7 +229,7 @@ public partial class MainWindow
         }
 
         var wasConnected = VpnDetails.WantsConnection;
-        await VpnDetails.ToggleConnectionAsync();
+        if (!await VpnDetails.ToggleConnectionAsync()) return;
         if (VpnDetails.WantsConnection == wasConnected && VpnDetails.Notice.Length > 0)
         {
             if (VpnDetails.ConnectionConflict is { } conflict)
@@ -317,6 +326,7 @@ public partial class MainWindow
         VpnHeaderToggle.Visibility = page.InSettings ? Visibility.Collapsed : Visibility.Visible;
         VpnHeaderSettingsButton.Visibility = VpnHeaderToggle.Visibility;
         VpnHeaderSettingsButton.IsEnabled = !page.IsBusy;
+        VpnServiceSettingsButton.IsEnabled = _settings.EnableVpn && !page.IsBusy;
         VpnHeaderToggle.Tag = VpnServiceToggle.Tag;
         VpnHeaderToggle.IsEnabled = VpnServiceToggle.IsEnabled;
         var headerAction = page.WantsConnection ? "Выключить VPN" : "Включить VPN";
@@ -342,6 +352,7 @@ public partial class MainWindow
         VpnPageTitle.Text = page.InSettings ? "Настройки VPN" : "VPN";
         UpdateServicesCard();
         var state = (Connected: page.IsConnected, TrafficBlocked: !page.IsConnected && page.IsArmed);
+        UpdateSpeedTestRoute(page);
         if (!page.IsBusy && _loggedVpnState != state)
         {
             _loggedVpnState = state;

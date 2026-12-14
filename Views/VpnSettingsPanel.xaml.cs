@@ -11,19 +11,27 @@ namespace NetFix.Views;
 internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
 {
     private enum Page { General, Tunnel, Apps }
-    private sealed record AppRow(string Key, string[] Names, string Label, ImageSource? Icon,
-        bool? InitialSelection, int Running, VpnProcessTree.ChildProcess[] Children, bool InitiallyExpanded, string SearchLabels)
+    private sealed record HelperRow(string Name, string? ImagePath, int? Pid)
     {
+        public string Status => Pid is int id ? $"PID {id}" : "Не запущен";
+    }
+    private sealed record AppRow(string Key, string[] Names, string DisplayName, ImageSource? Icon,
+        bool? InitialSelection, int Running, HelperRow[] Children, bool InitiallyExpanded, string SearchLabels)
+    {
+        public string Label { get; set; } = DisplayName;
         public bool? Selected { get; set; } = InitialSelection;
         public bool Expanded { get; set; } = InitiallyExpanded;
         public string Executables { get; } = string.Join(", ", Names);
         public bool HasChildren => Children.Length > 0;
-        public string Details => Running == 0 ? "Сейчас не запущено" : $"В группе: {Running} · дочерних: {Children.Length}";
+        public string Details => Running == 0
+            ? (HasChildren ? $"Не запущено · известных помощников: {Children.Length}" : "Сейчас не запущено")
+            : $"В группе: {Running} · дочерних: {Children.Count(item => item.Pid.HasValue)}";
     }
 
     private readonly VpnRuntime _runtime = VpnRuntime.Instance;
     private readonly HashSet<string> _selectedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _applicationFiles = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, VpnAppPreview> _previews = new(StringComparer.OrdinalIgnoreCase);
     private VpnApplication[] _catalog = [];
     private AppRow[] _appRows = [];
     private ProcessItemModel[] _running = [];
@@ -35,7 +43,6 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     private bool _protectionArmed;
     private bool _killSwitchPreference;
     private bool _loadingApps;
-    private bool _loadedApps;
     private VpnRoutingProfile? _importedRouting;
     private VpnSubscription? _activeSubscription;
     private static readonly int[] SubscriptionIntervals = [1, 2, 6, 12];
@@ -59,7 +66,11 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
                 string.Equals(name, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase))
                 _applicationFiles[name] = path;
         }
-        _loadedApps = false;
+        _previews = new(options.AppPreviews ?? [], StringComparer.OrdinalIgnoreCase);
+        _catalog = [];
+        _appRows = [];
+        _running = [];
+        _children = null;
         Dns.SelectedIndex = options.DnsProvider == VpnDnsProvider.Google ? 1 : 0;
         Mtu.SelectedIndex = options.TunnelMtu == 1280 ? 1 : 0;
         SniffDomains.IsChecked = options.SniffDomains;
@@ -91,8 +102,12 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
             throw new InvalidDataException("Выберите хотя бы одно приложение для режима «Выбранные через VPN».");
         }
 
+        var selectedGroups = _selectedApps.Select(GroupKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        RememberSelectedRows(selectedGroups);
         return current with
         {
+            AppPreviews = _previews.Where(pair => selectedGroups.Contains(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase),
             AppMode = AppMode,
             Applications = _selectedApps.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
             ApplicationFiles = _applicationFiles.Where(item => _selectedApps.Contains(item.Key))
@@ -261,7 +276,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         ShowPage(Page.Apps);
         BuildAppRows();
         RenderApps();
-        if (!_loadedApps) await LoadAppsAsync();
+        await LoadAppsAsync();
     }
 
     private void Back_Click(object sender, RoutedEventArgs e)
@@ -284,17 +299,32 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
                 var live = running.GetValueOrDefault(group.Key);
                 var installedApp = installed[group.Key].FirstOrDefault(app => app.Name.Equals(group.Key + ".exe", StringComparison.OrdinalIgnoreCase))
                     ?? installed[group.Key].FirstOrDefault(app => app.Icon is not null) ?? installed[group.Key].FirstOrDefault();
-                string label = live?.DisplayName ?? (installedApp is null ? Path.GetFileNameWithoutExtension(names[0]) : AppLabel(installedApp));
+                var preview = _previews.GetValueOrDefault(group.Key);
+                string label = live?.DisplayName ?? (installedApp is null ? preview?.Label ?? Path.GetFileNameWithoutExtension(names[0]) : AppLabel(installedApp));
                 int selected = names.Count(_selectedApps.Contains);
                 bool codex = group.Key == "codex" && names.Contains("codex.exe", StringComparer.OrdinalIgnoreCase);
                 if (codex && _selectedApps.Contains("codex.exe")) selected = names.Length;
-                var children = live is not null && _children is not null
+                var active = live is not null && _children is not null
                     ? VpnProcessTree.ListFamily(live.ProcessIds, _children, liveByPid, codex) : [];
-                return new AppRow(group.Key, names, label, live?.Icon ?? installedApp?.Icon,
+                var children = active.Select(item => new HelperRow(item.Name, item.ImagePath, item.Pid))
+                    .Concat((preview?.Helpers ?? []).Except(active.Select(item => item.Name), StringComparer.OrdinalIgnoreCase)
+                        .Select(name => new HelperRow(name, null, null))).ToArray();
+                var package = group.Key is "codex" or "chatgpt"
+                    ? CodexFamily.PackageIconPath(live?.ExePath ?? installedApp?.Image ?? "") : null;
+                var icon = package is null ? null : ConnectionAnalysisService.GetIconForProcess(package);
+                return new AppRow(group.Key, names, label, icon ?? live?.Icon ?? installedApp?.Icon ?? preview?.RestoreIcon(),
                     selected == names.Length ? true : selected == 0 ? false : null,
                     live?.ProcessIds.Count ?? 0, children, _expandedApps.Contains(group.Key) && children.Length > 0,
                     string.Join("\n", installed[group.Key].Select(item => item.DisplayName).Concat(children.Select(item => item.Name))));
             }).ToArray();
+        foreach (var sameName in _appRows.GroupBy(row => row.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                     .Where(group => group.Count() > 1))
+            foreach (var row in sameName)
+            {
+                var file = row.Names.FirstOrDefault(name => name.Equals(row.Key + ".exe", StringComparison.OrdinalIgnoreCase))
+                    ?? row.Names[0];
+                row.Label = $"{row.DisplayName} · {file}";
+            }
     }
 
     private void RenderApps()
@@ -331,10 +361,10 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         UpdateAppListMessage();
         try
         {
+            RememberSelectedRows(_selectedApps.Select(GroupKey).ToHashSet(StringComparer.OrdinalIgnoreCase));
             var files = _applicationFiles.Values.ToArray();
             (_catalog, _running, _children) = await Task.Run(() => VpnApplications.List(files), Lifetime);
             BuildAppRows();
-            _loadedApps = true;
         }
         catch (OperationCanceledException) { }
         catch (Exception) { SetFeedback("Не удалось обновить список. Можно добавить .exe вручную."); }
@@ -354,12 +384,48 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     }
     private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await LoadAppsAsync();
 
+    private void AppsHelp_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppsHelp.ToolTip is not System.Windows.Controls.ToolTip tip || tip.IsOpen) return;
+        tip.PlacementTarget = AppsHelp;
+        tip.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        tip.IsOpen = true;
+    }
+
+    private void AppsHelp_Close(object sender, RoutedEventArgs e)
+    {
+        if (AppsHelp.ToolTip is System.Windows.Controls.ToolTip tip) tip.IsOpen = false;
+    }
+
     private void AppDetails_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: AppRow row } toggle) return;
         row.Expanded = toggle.IsChecked == true;
         if (row.Expanded) _expandedApps.Add(row.Key);
         else _expandedApps.Remove(row.Key);
+    }
+
+    private void RememberSelectedRows(HashSet<string> selectedGroups)
+    {
+        foreach (var row in _appRows.Where(row => selectedGroups.Contains(row.Key)))
+        {
+            RememberPaths(row);
+            _previews[row.Key] = VpnAppPreview.Capture(row.DisplayName, row.Icon,
+                row.Children.Select(child => child.Name), _previews.GetValueOrDefault(row.Key));
+        }
+    }
+
+    private void RememberPaths(AppRow row)
+    {
+        var live = _running.FirstOrDefault(group => string.Equals(group.AppKey, row.Key, StringComparison.OrdinalIgnoreCase));
+        foreach (var name in row.Names.Where(_selectedApps.Contains))
+        {
+            if (_applicationFiles.TryGetValue(name, out var saved) && File.Exists(saved)) continue;
+            var path = live?.ExecutablePaths.FirstOrDefault(file => VpnApplications.IsLocalExecutable(file)
+                && string.Equals(Path.GetFileName(file), name, StringComparison.OrdinalIgnoreCase))
+                ?? _catalog.FirstOrDefault(app => string.Equals(app.Name, name, StringComparison.OrdinalIgnoreCase))?.Image;
+            if (path is not null) _applicationFiles[name] = path;
+        }
     }
 
     private void App_Click(object sender, RoutedEventArgs e)
@@ -372,10 +438,9 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
             {
                 _selectedApps.ExceptWith(row.Names);
                 _selectedApps.Add("Codex.exe");
-                var root = _catalog.FirstOrDefault(app => app.Name.Equals("codex.exe", StringComparison.OrdinalIgnoreCase));
-                if (root is not null) _applicationFiles["Codex.exe"] = root.Image;
             }
             else _selectedApps.UnionWith(row.Names);
+            RememberPaths(row);
             SplitApps.IsChecked = true;
         }
         else _selectedApps.ExceptWith(row.Names);

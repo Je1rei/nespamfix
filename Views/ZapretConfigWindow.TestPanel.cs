@@ -21,6 +21,7 @@ public partial class ZapretConfigWindow
     private bool _panelOpen;
     private double _closedWidth;
     private bool _singleTestRunning;
+    private CancellationTokenSource? _singleStop;
     private int _singleTestRun;
     private bool _introFromList;
 
@@ -89,6 +90,8 @@ public partial class ZapretConfigWindow
 
         var config = FindConfig(configToTest) is { } stored ? DisplayResult(stored) : null;
         int run = ++_singleTestRun;
+        _singleStop?.Dispose();
+        _singleStop = new();
         _singleTestRunning = true;
         int total = (config is { IsFromMod: false, Tests.Count: > 0 }
             ? config.Tests.Values.Count(t => !t.TransferOk.HasValue)
@@ -137,7 +140,7 @@ public partial class ZapretConfigWindow
                 }
                 string line = CleanLogLine(status);
                 if (line.Length > 0) AppendColoredLog(line, LogLineColor(status), TestLogBox, TestLogScroll);
-            }));
+            }), _singleStop.Token);
         }
         catch (Exception ex)
         {
@@ -258,26 +261,12 @@ public partial class ZapretConfigWindow
 
     private void StopSingleTest()
     {
+        _singleStop?.Cancel();
+        _singleStop?.Dispose();
+        _singleStop = null;
         if (!_singleTestRunning) return;
         _singleTestRunning = false;
         _singleTestRun++;
-        try
-        {
-            ZapretConfigService.StopRunningTests();
-            foreach (var proc in ZapretServiceController.GetWinwsProcesses())
-            {
-                try
-                {
-                    ForceKillProcessTree(proc.Id);
-                    proc.Dispose();
-                }
-                catch (Exception ex) { Console.WriteLine($"Не удалось остановить winws: {ex.Message}"); }
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Не удалось остановить проверку: {ex.Message}");
-        }
         PrimaryBtn.IsEnabled = true;
         SecondaryBtn.IsEnabled = true;
     }

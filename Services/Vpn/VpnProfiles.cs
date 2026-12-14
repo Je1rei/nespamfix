@@ -42,6 +42,7 @@ internal sealed record VpnOptions(
     public int SubscriptionUpdateHours { get; init; } = 6;
     public VpnRoutingProfile? ImportedRouting { get; init; }
     public Dictionary<string, string> ApplicationFiles { get; init; } = [];
+    public Dictionary<string, VpnAppPreview> AppPreviews { get; init; } = [];
 }
 
 internal static class VpnProfiles

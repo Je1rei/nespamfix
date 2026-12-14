@@ -34,12 +34,10 @@ public partial class MainWindow
         if (max)
         {
             _auroraTimer?.Stop();
-            _netTimer?.Stop();
         }
         else if (IsVisible)
         {
             _auroraTimer?.Start();
-            _netTimer?.Start();
         }
     }
 }

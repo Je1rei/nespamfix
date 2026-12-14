@@ -118,9 +118,7 @@ public partial class MainWindow
         }
     }
 
-    private Grid CreateComponentRow(ComponentInfo info)
-    {
-        var (statusText, statusColor) = info.State switch
+    private static (string Text, Color Color) ComponentStatus(ComponentState state) => state switch
         {
             ComponentState.Checking => ("Проверяю…", ComponentNeutral),
             ComponentState.UpToDate => ("Актуально", BackupAccentGreen),
@@ -130,6 +128,9 @@ public partial class MainWindow
             _ => ("Не удалось проверить", ComponentYellow)
         };
 
+    private Grid CreateComponentRow(ComponentInfo info)
+    {
+        var (statusText, statusColor) = ComponentStatus(info.State);
         var versionText = info.State switch
         {
             ComponentState.UpdateAvailable => $"{info.Installed} → {info.Latest}",
