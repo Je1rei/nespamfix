@@ -1352,6 +1352,9 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+    <!-- Also covers scroll bars created by control templates in standalone windows and popups. -->
+    <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}"/>
+
     <Style x:Key="OnboardChoiceCard" TargetType="RadioButton">
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Focusable" Value="True"/>

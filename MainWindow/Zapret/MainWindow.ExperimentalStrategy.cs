@@ -20,68 +20,25 @@ public partial class MainWindow
             ShowNotification("Автогенерация", "Сначала закройте окно проверки стратегий.", isError: true);
             return;
         }
-        if (VpnRuntime.Instance.IsConnected)
+        if (ZapretPaths.Active != 2 || !ZapretPaths.IsInstalled(2))
         {
-            ShowNotification("Автогенерация", "Отключите VPN, чтобы проверить соединение провайдера напрямую.", isError: true);
+            ShowNotification("Автогенерация", "Выберите установленный Zapret 2 в разделе «Версии и откат».", isError: true);
             return;
         }
-        if (VpnRuntime.FindExternalVpn() is { } externalVpn)
-        {
-            ShowNotification("Автогенерация", $"Отключите «{externalVpn}», чтобы проверить соединение провайдера напрямую.", isError: true);
-            return;
-        }
-        if (!ZapretPaths.IsInstalled(ZapretPaths.GenerationV2))
-        {
-            ShowNotification("Автогенерация", "Для этой проверки нужен установленный Zapret 2.", isError: true);
-            return;
-        }
-        var steam = SteamRules.GetMode(ZapretPaths.RootV2);
-        ShowDialogCard("Автогенерация",
-            "Nespamfix сравнит разные стратегии Zapret с прямым подключением. " +
-            (steam == SteamMode.Off ? "" : $"Steam · {SteamRules.Label(steam)}. Всего тестов за замер: {ExperimentalStrategyScan.VisibleCount(steam)}. ") +
-            $"Поиск займёт до {ExperimentalStrategyScan.SearchMinutes} минут и завершится раньше, если вариант подтвердится. " +
-            "Результат каждого HTTPS-запроса будет в общем журнале Nespamfix. " +
-            "Если служба Zapret работает, она будет приостановлена на время проверки.",
-            "LucideFlaskConical", DialogTone.Normal, "Начать", () => _ = RunExperimentalStrategyAsync());
-    }
-
-    private async Task RunExperimentalStrategyAsync(int batch = 0)
-    {
-        if (IsBypassBusy || IsZapretSwitching || _repairBusy || _configWindow is not null) return;
-        using var cancellation = new CancellationTokenSource();
-        _experimentalStrategyCancellation = cancellation;
-        ExperimentalStrategyScanButton.IsEnabled = false;
-        var status = FaqText("Подготовка проверки…", 12.5, primary: false);
-        status.TextWrapping = TextWrapping.Wrap;
-        var progressBar = new System.Windows.Controls.ProgressBar { Height = 4, IsIndeterminate = true, Margin = new Thickness(0, 0, 0, 8) };
-        progressBar.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "BrushSuccess");
-        var progress = new Progress<string>(message => status.Text = message);
-        var details = new StackPanel { Children = { progressBar, status } };
-        void Cancel() => cancellation.Cancel();
-        ShowDialogCard("Проверяю стратегии", $"Набор {batch + 1} из {ExperimentalStrategyCandidate.BatchCount}. До {ExperimentalStrategyScan.SearchMinutes} минут. Интернет может ненадолго прерываться.",
-            "LucideFlaskConical", DialogTone.Normal, "Остановить", Cancel, secondaryText: null, onDismiss: Cancel, wideContent: details);
-        try
-        {
-            var report = await ExperimentalStrategyScan.RunAsync(ZapretPaths.ServiceBatFor(ZapretPaths.GenerationV2), progress, cancellation.Token, batch);
-            if (Dispatcher.HasShutdownStarted) return;
-            ShowExperimentalStrategyResult(report);
-        }
-        catch (OperationCanceledException)
-        {
-            if (!Dispatcher.HasShutdownStarted) CloseActiveDialog();
-        }
-        catch (Exception ex)
-        {
-            if (!Dispatcher.HasShutdownStarted)
-                ShowDialogCard("Автогенерация прервана", ex.Message, "LucideTriangleAlert", DialogTone.Error,
-                    "Закрыть", null, secondaryText: null);
-        }
+        var window = new Views.GenerationWindow { Owner = this };
+        using var guard = new CancellationTokenSource();
+        _experimentalStrategyCancellation = guard;
+        try { window.ShowDialog(); }
         finally
         {
             _experimentalStrategyCancellation = null;
-            ExperimentalStrategyScanButton.IsEnabled = true;
             UpdateActiveApps();
+            UpdateSelectedConfigDisplay();
         }
+        if (window.ApplyFile is { } file) _ = ActivateGeneratedStrategyAsync(file);
+        else if (window.ShowList is { } selected)
+            ShowConfigWindow(testMode: false, onClosed: _ => UpdateSelectedConfigDisplay(), selectedConfig: selected);
+        else if (window.Diagnosis is { } report) ShowExperimentalDiagnosisQuestion(report, []);
     }
 
     private void ShowExperimentalStrategyResult(ExperimentalStrategyScan.Report report)
@@ -118,7 +75,7 @@ public partial class MainWindow
         else if (canRetry)
         {
             ShowDialogCard(title, report.Summary, "LucideFileText", tone, "Попробовать ещё раз",
-                () => _ = RunExperimentalStrategyAsync((report.Batch + 1) % ExperimentalStrategyCandidate.BatchCount),
+                () => ExperimentalStrategyScan_Click(this, new RoutedEventArgs()),
                 secondaryText: "Открыть отчёт", onSecondary: reportAction,
                 linkText: diagnosisLabel, onLink: diagnose, wideContent: resultContent, width: resultWidth);
         }

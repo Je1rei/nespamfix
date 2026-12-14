@@ -1,0 +1,35 @@
+<Window x:Class="NetFix.Views.StrategyPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" SizeToContent="Height"
+        Width="552" Title="Импорт стратегий" Closing="Window_Closing">
+    <Border Background="{DynamicResource Nb_FF161616}" BorderBrush="{DynamicResource BrushPopupBorder}"
+            BorderThickness="1" CornerRadius="16" Padding="22,20" TextElement.FontFamily="{StaticResource FontText}"
+            TextElement.Foreground="{DynamicResource BrushTextPrimary}">
+        <StackPanel>
+            <DockPanel>
+                <Button x:Name="SelectAll" DockPanel.Dock="Right" Style="{StaticResource OutlinePillButton}"
+                        Content="Снять все" Click="SelectAll_Click"/>
+                <TextBlock x:Name="Heading" Text="Импорт стратегий" FontSize="19" VerticalAlignment="Center" FontWeight="Bold"/>
+            </DockPanel>
+            <TextBlock x:Name="Subtitle" Margin="0,8,0,14" FontSize="13" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource BrushTextSecondary}"/>
+            <Border CornerRadius="16" Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" Padding="6,6,2,6">
+                <ScrollViewer Style="{StaticResource GutterScrollViewer}" MaxHeight="310" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}"/></ScrollViewer.Resources>
+                    <StackPanel x:Name="Rows" Margin="0,0,4,0"/>
+                </ScrollViewer>
+            </Border>
+            <TextBlock x:Name="Hint" FontSize="13" LineHeight="19" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource BrushTextSecondary}"/>
+            <ProgressBar x:Name="Busy" Height="3" Margin="0,12,0,0" Visibility="Collapsed" IsIndeterminate="True"/>
+            <DockPanel Margin="0,18,0,0">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Style="{StaticResource OutlinePillButton}" x:Name="CancelBtn" Content="Отмена" IsCancel="True" Click="Cancel_Click" MinWidth="84"/>
+                    <Button Style="{StaticResource OutlinePillButton}" x:Name="SaveBtn" Content="В список" Click="Add_Click" Margin="8,0,0,0" MinWidth="96" Visibility="Collapsed"/>
+                    <Button Style="{StaticResource PillButton}" x:Name="NextBtn" Content="Проверить" Click="Next_Click" MinWidth="116" Margin="8,0,0,0"/>
+                </StackPanel>
+                <TextBlock x:Name="CountLabel" FontSize="12.5" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center"/>
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</Window>

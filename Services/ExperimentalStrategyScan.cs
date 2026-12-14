@@ -39,6 +39,9 @@ internal static class ExperimentalStrategyScan
         new("Discord · аватары", "https://cdn.discordapp.com/embed/avatars/0.png", HttpStatusCode.OK, ApplyStrategy: true),
     ];
 
+    internal static string[] StrategyHosts() => Endpoints.Where(endpoint => endpoint.ApplyStrategy)
+        .Select(endpoint => new Uri(endpoint.Url).Host).Distinct().ToArray();
+
     private static int _running;
     public static bool IsRunning => Volatile.Read(ref _running) != 0;
 
@@ -71,16 +74,22 @@ internal static class ExperimentalStrategyScan
         bool Cancelled, Attempt? Baseline, IReadOnlyList<Attempt> Candidates, IReadOnlyList<Attempt> Confirmation,
         Attempt? CurrentStrategy = null, int Batch = 0, string? InstalledStrategy = null);
 
-    public static async Task<Report> RunAsync(string zapretPath, IProgress<string>? progress, CancellationToken token, int batch = 0)
+    public static Task<Report> RunAsync(string zapretPath, IProgress<string>? progress, CancellationToken token, int batch = 0) =>
+        RunSessionAsync(new GenerationSession(SearchMinutes, false), zapretPath, progress, token, batch);
+
+    internal static async Task<Report> RunSessionAsync(GenerationSession session, string zapretPath,
+        IProgress<string>? progress, CancellationToken token, int batch = 0)
     {
-        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
+        if (StrategyShare.Testing || Interlocked.CompareExchange(ref _running, 1, 0) != 0)
             throw new InvalidOperationException("Подбор стратегий уже выполняется.");
 
-        var scanId = Guid.NewGuid().ToString("N");
-        void Log(string message) => ServiceDebugLog.Write("autogen", $"scan={scanId} {message}");
-
-        Log($"Начало · повторов={Repeats} · лимит запроса=4,5 с · лимит подбора={SearchMinutes} мин · набор={batch + 1}/{ExperimentalStrategyCandidate.BatchCount}");
-        try { return await RunOnceAsync(zapretPath, progress, token, batch, Log).ConfigureAwait(false); }
+        void Log(string message) => ServiceDebugLog.Write("autogen", $"scan={session.Id} {message}");
+        try
+        {
+            session.Paused = false;
+            Log($"Автогенерация 2.0 · повторов={Repeats} · лимит={session.Minutes} мин · продолжение с {session.Results.Count}");
+            return await RunOnceAsync(zapretPath, progress, token, batch, Log, session).ConfigureAwait(false);
+        }
         catch (Exception ex)
         {
             Log($"Проверка прервана · {ex.GetType().Name} · {ServiceDebugLog.Compact(ex.Message)}");
@@ -89,7 +98,8 @@ internal static class ExperimentalStrategyScan
         finally { Volatile.Write(ref _running, 0); }
     }
 
-    private static async Task<Report> RunOnceAsync(string zapretPath, IProgress<string>? progress, CancellationToken token, int batch, Action<string> log)
+    private static async Task<Report> RunOnceAsync(string zapretPath, IProgress<string>? progress, CancellationToken token,
+        int batch, Action<string> log, GenerationSession session)
     {
         if (!string.Equals(zapretPath, ZapretPaths.ServiceBatFor(ZapretPaths.GenerationV2), StringComparison.OrdinalIgnoreCase) ||
             !ZapretPaths.IsInstalled(ZapretPaths.GenerationV2))
@@ -97,8 +107,10 @@ internal static class ExperimentalStrategyScan
 
         var mode = SteamRules.GetMode(ZapretPaths.RootV2);
         log($"Steam · {SteamRules.Label(mode)} · проверок за замер={SteamScan.CountFor(mode)} · тест передачи S3 использует публичный файл");
-        var candidates = ExperimentalStrategyCandidate.Generate(batch).Select(c => c.WithSteam(mode)).ToList();
-        var hosts = Endpoints.Where(endpoint => endpoint.ApplyStrategy).Select(endpoint => new Uri(endpoint.Url).Host).Distinct().ToArray();
+        var candidates = Enumerable.Range(0, ExperimentalStrategyCandidate.BatchCount)
+            .SelectMany(offset => ExperimentalStrategyCandidate.Generate((batch + offset) % ExperimentalStrategyCandidate.BatchCount))
+            .Select(c => c.WithSteam(mode)).ToList();
+        var hosts = StrategyHosts();
         var domains = string.Join(",", hosts);
         if (batch == 0 && hosts.Contains("www.youtube.com") && hosts.Length > 1)
         {
@@ -112,8 +124,14 @@ internal static class ExperimentalStrategyScan
             }
         }
 
+        session.Prepare(candidates, mode);
+        candidates = session.Queue!;
+        if (candidates.Count == 0)
+            throw new InvalidOperationException("Все варианты уже проверены. Выключите учёт истории для повторного поиска.");
+        session.Notify($"В очереди {candidates.Count} · пропущено по истории {session.Skipped}");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromMinutes(SearchMinutes));
+        var remaining = session.Remaining;
+        if (session.Minutes != 0) limit.CancelAfter(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
         var cancellation = limit.Token;
         cancellation.ThrowIfCancellationRequested();
         if (VpnRuntime.Instance.IsConnected || await VpnRuntime.Instance.IsKillSwitchArmedAsync(cancellation).ConfigureAwait(false))
@@ -148,11 +166,12 @@ internal static class ExperimentalStrategyScan
             },
         }) { Timeout = Timeout.InfiniteTimeSpan };
 
-        var clock = Stopwatch.StartNew();
-        var results = new List<Attempt>();
-        var confirmation = new List<Attempt>();
-        Attempt? baseline = null;
-        Attempt? currentStrategy = null;
+        var clock = session.Active;
+        clock.Start();
+        var results = session.Results;
+        var confirmation = session.Repeats;
+        Attempt? baseline = session.Baseline;
+        Attempt? currentStrategy = session.Original;
         ExperimentalStrategyCandidate? winner = null;
         string? failure = null;
         bool restore = false, restored = true, cancelled = false;
@@ -160,9 +179,14 @@ internal static class ExperimentalStrategyScan
         {
             if (originalPid.HasValue)
             {
-                progress?.Report("Проверяю текущую стратегию Zapret для сравнения.");
-                currentStrategy = new Attempt("Текущая стратегия Zapret", await MeasureAsync(client, "Текущая стратегия Zapret", mode, cancellation, log).ConfigureAwait(false), Mode: mode);
-                LogAttempt(log, "Исходный замер", currentStrategy);
+                if (currentStrategy == null)
+                {
+                    progress?.Report("Проверяю текущую стратегию Zapret для сравнения.");
+                    currentStrategy = new Attempt("Текущая стратегия Zapret", await MeasureAsync(client, "Текущая стратегия Zapret", mode, cancellation, log).ConfigureAwait(false), Mode: mode);
+                    cancellation.ThrowIfCancellationRequested();
+                    session.Original = currentStrategy;
+                    LogAttempt(log, "Исходный замер", currentStrategy);
+                }
                 EnsureNoOtherPreset(originalPid);
                 if (service?.ReadStatus().ProcessId != (uint)originalPid.Value)
                     throw new StrategyConflictException("Текущая служба Zapret изменилась во время замера.");
@@ -173,60 +197,64 @@ internal static class ExperimentalStrategyScan
             }
 
             EnsureNoOtherPreset(null);
-            progress?.Report("Проверяю соединение без стратегии.");
-            baseline = new Attempt("Без стратегии", await MeasureAsync(client, "Без стратегии", mode, cancellation, log).ConfigureAwait(false), Mode: mode);
-            LogAttempt(log, "Прямое соединение", baseline);
-            EnsureNoOtherPreset(null);
-            if (baseline.FullyPassed)
+            if (baseline == null)
             {
-                log("Подбор пропущен · прямое подключение прошло все пробы.");
+                progress?.Report("Проверяю соединение без стратегии.");
+                baseline = new Attempt("Без стратегии", await MeasureAsync(client, "Без стратегии", mode, cancellation, log).ConfigureAwait(false), Mode: mode);
+                cancellation.ThrowIfCancellationRequested();
+                session.Baseline = baseline;
+                LogAttempt(log, "Прямое соединение", baseline);
             }
-            else if (!baseline.Checks.Any(check => check.Success && check.Service == Endpoints[0].Label))
+            EnsureNoOtherPreset(null);
+            if (!baseline.Checks.Any(check => check.Success && check.Service == Endpoints[0].Label))
             {
-                failure = "Контрольный сайт не ответил ни разу без стратегии. Проверьте подключение и повторите автогенерацию.";
+                failure = "Контрольный сайт не ответил. Проверьте подключение и повторите автогенерацию.";
                 log($"Подбор пропущен · {failure}");
             }
             else
             {
-                for (int i = 0; i < candidates.Count; i++)
+                for (int i = results.Count; i < candidates.Count; i++)
                 {
                     cancellation.ThrowIfCancellationRequested();
                     EnsureNoOtherPreset(null);
                     var candidate = candidates[i];
-                    progress?.Report($"Проверяю вариант {i + 1} из {candidates.Count} · {candidate.Name}");
-                    var result = await RunCandidateAsync(client, candidate, domains, "Основная проверка", cancellation, log).ConfigureAwait(false);
-                    results.Add(result);
-                    LogAttempt(log, "Основная проверка", result);
+                    if (mode != SteamRules.GetMode(ZapretPaths.RootV2) || GenerationSession.Profile(mode) != session.Network)
+                        throw new StrategyConflictException("Сеть или фильтры изменились. Начните новый поиск.");
+                    session.Notify($"Проверяем · {candidate.Name}");
+                    var result = session.Pending ?? await RunCandidateAsync(client, candidate, domains, "Основная проверка", cancellation, log).ConfigureAwait(false);
                     EnsureNoOtherPreset(null);
-
+                    cancellation.ThrowIfCancellationRequested();
+                    LogAttempt(log, "Основная проверка", result);
+                    if (result.FullyPassed)
+                    {
+                        session.Pending = result;
+                        session.Notify($"Проверяем повторно · {candidate.Name}");
+                        var repeated = await RunCandidateAsync(client, candidate, domains, "Повторная проверка", cancellation, log).ConfigureAwait(false);
+                        EnsureNoOtherPreset(null);
+                        cancellation.ThrowIfCancellationRequested();
+                        LogAttempt(log, "Повторная проверка", repeated);
+                        confirmation.Add(repeated);
+                        session.Pending = null;
+                        if (repeated.FullyPassed) session.Confirmed.Add(new(candidate, result, repeated));
+                        else TrySteamAlternative(candidates, i, repeated);
+                    }
+                    results.Add(result);
                     if (!result.FullyPassed)
                     {
                         TryCombination(candidates, i, results, domains, log);
                         TrySteamAlternative(candidates, i, result);
-                        continue;
                     }
-
-                    progress?.Report($"Подтверждаю рабочий вариант · {candidate.Name}");
-                    var repeated = await RunCandidateAsync(client, candidate, domains, "Повторная проверка", cancellation, log).ConfigureAwait(false);
-                    confirmation.Add(repeated);
-                    LogAttempt(log, "Повторная проверка", repeated);
-                    EnsureNoOtherPreset(null);
-                    cancellation.ThrowIfCancellationRequested();
-                    if (!repeated.FullyPassed)
-                    {
-                        TrySteamAlternative(candidates, i, repeated);
-                        continue;
-                    }
-
-                    winner = candidate;
-                    break;
+                    session.PrunePending();
+                    session.Notify($"Проверено · {candidate.Name}");
+                    if (session.Minutes == 1 && session.Confirmed.Count >= 1 ||
+                        session.Minutes == 5 && session.Confirmed.Count >= 3) break;
                 }
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             cancelled = token.IsCancellationRequested;
-            failure = cancelled ? "Подбор остановлен." : $"За {SearchMinutes} минут не удалось подтвердить рабочий вариант. Ниже результаты завершённых замеров.";
+            failure = cancelled ? (session.PauseRequested ? "Поиск на паузе." : "Поиск остановлен.") : "Время поиска истекло.";
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or TimeoutException)
         {
@@ -238,9 +266,10 @@ internal static class ExperimentalStrategyScan
         }
         finally
         {
+            clock.Stop();
             if (restore)
             {
-                progress?.Report("Восстанавливаю работу исходной службы.");
+                session.Notify("Возвращаем исходную службу Zapret…");
                 try { await service!.RestoreAsync(log).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or OperationCanceledException or TimeoutException)
                 {
@@ -250,44 +279,47 @@ internal static class ExperimentalStrategyScan
             }
         }
 
-        if (failure is not null || !restored) winner = null;
-        var summary = failure ?? (baseline?.FullyPassed == true
-            ? "Без стратегии пройдены все проверки. На этом соединении смена стратегии не требуется."
-            : winner is not null
-                ? $"Стратегия {winner.Name} прошла основную и повторную проверки на текущем соединении."
-                : results.All(result => result.Failure is not null && result.Checks.Count == 0)
-                    ? "Не удалось запустить ни один вариант. Проверьте установку Zapret 2."
-                    : confirmation.Count == 0
-                        ? "Ни один вариант не прошёл основную проверку. Повторный замер не запускался."
-                        : "Ни один вариант не подтвердил результат при повторной проверке.");
-        if (!restored)
-            summary += " Не удалось вернуть запущенную службу Nespamfix Zapret.";
-        else if (failure is null && winner is null && baseline?.FullyPassed != true && currentStrategy?.FullyPassed == true)
-            summary += " Текущая стратегия Zapret прошла все проверки.";
-
+        session.Paused = cancelled && session.PauseRequested && restored && (session.Minutes == 0 || session.Remaining > TimeSpan.Zero);
+        session.Finished = !session.Paused;
+        var best = session.Best;
+        var summary = !restored ? "Не удалось восстановить службу Zapret. Проверьте её состояние."
+            : failure ?? (best.Length > 0 ? $"Подтверждено стратегий: {session.Confirmed.Count}."
+                : "Ни один вариант не прошёл две полные проверки. Попробуйте ещё раз.");
+        if (baseline?.FullyPassed == true) summary += " Прямое подключение тоже прошло все проверки.";
+        if (session.Skipped > 0) summary += $" Пропущено по истории: {session.Skipped}.";
         log($"Итог · длительность={clock.Elapsed.TotalSeconds:F1} с · восстановлена={restored} · отменено={cancelled} · {summary}");
-        var folder = Path.Combine(ForkIdentity.DataRoot, "logs");
+        var folder = GenerationSession.Folder;
         Directory.CreateDirectory(folder);
-        var reportPath = Path.Combine(folder, $"strategy-scan-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.json");
-        var strategyPath = winner is null ? null : Path.ChangeExtension(reportPath, ".bat");
-        string? installedStrategy = null;
-        if (winner is not null)
+        var reportPath = session.ReportPath ??= Path.Combine(folder, $"strategy-scan-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{session.Id}.json");
+        string? strategyPath = null, installedStrategy = null;
+        if (restored)
         {
-            var script = winner.ToStrategyFile(domains);
-            await File.WriteAllTextAsync(strategyPath!, script, CancellationToken.None).ConfigureAwait(false);
-            try
+            foreach (var match in best)
             {
-                var confirmed = confirmation.Last(attempt => attempt.Name == winner.Name && attempt.FullyPassed);
-                int latency = (int)Math.Round(confirmed.Checks.Average(check => check.Milliseconds ?? 0));
-                installedStrategy = await GeneratedZapretStrategies.SaveAsync(script, winner.Name, winner.FileSlug,
-                    latency, confirmed.Passed, confirmed.Checks.Count, confirmed.Mode).ConfigureAwait(false);
-                log($"Добавлена в список стратегий · {installedStrategy}");
+                if (match.Installed != null) continue;
+                var c = match.Candidate;
+                try
+                {
+                    var script = c.ToStrategyFile(domains);
+                    match.Installed = await GeneratedZapretStrategies.SaveAsync(script, c.Name, c.FileSlug,
+                        (int)Math.Round(match.Latency), match.Repeat.Passed, match.Repeat.Expected, mode).ConfigureAwait(false);
+                    match.Error = null;
+                    log($"В списке стратегий · {match.Installed}");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    match.Error = ex.Message;
+                    log($"Не удалось сохранить {c.FileSlug} · {ex.Message}");
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            if (best.FirstOrDefault() is { } first)
             {
-                summary += " Не удалось добавить стратегию в список. Файл сохранён рядом с отчётом.";
-                log($"Не удалось добавить стратегию · {ServiceDebugLog.Compact(ex.Message)}");
+                winner = first.Candidate;
+                installedStrategy = first.Installed;
+                strategyPath = Path.ChangeExtension(reportPath, ".bat");
+                await File.WriteAllTextAsync(strategyPath, winner.ToStrategyFile(domains), CancellationToken.None).ConfigureAwait(false);
             }
+            if (best.Any(m => m.Error != null)) summary += " Часть файлов не удалось сохранить.";
         }
         var report = new Report(winner?.Name, reportPath, strategyPath, summary, restored, cancelled,
             baseline, Rank(results), Rank(confirmation), currentStrategy, batch, installedStrategy);
@@ -302,6 +334,9 @@ internal static class ExperimentalStrategyScan
                 .Select(adapter => adapter.NetworkInterfaceType.ToString()).Distinct().Order().ToArray(),
             Steam = mode.ToString(),
             StrategyBatch = batch + 1,
+            session.Minutes, session.Paused, session.Skipped,
+            Top = best.Select(m => new { m.Candidate.Name, m.Installed, m.Latency, m.Error }),
+            Pending = session.Pending,
             GeneratedCandidates = candidates.Select(candidate => candidate.Name).ToArray(),
             report.Summary,
             report.Winner,
@@ -320,6 +355,7 @@ internal static class ExperimentalStrategyScan
             Encoder = JavaScriptEncoder.Create(UnicodeRanges.BasicLatin, UnicodeRanges.Cyrillic),
         });
         await File.WriteAllTextAsync(reportPath, json, CancellationToken.None).ConfigureAwait(false);
+        session.Record(!restored ? "Ошибка восстановления" : session.Paused ? "Пауза" : cancelled ? "Остановлено" : "Завершено", summary, reportPath);
         log($"Отчёт · {Path.GetFileName(reportPath)}");
         return report;
     }
@@ -542,7 +578,7 @@ internal static class ExperimentalStrategyScan
         return false;
     }
 
-    private static void EnsureNoOtherPreset(int? ownServicePid)
+    internal static void EnsureNoOtherPreset(int? ownServicePid)
     {
         if (VpnRuntime.Instance.IsConnected)
             throw new StrategyConflictException("Подбор остановлен, поскольку подключился VPN Nespamfix.");
@@ -563,7 +599,7 @@ internal static class ExperimentalStrategyScan
     private sealed class StrategyConflictException(string message = "Подбор остановлен, поскольку работает другой процесс Zapret.")
         : InvalidOperationException(message);
 
-    private sealed class OwnService : IDisposable
+    internal sealed class OwnService : IDisposable
     {
         private readonly ServiceHandle handle;
 

@@ -132,7 +132,7 @@ public class ZapretConfigService
         }
     }
 
-    private static void SaveCacheChecked(ZapretConfigCache cache)
+    internal static void SaveCacheChecked(ZapretConfigCache cache)
     {
         var path = CacheFile;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -431,12 +431,13 @@ public class ZapretConfigService
             .Select(f => Path.GetFileName(f)!)
             .OrderBy(f => f, new NaturalStringComparer())
             .ToList();
-        int configIndex = configFiles.IndexOf(configName) + 1;
+        int configIndex = configFiles.FindIndex(n => n.Equals(configName, StringComparison.OrdinalIgnoreCase)) + 1;
+        if (configIndex > 0) configName = configFiles[configIndex - 1];
         if (configIndex == 0)
             return (false, $"Не удалось найти конфиг {configName} в списке");
 
         onProgress?.Invoke("🚀 Начинаем тестирование конфига...");
-        using var steamScan = await SteamScan.PrepareAsync(testScript, zapretDir, SteamRules.GetMode(zapretDir), onProgress);
+        using var steamScan = await SteamScan.PrepareAsync(testScript, zapretDir, SteamRules.GetMode(zapretDir), onProgress, single: true);
         testScript = steamScan.Script;
         bool youtubeWsActive = ZapretYoutubeWs.IsActive(zapretDir);
         if (youtubeWsActive) onProgress?.Invoke(YoutubeWsTestNote);
@@ -454,6 +455,7 @@ public class ZapretConfigService
             StandardOutputEncoding = System.Text.Encoding.UTF8
         };
         psi.Environment.Remove(CurrentDirectoryLookupVariable);
+        if (steamScan.ExactSelection) psi.Environment["NESPAMFIX_TEST_CONFIG"] = configName;
 
         using var process = new Process { StartInfo = psi };
 
@@ -594,8 +596,11 @@ public class ZapretConfigService
                 await process.StandardInput.WriteLineAsync("2");
                 await Task.Delay(1000);
 
-                await process.StandardInput.WriteLineAsync(configIndex.ToString());
-                await Task.Delay(1000);
+                if (!steamScan.ExactSelection)
+                {
+                    await process.StandardInput.WriteLineAsync(configIndex.ToString());
+                    await Task.Delay(1000);
+                }
                 process.StandardInput.Close();
             }
             catch (IOException)
@@ -719,6 +724,12 @@ public class ZapretConfigService
             return false;
         }
 
+        return await ActivateCheckedAsync(zapretPath, name, cache);
+    }
+
+    internal static async Task<bool> ActivateCheckedAsync(string zapretPath, string name, ZapretConfigCache cache,
+        StrategyShare.Preview? imported = null)
+    {
         if ((CheckStockTestVpn() ?? CheckStockTestConflict()) is { } conflict)
         {
             LastApplyError = conflict;
@@ -729,7 +740,7 @@ public class ZapretConfigService
         bool wasRunning = ZapretServiceController.IsWinwsRunning();
         var previous = cache.CurrentConfig;
         if (wasRegistered && (string.IsNullOrEmpty(previous) || Path.GetFileName(previous) != previous
-            || !File.Exists(Path.Combine(ZapretPaths.RootV2, previous))))
+            || !File.Exists(Path.Combine(ZapretPaths.ActiveRoot, previous))))
         {
             LastApplyError = "Не удалось определить исходную стратегию для восстановления.";
             return false;
@@ -742,12 +753,14 @@ public class ZapretConfigService
             return false;
         }
 
+        using var options = imported == null ? null : new StrategyShare.Options(imported, zapretPath, name);
         if (await ApplyConfigCoreAsync(zapretPath, name, bootStart: bootStart, requireOwnedService: true))
         {
             cache.CurrentConfig = name;
             try
             {
                 SaveCacheChecked(cache);
+                options?.Commit();
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -757,6 +770,7 @@ public class ZapretConfigService
             }
         }
 
+        options?.Dispose(); // Restore flags before restarting the previous service.
         var error = LastApplyError ?? "Не удалось запустить стратегию.";
         bool restored = true;
         if (wasRegistered && !string.IsNullOrEmpty(previous))

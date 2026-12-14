@@ -12,6 +12,7 @@ namespace NetFix.Services;
 internal sealed class SteamScan : IDisposable
 {
     internal string Script { get; }
+    internal bool ExactSelection { get; private init; }
     private const string Store = "Магазин и сервисы";
     private const string Library = "Обложки и библиотека";
     private const string Activity = "Активность друзей";
@@ -191,9 +192,26 @@ internal sealed class SteamScan : IDisposable
         }).ToList();
     }
 
-    internal static async Task<SteamScan> PrepareAsync(string original, string root, SteamMode mode, Action<string>? progress)
+    internal static async Task<SteamScan> PrepareAsync(string original, string root, SteamMode mode, Action<string>? progress, bool single = false)
     {
         string source = await File.ReadAllTextAsync(original);
+        // PowerShell and .NET sort punctuation differently (autogen_ vs auto-generated-).
+        // Select the real local file by name; never interpolate the name into script text.
+        const string select = "$selected = Read-ConfigSelection -allFiles $batFiles";
+        bool exact = single && source.Contains(select, StringComparison.Ordinal);
+        if (exact)
+            source = source.Replace(select, """
+                $selected = @($batFiles | Where-Object { $_.Name -eq $env:NESPAMFIX_TEST_CONFIG })
+                if ($selected.Count -ne 1) { throw 'Selected configuration is unavailable' }
+                """, StringComparison.Ordinal);
+        else if (single && StrategyShare.Testing)
+            throw new InvalidDataException("Для проверки импорта обновите компонент Zapret.");
+        // Windows PowerShell may also match the display name "zapret" of our own service.
+        // During import its registration is retained. Only ignore that exact, stopped service.
+        if (StrategyShare.Testing)
+            source = source.Replace("Get-Service -Name \"zapret\" -ErrorAction SilentlyContinue",
+                "Get-Service -Name \"zapret\" -ErrorAction SilentlyContinue | Where-Object { $_.ServiceName -ne 'NespamfixZapret' -or $_.Status -ne 'Stopped' }",
+                StringComparison.Ordinal);
         // Run the same bounded Steam queue alongside the stock runspaces. Join it before changing strategy.
         if (mode != SteamMode.Off)
         {
@@ -217,7 +235,8 @@ internal sealed class SteamScan : IDisposable
         }
         // A generated BAT can have standalone Steam profiles even after the user disables Steam.
         if (mode != SteamMode.Off || (ZapretPaths.IsInsideV2(root) &&
-            Directory.EnumerateFiles(root, "auto-generated-*-steam-*.bat").Any()))
+            (Directory.EnumerateFiles(root, "auto-generated-*-steam-*.bat").Any() ||
+             Directory.EnumerateFiles(root, "autogen_*.bat").Any())))
         {
             // Let the same parser as the service expand game/YouTube settings and Steam profiles.
             // JSON remains data. Never execute BAT text or a file name as a PowerShell command.
@@ -251,7 +270,7 @@ internal sealed class SteamScan : IDisposable
         if (mode != SteamMode.Off)
             progress?.Invoke($"Steam · {SteamRules.Label(mode)} · групп для проверки: {GroupCount(mode)}.");
         string path = Path.Combine(Path.GetDirectoryName(original)!, $"nf-scan-{Guid.NewGuid():N}.ps1");
-        var copy = new SteamScan(path, mode, progress);
+        var copy = new SteamScan(path, mode, progress) { ExactSelection = exact };
         try
         {
             await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);

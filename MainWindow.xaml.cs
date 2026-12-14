@@ -1200,6 +1200,8 @@ public partial class MainWindow : Window
             if (w.ConfigWasApplied)
             {
                 ClearAppliedZapretChanges();
+                UpdateSteamUi(SteamRules.GetMode(GetZapretDirectoryPath()));
+                UpdateGameFilterUi(ZapretOptionsService.GetGameFilterMode(GetZapretDirectoryPath()));
                 UpdateSelectedConfigDisplay();
                 UpdateActiveApps();
                 var applied = ZapretConfigService.LoadCache();

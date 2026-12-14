@@ -4378,8 +4378,8 @@
                                                   StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                         </Viewbox>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="Автогенерация" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
-                                            <TextBlock Text="Сформировать варианты, сравнить на текущей сети и сохранить отчёт" FontSize="12.5"
+                                            <TextBlock Text="Автогенерация 2.0" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
+                                            <TextBlock Text="Найти стабильные стратегии и сравнить результаты" FontSize="12.5"
                                                        Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         </StackPanel>
                                         <TextBlock Grid.Column="2" Text="›" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="9,0,0,0"/>

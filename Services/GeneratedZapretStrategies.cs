@@ -10,9 +10,9 @@ internal static class GeneratedZapretStrategies
 {
     private const string Prefix = "auto-generated-";
     private const string LegacyPrefix = "autogen_";
-    private const string Header = "rem Nespamfix Autogen: ";
+    internal const string Header = "rem Nespamfix Autogen: ";
 
-    private const string MetricsHeader = "rem Nespamfix Autogen Metrics: ";
+    internal const string MetricsHeader = "rem Nespamfix Autogen Metrics: ";
 
     public static async Task<string> SaveAsync(string script, string displayName, string fileSlug, int averagePing, int passed, int total, SteamMode mode)
     {
@@ -25,6 +25,21 @@ internal static class GeneratedZapretStrategies
         if (!IsGeneratedName(name)) throw new IOException("Недопустимое имя стратегии автогенерации.");
         var metrics = FormattableString.Invariant($"{id}|{averagePing}|{passed}|{total}|{string.Join(",", SteamScan.KeysFor(mode))}");
         var target = Path.Combine(root, name);
+        // A previous generator version may have used the same slug for a different host list.
+        bool SameBody(string path)
+        {
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return false;
+            using var reader = File.OpenText(path);
+            return reader.ReadLine() == Header + displayName && reader.ReadLine()?.StartsWith(MetricsHeader, StringComparison.Ordinal) == true
+                && reader.ReadToEnd() == script;
+        }
+        if (File.Exists(target) && !SameBody(target))
+        {
+            name = $"{Prefix}{fileSlug}-{id[..8].ToLowerInvariant()}.bat";
+            if (!IsGeneratedName(name)) throw new IOException("Слишком длинное имя стратегии.");
+            target = Path.Combine(root, name);
+            if (File.Exists(target) && !SameBody(target)) throw new IOException("Имя стратегии уже занято.");
+        }
         var temporary = Path.Combine(root, $"{name}.{Guid.NewGuid():N}.tmp");
         try
         {

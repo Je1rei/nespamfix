@@ -175,7 +175,7 @@ public partial class ZapretConfigWindow : Window
         ProgressBarContainer.Visibility = Visibility.Collapsed;
 
         SetStatus("LucideTriangleAlert", StatusWarning, "Конфиги ещё не проверены",
-            "Пройдите полный тест один раз: Nespamfix найдёт рабочие конфиги и выберет лучший для вашей сети. Это около 10 минут.");
+            "Можно импортировать стратегию из файла .nespam или пройти полный тест. Проверка займёт около 10 минут.");
 
         SetMainButton(PrimaryBtn, SecondaryBtn);
         SecondaryBtn.Content = "Закрыть";
@@ -183,7 +183,7 @@ public partial class ZapretConfigWindow : Window
         PrimaryBtn.Visibility = Visibility.Visible;
     }
 
-    internal bool IsTestRunning => _isTesting || _singleTestRunning;
+    internal bool IsTestRunning => _isTesting || _singleTestRunning || StrategyShare.Testing;
 
     private async Task StartTestingAsync()
     {

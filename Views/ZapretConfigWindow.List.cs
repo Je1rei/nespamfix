@@ -183,7 +183,7 @@ public partial class ZapretConfigWindow
     {
         var current = FindConfig(_cache?.CurrentConfig) is { } stored ? DisplayResult(stored) : null;
         bool running = IsZapretRunning();
-        Color accent = current is null || !running ? ColorNeutral : current.IsValid || current.IsFromMod || current.IsGenerated ? ColorWorking : ColorPartial;
+        Color accent = current is null || !running ? ColorNeutral : current.TotalTests == 0 || current.IsValid || current.IsFromMod || current.IsGenerated ? ColorWorking : ColorPartial;
 
         CurrentIconTile.Background = new SolidColorBrush(Color.FromArgb(0x1F, accent.R, accent.G, accent.B));
         CurrentIcon.Stroke = new SolidColorBrush(accent);
@@ -200,15 +200,16 @@ public partial class ZapretConfigWindow
 
         CurrentTitle.Text = running ? "Сейчас работает" : "Выбран конфиг";
         var parts = new List<string> { current.DisplayName };
-        if (!current.IsFromMod)
+        if (!current.IsFromMod && current.DisplayTotal > 0)
         {
             parts.Add(current.PingText);
             parts.Add($"{current.DisplayPassed}/{current.DisplayTotal}");
         }
-        string? tested = LastTestedText();
+        if (!current.IsFromMod && current.TotalTests == 0) parts.Add("Ещё не проверено");
+        string? tested = current.TotalTests > 0 ? LastTestedText() : null;
         if (tested is not null) parts.Add(tested);
         CurrentDetails.Text = string.Join(" · ", parts);
-        CurrentBadgeText.Text = !running ? "Выключен" : current.IsValid || current.IsFromMod || current.IsGenerated ? "Работает" : "Частично";
+        CurrentBadgeText.Text = !running ? "Выключен" : current.TotalTests == 0 || current.IsValid || current.IsFromMod || current.IsGenerated ? "Работает" : "Частично";
     }
 
     private static bool IsZapretRunning()
@@ -235,7 +236,7 @@ public partial class ZapretConfigWindow
     {
         FilterPills.Children.Clear();
         bool hasPartial = _cache?.GetSelectableConfigs().Select(DisplayResult)
-            .Any(c => !c.IsValid && !c.IsGenerated && !c.IsFromMod) == true;
+            .Any(c => c.TotalTests > 0 && !c.IsValid && !c.IsGenerated && !c.IsFromMod) == true;
         if (!hasPartial && _filter == ConfigFilter.Partial) _filter = ConfigFilter.All;
         void Pill(ConfigFilter filter, string text)
         {
@@ -315,7 +316,7 @@ public partial class ZapretConfigWindow
         source = _filter switch
         {
             ConfigFilter.Favorites => source.Where(c => favorites.Contains(c.Name)),
-            ConfigFilter.Partial => source.Where(c => !c.IsValid && !c.IsFromMod && !c.IsGenerated),
+            ConfigFilter.Partial => source.Where(c => c.TotalTests > 0 && !c.IsValid && !c.IsFromMod && !c.IsGenerated),
             _ => source
         };
         var ordered = source.OrderByDescending(c => favorites.Contains(c.Name));
@@ -469,7 +470,8 @@ public partial class ZapretConfigWindow
             });
         }
 
-        var status = config.IsGenerated ? Badge("Автогенерация", ColorWorking)
+        var status = config.TotalTests == 0 && !config.IsFromMod ? Badge("Нет данных", ColorNeutral)
+            : config.IsGenerated ? Badge("Автогенерация", ColorWorking)
             : config.IsFromMod ? Badge("Мод", ColorNeutral)
             : score < 0 && DisplayMode != SteamMode.Off ? Badge("Нет данных", ColorNeutral)
             : config.IsValid ? Badge("Работает", ColorWorking)
@@ -479,7 +481,7 @@ public partial class ZapretConfigWindow
         var ping = CellText(config.IsFromMod || config.AveragePing <= 0 ? "-" : $"{config.AveragePing} мс");
         if (config.IsGenerated && config.Tests.Count == 0 && config.AveragePing > 0)
             ping.ToolTip = "Среднее время ответа HTTPS в повторной проверке";
-        var tests = CellText(config.IsFromMod || config.IsGenerated && config.DisplayTotal == 0 ? "-" : $"{config.DisplayPassed}/{config.DisplayTotal}");
+        var tests = CellText(config.IsFromMod || config.DisplayTotal == 0 ? "-" : $"{config.DisplayPassed}/{config.DisplayTotal}");
 
         var groups = SteamScan.GroupResults(config, DisplayMode).ToArray();
         if (DisplayMode != SteamMode.Off && !config.IsFromMod)
@@ -603,6 +605,8 @@ public partial class ZapretConfigWindow
             SelectConfig(config.Name);
             _ = TestCurrentConfigAsync(config.Name);
         });
+        if (!config.IsFromMod)
+            Item("LucideUpload", "Поделиться стратегией", () => ExportStrategy(config));
         Item("LucidePencil", "Переименовать", () =>
         {
             dialogOpened = true;

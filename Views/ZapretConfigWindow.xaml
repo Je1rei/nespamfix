@@ -37,6 +37,10 @@
                         <Run Text=" настройка конфига" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}"/>
                     </TextBlock>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource OutlinePillButton}" Content="Экспорт" Margin="0,0,6,0"
+                                ToolTip="Сохранить одну или несколько стратегий" Click="ExportStrategy_Click"/>
+                        <Button x:Name="ImportStrategyBtn" Style="{StaticResource OutlinePillButton}" Content="Импорт" Margin="0,0,10,0"
+                                ToolTip="Проверить и импортировать файлы .nespam" Click="ImportStrategy_Click"/>
                         <Button Style="{StaticResource CaptionButton}" Padding="0" Click="HideButton_Click" ToolTip="Свернуть">
                             <Path Data="{StaticResource CaptionMinimizeIcon}" Stroke="{StaticResource BrushCaptionGlyph}" StrokeThickness="2" Width="12" Height="12" Stretch="None"/>
                         </Button>
