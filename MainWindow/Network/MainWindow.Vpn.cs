@@ -72,26 +72,26 @@ public partial class MainWindow
     internal void ShowVpnWindow()
     {
         if (!SettingsService.IsOnboarded) return;
-        if (!_servicesOpen) AnimateServicesPanel(true);
+        bool direct = !_servicesOpen;
         if (!_vpnPageOpen) ResetServicesPanelViews();
-        OpenVpnPage();
+        OpenVpnPage(direct);
+        if (direct) AnimateServicesPanel(true);
     }
 
-    private void OpenVpnPage()
+    private void OpenVpnPage(bool direct = false)
     {
         if (!_vpnPageOpen)
         {
             _vpnPageOpen = true;
-            SetVpnSiblingViewsVisibility(Visibility.Collapsed);
-            VpnServicesView.Visibility = Visibility.Visible;
             HeaderMainView.Visibility = Visibility.Collapsed;
-            var hideMain = CreateServicesViewSlide(0, -ServicesPanelWidth);
-            hideMain.Completed += (_, _) =>
+            if (direct)
             {
-                if (_vpnPageOpen) MainServicesView.Visibility = Visibility.Collapsed;
-            };
-            MainViewTrans.BeginAnimation(TranslateTransform.XProperty, hideMain);
-            VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(ServicesPanelWidth, 0));
+                MainServicesView.Visibility = Visibility.Collapsed;
+                MainViewTrans.X = -ServicesPanelWidth;
+                VpnViewTrans.X = 0;
+                VpnServicesView.Visibility = Visibility.Visible;
+            }
+            else SlideServiceView(VpnServicesView, VpnViewTrans, true);
         }
 
         _ = VpnDetails.RefreshProtectionAsync();
@@ -111,24 +111,14 @@ public partial class MainWindow
         ServicesPanel.Width = ServicesPanelWidth;
         MainServicesView.Visibility = Visibility.Visible;
         HeaderMainView.Visibility = Visibility.Visible;
-        var slideOut = CreateServicesViewSlide(0, ServicesPanelWidth);
-        slideOut.Completed += (_, _) =>
-        {
-            if (!_vpnPageOpen)
-            {
-                VpnServicesView.Visibility = Visibility.Collapsed;
-                SetVpnSiblingViewsVisibility(Visibility.Visible);
-            }
-        };
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(-ServicesPanelWidth, 0));
-        VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
+        SlideServiceView(VpnServicesView, VpnViewTrans, false);
     }
 
-    private void SetVpnSiblingViewsVisibility(Visibility visibility)
+    private void HideServiceSubViews()
     {
-        DnsServicesView.Visibility = visibility;
-        ExtraFeaturesServicesView.Visibility = visibility;
-        BackupServicesView.Visibility = visibility;
+        DnsServicesView.Visibility = Visibility.Collapsed;
+        ExtraFeaturesServicesView.Visibility = Visibility.Collapsed;
+        BackupServicesView.Visibility = Visibility.Collapsed;
     }
 
     internal async Task ShowVpnServersFromTrayAsync()
@@ -303,7 +293,7 @@ public partial class MainWindow
                 if (SystemParameters.ClientAreaAnimation)
                 {
                     VpnViewTrans.X = panelWidth;
-                    var slideIn = CreateServicesViewSlide(panelWidth, 0);
+                    var slideIn = CreateServicesViewSlide(0);
                     slideIn.Completed += (_, _) =>
                     {
                         VpnViewTrans.X = 0;

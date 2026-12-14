@@ -13,8 +13,6 @@ namespace NetFix;
 
 public partial class MainWindow
 {
-    private bool _settingsOpening;
-    private bool _settingsCloseQueued;
     private bool _aboutMoreExpanded;
 
     private void OpenSettings()
@@ -26,13 +24,6 @@ public partial class MainWindow
 
     private void AnimateSettings(bool open, bool immediately = false)
     {
-        if (!open && _settingsOpening && !immediately)
-        {
-            _settingsCloseQueued = true;
-            return;
-        }
-        if (open)
-            _settingsCloseQueued = false;
         if (_settingsOpen == open && (open ? SettingsLayer.Visibility == Visibility.Visible : SettingsLayer.Visibility != Visibility.Visible))
             return;
         _settingsOpen = open;
@@ -48,45 +39,27 @@ public partial class MainWindow
         if (open)
         {
             SettingsLayer.Visibility = Visibility.Visible;
-            ApplyGlowToCards(SettingsPanel, PanelGlowPeak);
             ShowResetConfirm(false);
-            UpdateSettingsAboutTexts();
             MoveSegmentThumb(FixModeSegmentThumb, FixModeSegmentThumbShift, _settings.Mode == FixMode.Fast ? 0 : 1);
-            StartDonateHeartbeat();
         }
+        else StopDonateHeartbeat();
 
-        double target = open ? 0 : ServicesPanelWidth;
-        double remaining = Math.Clamp(Math.Abs(target - SettingsTrans.X) / ServicesPanelWidth, 0, 1);
-        var duration = PanelSlideDuration(open, remaining);
-
-        SettingsPanel.CacheMode ??= new BitmapCache { RenderAtScale = 1, SnapsToDevicePixels = true };
-        var slide = new DoubleAnimationUsingKeyFrames();
-        slide.KeyFrames.Add(new SplineDoubleKeyFrame(target, KeyTime.FromTimeSpan(duration), open ? PanelOpenSpline : PanelCloseSpline));
-        _settingsOpening = open;
-        slide.Completed += (_, _) =>
+        SlideSidePanel(SettingsPanel, SettingsTrans, SettingsBackdrop, open, "Настройки", () =>
         {
-            SettingsPanel.CacheMode = null;
-            if (_settingsOpen)
+            if (_settingsOpen != open) return;
+            if (!open) FinishSettingsClose();
+            else
             {
-                _settingsOpening = false;
-                if (_settingsCloseQueued)
-                {
-                    _settingsCloseQueued = false;
-                    AnimateSettings(false);
-                }
-                return;
+                UpdateSettingsAboutTexts();
+                StartDonateHeartbeat();
             }
-            FinishSettingsClose();
-        };
-        SettingsTrans.BeginAnimation(TranslateTransform.XProperty, slide);
-        SettingsBackdrop.BeginAnimation(OpacityProperty, CreatePanelDim(open));
+        });
     }
 
     private void FinishSettingsClose()
     {
-        _settingsOpening = false;
-        _settingsCloseQueued = false;
         SettingsLayer.Visibility = Visibility.Collapsed;
+        UpdateHomeBackgroundPause();
         SettingsPanel.CacheMode = null;
         SettingsTrans.BeginAnimation(TranslateTransform.XProperty, null);
         SettingsTrans.X = ServicesPanelWidth;

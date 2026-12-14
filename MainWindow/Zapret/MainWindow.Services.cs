@@ -17,11 +17,36 @@ public partial class MainWindow
 
     private bool _servicesOpen;
 
-    private static AnimationTimeline CreateServicesViewSlide(double from, double to)
+    private static DoubleAnimation SlideTo(double target, TimeSpan duration) =>
+        new(target, SystemParameters.ClientAreaAnimation ? duration : TimeSpan.Zero)
+        {
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+
+    private static DoubleAnimation CreateServicesViewSlide(double target) =>
+        SlideTo(target, TimeSpan.FromMilliseconds(240));
+
+    private void SlideServiceView(FrameworkElement view, TranslateTransform transform, bool open, Action? ready = null)
     {
-        var slide = new DoubleAnimationUsingKeyFrames();
-        slide.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.42)), PanelOpenSpline));
-        return slide;
+        if (open)
+        {
+            HideServiceSubViews();
+            view.Visibility = Visibility.Visible;
+        }
+        else MainServicesView.Visibility = Visibility.Visible;
+
+        var slide = CreateServicesViewSlide(open ? 0 : ServicesPanelWidth);
+        slide.Completed += (_, _) =>
+        {
+            if (open && MainViewTrans.X == -ServicesPanelWidth && view.Visibility == Visibility.Visible)
+            {
+                MainServicesView.Visibility = Visibility.Collapsed;
+                if (_servicesOpen) ready?.Invoke();
+            }
+            if (!open && transform.X == ServicesPanelWidth) view.Visibility = Visibility.Collapsed;
+        };
+        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(open ? -ServicesPanelWidth : 0));
+        transform.BeginAnimation(TranslateTransform.XProperty, slide);
     }
 
     private static AnimationTimeline CreatePanelDim(bool open) =>
@@ -30,9 +55,12 @@ public partial class MainWindow
             EasingFunction = new SineEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn }
         };
 
+    private bool HomeCovered => _logDrawerOpen || ServicesLayer?.Visibility == Visibility.Visible ||
+        SettingsLayer?.Visibility == Visibility.Visible;
+
     private void UpdateHomeBackgroundPause()
     {
-        bool covered = _logDrawerOpen || IsWindowIdle;
+        bool covered = HomeCovered || IsWindowIdle;
         HomeShape.Paused = covered;
         if (covered)
         {
@@ -47,21 +75,33 @@ public partial class MainWindow
         UpdateAuraRendering();
     }
 
-    private bool _servicesOpening;
-    private bool _servicesCloseQueued;
+    private void SlideSidePanel(FrameworkElement panel, TranslateTransform transform, UIElement backdrop,
+        bool open, string name, Action completed)
+    {
+        double target = open ? 0 : panel.Width;
+        double fraction = Math.Clamp(Math.Abs(target - transform.X) / panel.Width, 0, 1);
+        var duration = TimeSpan.FromMilliseconds((open ? 300 : 230) * Math.Max(0.25, fraction));
+        if (open)
+        {
+            PreparePanel(panel);
+            UpdateHomeBackgroundPause();
+        }
+        panel.CacheMode ??= new BitmapCache { RenderAtScale = 1 };
+        var slide = SlideTo(target, duration);
+        slide.Completed += (_, _) =>
+        {
+            panel.CacheMode = null;
+            completed();
+        };
+        StartSlideProbe(name + (open ? ": открытие" : ": закрытие"), () => transform.X, duration);
+        transform.BeginAnimation(TranslateTransform.XProperty, slide);
+        backdrop.BeginAnimation(OpacityProperty, SlideTo(open ? 1 : 0, duration));
+    }
 
-    private void AnimateServicesPanel(bool open, bool immediately = false)
+    private void AnimateServicesPanel(bool open, bool immediately = false, bool refresh = false)
     {
         if (open && SettingsLayer.Visibility == Visibility.Visible)
             AnimateSettings(false, immediately: true);
-        if (!open && _servicesOpening && !immediately)
-        {
-            _servicesCloseQueued = true;
-            return;
-        }
-        if (open)
-            _servicesCloseQueued = false;
-
         if (_servicesOpen == open && (open ? ServicesLayer.Visibility == Visibility.Visible : ServicesLayer.Visibility != Visibility.Visible))
             return;
         _servicesOpen = open;
@@ -74,47 +114,19 @@ public partial class MainWindow
             return;
         }
 
-        if (open)
+        if (open) ServicesLayer.Visibility = Visibility.Visible;
+        SlideSidePanel(ServicesPanel, ServicesTrans, ServicesBackdrop, open, "Сервисы", () =>
         {
-            ServicesLayer.Visibility = Visibility.Visible;
-            ApplyGlowToCards(ServicesPanel, PanelGlowPeak);
-        }
-
-        double width = ServicesPanel.Width;
-        double target = open ? 0 : width;
-        double remaining = Math.Clamp(Math.Abs(target - ServicesTrans.X) / width, 0, 1);
-        var duration = PanelSlideDuration(open, remaining);
-
-        ServicesPanel.CacheMode ??= new BitmapCache { RenderAtScale = 1, SnapsToDevicePixels = true };
-        var slide = new DoubleAnimationUsingKeyFrames();
-        slide.KeyFrames.Add(new SplineDoubleKeyFrame(target, KeyTime.FromTimeSpan(duration), open ? PanelOpenSpline : PanelCloseSpline));
-        _servicesOpening = open;
-        slide.Completed += (_, _) =>
-        {
-            ServicesPanel.CacheMode = null;
-            if (_servicesOpen)
-            {
-                _servicesOpening = false;
-                if (_servicesCloseQueued)
-                {
-                    _servicesCloseQueued = false;
-                    AnimateServicesPanel(false);
-                }
-                return;
-            }
-            FinishServicesClose();
-        };
-        StartSlideProbe(open ? "Сервисы: открытие" : "Сервисы: закрытие", () => ServicesTrans.X, duration);
-        ServicesTrans.BeginAnimation(TranslateTransform.XProperty, slide);
-
-        ServicesBackdrop.BeginAnimation(OpacityProperty, CreatePanelDim(open));
+            if (_servicesOpen != open) return;
+            if (!open) FinishServicesClose();
+            else if (refresh) _ = RefreshOpenServicesAsync();
+        });
     }
 
     private void FinishServicesClose()
     {
-        _servicesOpening = false;
-        _servicesCloseQueued = false;
         ServicesLayer.Visibility = Visibility.Collapsed;
+        UpdateHomeBackgroundPause();
         ServicesPanel.CacheMode = null;
         ResetServicesPanelViews();
         ServicesTrans.BeginAnimation(TranslateTransform.XProperty, null);

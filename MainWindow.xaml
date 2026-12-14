@@ -4743,7 +4743,7 @@
                             </DockPanel>
                         </Grid>
 
-                        <Grid x:Name="DnsServicesView">
+                        <Grid x:Name="DnsServicesView" Visibility="Collapsed">
                             <Grid.RenderTransform>
                                 <TranslateTransform x:Name="DnsViewTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
                             </Grid.RenderTransform>
@@ -4874,7 +4874,7 @@
                             </DockPanel>
                         </Grid>
 
-                        <Grid x:Name="ExtraFeaturesServicesView">
+                        <Grid x:Name="ExtraFeaturesServicesView" Visibility="Collapsed">
                             <Grid.RenderTransform>
                                 <TranslateTransform x:Name="ExtraFeaturesViewTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
                             </Grid.RenderTransform>
@@ -5130,7 +5130,7 @@
                             </DockPanel>
                         </Grid>
 
-                        <Grid x:Name="BackupServicesView">
+                        <Grid x:Name="BackupServicesView" Visibility="Collapsed">
                             <Grid.RenderTransform>
                                 <TranslateTransform x:Name="BackupViewTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
                             </Grid.RenderTransform>

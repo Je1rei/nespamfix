@@ -5,8 +5,14 @@ namespace NetFix;
 
 public partial class MainWindow
 {
-    private static readonly TimeSpan PrewarmDelay = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan PrewarmDelay = TimeSpan.FromMilliseconds(850);
     private bool _panelsPrewarmed;
+    private readonly HashSet<FrameworkElement> _preparedPanels = [];
+
+    private void PreparePanel(FrameworkElement panel)
+    {
+        if (_preparedPanels.Add(panel)) ApplyGlowToCards(panel, PanelGlowPeak);
+    }
 
     private async Task PrewarmPanelsAsync()
     {
@@ -16,15 +22,19 @@ public partial class MainWindow
         await Task.Delay(PrewarmDelay);
         foreach (FrameworkElement layer in new FrameworkElement[] { ServicesLayer, SettingsLayer, LogDrawer })
         {
+            if (layer == LogDrawer) await Task.Delay(TimeSpan.FromSeconds(2));
+            if (Dispatcher.HasShutdownStarted) return;
             await Dispatcher.InvokeAsync(() => LayOutHidden(layer), DispatcherPriority.ApplicationIdle);
         }
     }
 
     private void LayOutHidden(FrameworkElement layer)
     {
-        if (layer.Visibility != Visibility.Collapsed) return;
+        if (layer.Visibility != Visibility.Collapsed || HomeCovered) return;
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (layer == ServicesLayer) PreparePanel(ServicesPanel);
+        if (layer == SettingsLayer) PreparePanel(SettingsPanel);
         layer.Visibility = Visibility.Hidden;
         layer.UpdateLayout();
         layer.Visibility = Visibility.Collapsed;

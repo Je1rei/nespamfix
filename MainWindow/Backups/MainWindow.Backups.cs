@@ -60,11 +60,12 @@ public partial class MainWindow
         HeaderBackupView.Visibility = Visibility.Visible;
 
         ClearStaleBackupResult();
-        RefreshBackupList();
-        _ = RefreshComponentsAsync();
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(0, -ServicesPanelWidth));
-        BackupViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(ServicesPanelWidth, 0));
+        BackupListContainer.Children.Clear();
+        SlideServiceView(BackupServicesView, BackupViewTrans, true, () =>
+        {
+            RefreshBackupList();
+            _ = RefreshComponentsAsync();
+        });
     }
 
     private int _restorePreviewVersion;
@@ -87,8 +88,7 @@ public partial class MainWindow
         HeaderBackupView.Visibility = Visibility.Collapsed;
         HeaderMainView.Visibility = Visibility.Visible;
 
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(-ServicesPanelWidth, 0));
-        BackupViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(0, ServicesPanelWidth));
+        SlideServiceView(BackupServicesView, BackupViewTrans, false);
     }
 
     private void CreateBackupBtn_Click(object s, RoutedEventArgs e)

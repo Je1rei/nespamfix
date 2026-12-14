@@ -375,7 +375,7 @@ public partial class MainWindow
 
     private void UpdateAuraRendering()
     {
-        bool shouldRun = OrbAuraCanvas.IsVisible && IsVisible && !IsWindowIdle && !_logDrawerOpen;
+        bool shouldRun = OrbAuraCanvas.IsVisible && IsVisible && !IsWindowIdle && !HomeCovered;
         if (shouldRun == _auraRendering) return;
         _auraRendering = shouldRun;
         if (shouldRun)
@@ -552,7 +552,11 @@ public partial class MainWindow
 
     private void UpdateStrategyCard()
     {
-        var cache = ZapretConfigService.LoadCache();
+        SetStrategyCard(ZapretConfigService.LoadCache());
+    }
+
+    private void SetStrategyCard(NetFix.Models.ZapretConfigCache? cache)
+    {
         string? fullName = cache is not null && !string.IsNullOrEmpty(cache.CurrentConfig)
             ? cache.GetDisplayName(cache.CurrentConfig)
             : null;
@@ -1058,7 +1062,7 @@ public partial class MainWindow
             if (clock.Elapsed < duration) return;
 
             CompositionTarget.Rendering -= OnProbeFrame;
-            double maxGap = 0;
+            double maxGap = frameTimes[0];
             for (int i = 1; i < frameTimes.Count; i++)
                 maxGap = Math.Max(maxGap, frameTimes[i] - frameTimes[i - 1]);
             double maxStep = 0;
@@ -1066,7 +1070,7 @@ public partial class MainWindow
                 maxStep = Math.Max(maxStep, Math.Abs(positions[i] - positions[i - 1]));
             double fps = frameTimes.Count / Math.Max(0.001, clock.Elapsed.TotalSeconds);
             string head = string.Join(" → ", positions.Take(6).Select(p => p.ToString("0")));
-            UiLog($"{label}: {frameTimes.Count} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {fps:0} к/с, макс. пауза {maxGap:0} мс, макс. шаг {maxStep:0} px, путь {head} … {positions[^1]:0}");
+            UiLog($"{label}: {frameTimes.Count} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {fps:0} к/с, первый кадр {frameTimes[0]:0} мс, макс. пауза {maxGap:0} мс, макс. шаг {maxStep:0} px, путь {head} … {positions[^1]:0}");
         }
 
         CompositionTarget.Rendering += OnProbeFrame;

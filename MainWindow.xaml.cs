@@ -275,6 +275,7 @@ public partial class MainWindow : Window
         _auroraTimer.Interval = TimeSpan.FromMilliseconds(33);
         _auroraTimer.Tick += (s, e) =>
         {
+            if (HomeCovered) return;
             if (_settings.MaxPerformance || AuroraLayer.Visibility != Visibility.Visible)
             {
                 _auroraTimer.Stop();
@@ -800,15 +801,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void ServicesBtn_Click(object s, RoutedEventArgs e)
-    {
+    private void ServicesBtn_Click(object s, RoutedEventArgs e) =>
+        AnimateServicesPanel(true, refresh: true);
 
+    private async Task RefreshOpenServicesAsync()
+    {
+        if (!_servicesOpen || _vpnPageOpen) return;
         UpdateSelectedConfigDisplay();
         UpdateServicesDnsValue();
         _ = VpnDetails.RefreshProtectionAsync();
-
-        AnimateServicesPanel(true);
-
         await UpdateVersionStatusAsync();
     }
 
@@ -827,7 +828,7 @@ public partial class MainWindow : Window
         ServicesPanel.Width = ServicesPanelWidth;
         _vpnPageOpen = false;
         MainServicesView.Visibility = Visibility.Visible;
-        SetVpnSiblingViewsVisibility(Visibility.Visible);
+        HideServiceSubViews();
         VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
         VpnViewTrans.X = ServicesPanelWidth;
         VpnServicesView.Visibility = Visibility.Collapsed;
@@ -3177,8 +3178,8 @@ public partial class MainWindow : Window
 
     private void UpdateSelectedConfigDisplay()
     {
-        UpdateStrategyCard();
         var cache = ZapretConfigService.LoadCache();
+        SetStrategyCard(cache);
         string? fullConfigName = cache is not null && !string.IsNullOrEmpty(cache.CurrentConfig)
             ? cache.GetDisplayName(cache.CurrentConfig)
             : null;
@@ -7051,14 +7052,9 @@ public partial class MainWindow : Window
         HeaderMainView.Visibility = Visibility.Collapsed;
         HeaderDnsView.Visibility = Visibility.Visible;
 
-        LoadDnsServers();
+        SlideServiceView(DnsServicesView, DnsViewTrans, true);
         OnDnsViewOpened();
-
-        var slideOut = CreateServicesViewSlide(0, -ServicesPanelWidth);
-        var slideIn = CreateServicesViewSlide(ServicesPanelWidth, 0);
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
-        DnsViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
+        LoadDnsServers();
     }
 
     private string? _cachedRemoteHostsContent;
@@ -7240,13 +7236,8 @@ public partial class MainWindow : Window
         HeaderMainView.Visibility = Visibility.Collapsed;
         HeaderExtraFeaturesView.Visibility = Visibility.Visible;
 
+        SlideServiceView(ExtraFeaturesServicesView, ExtraFeaturesViewTrans, true);
         _ = LoadExtraFeaturesStateAsync();
-
-        var slideOut = CreateServicesViewSlide(0, -ServicesPanelWidth);
-        var slideIn = CreateServicesViewSlide(ServicesPanelWidth, 0);
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
-        ExtraFeaturesViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
     }
 
     private void GfMode_Click(object sender, RoutedEventArgs e)
@@ -7500,11 +7491,7 @@ public partial class MainWindow : Window
         HeaderExtraFeaturesView.Visibility = Visibility.Collapsed;
         HeaderMainView.Visibility = Visibility.Visible;
 
-        var slideIn = CreateServicesViewSlide(-ServicesPanelWidth, 0);
-        var slideOut = CreateServicesViewSlide(0, ServicesPanelWidth);
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
-        ExtraFeaturesViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
+        SlideServiceView(ExtraFeaturesServicesView, ExtraFeaturesViewTrans, false);
     }
 
     private void DnsBackBtn_Click(object s, RoutedEventArgs e)
@@ -7513,11 +7500,7 @@ public partial class MainWindow : Window
         HeaderDnsView.Visibility = Visibility.Collapsed;
         HeaderMainView.Visibility = Visibility.Visible;
 
-        var slideIn = CreateServicesViewSlide(-ServicesPanelWidth, 0);
-        var slideOut = CreateServicesViewSlide(0, ServicesPanelWidth);
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
-        DnsViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
+        SlideServiceView(DnsServicesView, DnsViewTrans, false);
     }
 
     private static NetworkInterface? GetActivePhysicalInterface() => DnsManagerService.GetActivePhysicalInterface();

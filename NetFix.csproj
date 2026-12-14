@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <RollForward>LatestMajor</RollForward>
     <NetFixVersion>1.2.1</NetFixVersion>
-    <NespamfixRevision>36</NespamfixRevision>
+    <NespamfixRevision>37</NespamfixRevision>
     <Version>$(NetFixVersion).$(NespamfixRevision)</Version>
     <Copyright>© 2024-2026 rupleide</Copyright>
     <Product>Nespamfix</Product>
