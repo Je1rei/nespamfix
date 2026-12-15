@@ -4558,8 +4558,16 @@
                             <TextBlock x:Name="TgWsStatusLbl" Text="Выключен" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{DynamicResource Nb_FFA1A1AA}"/>
                         </StackPanel>
                     </StackPanel>
-                    <Button x:Name="TgWsToggleBtn" Grid.Column="2" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center"
-                            WindowChrome.IsHitTestVisibleInChrome="True" Click="TgWsToggle_Click"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TgWsServiceSettingsButton" Style="{StaticResource IconButton}" Width="32" Height="32"
+                                Margin="1,0,4,0" ToolTip="Настройки TgWsProxy" AutomationProperties.Name="Настройки TgWsProxy"
+                                WindowChrome.IsHitTestVisibleInChrome="True" Click="TgProxySettings_Click">
+                            <Path Data="{StaticResource SettingsIcon}" Width="17" Height="17" Stretch="Uniform"
+                                  Fill="{DynamicResource BrushTextSecondary}" IsHitTestVisible="False"/>
+                        </Button>
+                        <Button x:Name="TgWsToggleBtn" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="TgWsProxy" Click="TgWsToggle_Click"/>
+                    </StackPanel>
                 </Grid>
                 <ProgressBar x:Name="TgWsToggleProgress" Height="2" Margin="44,0,10,4" VerticalAlignment="Bottom" IsIndeterminate="True" Visibility="Collapsed"
                              Foreground="{DynamicResource Nb_FFA1A1AA}" Background="Transparent" BorderThickness="0" IsHitTestVisible="False"/>

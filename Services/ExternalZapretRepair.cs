@@ -73,7 +73,7 @@ internal static class ExternalZapretRepair
         catch (Exception ex) { ServiceDebugLog.Write("zapret", $"Ярлык NetFix: {ex.Message}"); return null; }
     }
 
-    private static IEnumerable<ProcessIdentity> Find(string name, Func<string, bool> matches, bool currentSessionOnly = false)
+    internal static IEnumerable<ProcessIdentity> Find(string name, Func<string, bool> matches, bool currentSessionOnly = false)
     {
         using var current = Process.GetCurrentProcess();
         foreach (var process in Process.GetProcessesByName(name))
@@ -128,7 +128,7 @@ internal static class ExternalZapretRepair
         return errors.Count == 0 ? null : string.Join("\n", errors);
     }
 
-    private static async Task StopProcessesAsync(IEnumerable<ProcessIdentity> processes, List<string> errors, CancellationToken token)
+    internal static async Task StopProcessesAsync(IEnumerable<ProcessIdentity> processes, List<string> errors, CancellationToken token)
     {
         foreach (var identity in processes)
         {
@@ -237,6 +237,7 @@ internal static class ExternalZapretRepair
             throw new InvalidDataException("Параметры NetFix должны быть объектом JSON.");
         settings["autostartApp"] = false;
         settings["autostartZapret"] = false;
+        if (settings.ContainsKey("autostartTgWsProxy")) settings["autostartTgWsProxy"] = false;
         settings["skipZapretOnBoot"] = true;
         string temp = $"{path}.{Guid.NewGuid():N}.tmp";
         try

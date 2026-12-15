@@ -6,9 +6,11 @@ namespace NetFix.Services;
 
 public static class TgWsProxySettingsService
 {
-    private static string ConfigPath =>
-        Path.Combine(ForkIdentity.ZapretRoot,
-            "TgWsProxy_data", "config.json");
+    internal static string PathFor(string? exe) =>
+        Path.Combine(!string.IsNullOrWhiteSpace(exe) && Path.IsPathFullyQualified(exe) && ForkIdentity.IsOwnedPath(exe)
+            ? Path.GetDirectoryName(Path.GetFullPath(exe))! : ForkIdentity.ZapretRoot, "TgWsProxy_data", "config.json");
+
+    private static string ConfigPath => PathFor(TgProxyConflicts.Expected);
 
     public static int GetPort(int fallback = 1443)
     {
@@ -60,26 +62,16 @@ public static class TgWsProxySettingsService
         {
             if (!File.Exists(ConfigPath)) return false;
 
-            using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
-            using var stream = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
-            {
-                writer.WriteStartObject();
-                foreach (var el in doc.RootElement.EnumerateObject())
-                {
-                    if (el.NameEquals(key)) writer.WriteBoolean(key, value);
-                    else el.WriteTo(writer);
-                }
-                if (!doc.RootElement.TryGetProperty(key, out _)) writer.WriteBoolean(key, value);
-                writer.WriteEndObject();
-            }
-
-            File.WriteAllBytes(ConfigPath, stream.ToArray());
+            var original = TgProxyConfig.Read(ConfigPath);
+            if (!TgProxyConfig.HasBool(original.Values,key)) return false;
+            var next = original.Values.DeepClone().AsObject();
+            next[key] = value;
+            original.Save(next);
             return true;
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidDataException)
         {
-            System.Diagnostics.Debug.WriteLine($"TgWsProxy {key} write failed: {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"TgWsProxy {key} write failed: {ex.GetType().Name}");
             return false;
         }
     }
@@ -90,7 +82,21 @@ public static class TgWsProxySettingsService
 
     public static bool IsRunning()
     {
-        if (System.Diagnostics.Process.GetProcessesByName("TgWsProxy").Length > 0) return true;
+        using var current = System.Diagnostics.Process.GetCurrentProcess();
+        foreach (string name in TgProxyConflicts.Names)
+        {
+            var processes=System.Diagnostics.Process.GetProcessesByName(name);
+            try
+            {
+                foreach(var p in processes)
+                {
+                    try { if(!p.HasExited && p.SessionId==current.SessionId) return true; }
+                    catch(System.ComponentModel.Win32Exception) { return true; }
+                    catch(InvalidOperationException) { }
+                }
+            }
+            finally { foreach(var p in processes) p.Dispose(); }
+        }
         try
         {
             if (!System.Threading.Mutex.TryOpenExisting(SingleInstanceMutex, out var mutex)) return false;
@@ -108,7 +114,8 @@ public static class TgWsProxySettingsService
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
-            if (key?.GetValue(RunValueName) is null) return false;
+            if (key?.GetValue(RunValueName) is not string command ||
+                !string.Equals(TgProxyConflicts.CommandPath(command),TgProxyConflicts.Expected,StringComparison.OrdinalIgnoreCase)) return false;
             key.DeleteValue(RunValueName, throwOnMissingValue: false);
             return true;
         }

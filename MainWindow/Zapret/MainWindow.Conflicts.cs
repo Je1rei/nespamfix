@@ -40,6 +40,66 @@ public partial class MainWindow
         if (legacy && !WantsAutostart) RemoveLegacyAutostart();
     }
 
+    private bool _checkingTgProxy, _tgProxyConflictShown;
+    private async Task CheckTgProxyConflictsAsync()
+    {
+        if (_checkingTgProxy) return;
+        _checkingTgProxy=true;
+        try
+        {
+            for (int attempt=0;attempt<3;attempt++)
+            {
+                var found=await Task.Run(TgProxyConflicts.Detect);
+                if (!found.Any) return;
+                bool running=found.Processes.Length!=0;
+                bool startup=found.Entries.Length!=0;
+                UiLog($"TgWsProxy: сторонних процессов {found.Processes.Length}, записей автозапуска {found.Entries.Length}.");
+                var lines=new List<string>();
+                if(running) lines.Add("Уже работает другая копия TgWsProxy. Telegram может использовать её настройки.");
+                if(startup) lines.Add("В Windows есть отдельный автозапуск TgWsProxy.");
+                var paths=found.Processes.Select(p=>p.Path).Concat(found.Entries.Select(e=>e.Exe)).Distinct(StringComparer.OrdinalIgnoreCase);
+                lines.AddRange(paths.Select(path=>path+(string.Equals(path,TgProxyConflicts.Expected,StringComparison.OrdinalIgnoreCase)
+                    ? " (отдельный запуск)" : "")));
+                if(startup)
+                    lines.Add("Автозагрузка · "+string.Join(", ",found.Entries.Select(e=>e.Source switch
+                    {
+                        TgProxyConflicts.Source.Run=>"реестр",
+                        TgProxyConflicts.Source.LogonTask=>"планировщик",
+                        _=>"ярлык"
+                    }).Distinct()));
+                lines.Add(running?"Telegram на время потеряет связь с этим прокси. Файлы и настройки останутся на месте."
+                    :"Программа и настройки останутся на диске. Запуском из Nespamfix можно управлять в «Сервисах».");
+                System.Windows.Controls.CheckBox? toggle=null;
+                var option=running && startup?CreateDialogSwitch("Убрать отдельный автозапуск TgWsProxy",true,out toggle):null;
+                UncloakAfterTrayStart();
+                _tgProxyConflictShown=true;
+                if(!await AskStartupAsync("Проверка TgWsProxy",string.Join("\n\n",lines),
+                    running?"Завершить":"Убрать автозапуск",extra:option)) return;
+                bool disable=startup && (!running || toggle?.IsChecked==true);
+                using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                string? error=await Task.Run(()=>TgProxyConflicts.Fix(found,running,disable,timeout.Token));
+                if(error!=null)
+                {
+                    if(!await AskStartupAsync("Проверка TgWsProxy",error,"Проверить снова")) return;
+                    continue;
+                }
+                var after=await Task.Run(TgProxyConflicts.Detect);
+                if(after.Processes.Length==0 && (!disable || after.Entries.Length==0))
+                {
+                    AppendLog(disable?"Отдельный автозапуск TgWsProxy отключён.":"Сторонний TgWsProxy остановлен.","ok");
+                    return;
+                }
+            }
+            AppendLog("TgWsProxy запускается повторно. Проверьте автозапуск в Windows.","warn");
+        }
+        catch(Exception ex)
+        {
+            UiLog($"Проверка TgWsProxy: {ex.GetType().Name}");
+            AppendLog("Не удалось завершить проверку копий TgWsProxy.","warn");
+        }
+        finally { _checkingTgProxy=false; }
+    }
+
     private async Task CheckStartupConflictsAsync()
     {
         try { await CheckStaleAutostartAsync(); }
@@ -78,11 +138,11 @@ public partial class MainWindow
                 {
                     System.Windows.Controls.CheckBox? toggle = null;
                     var option = running && external.HasNetFix
-                        ? CreateDialogSwitch("Выключить автозапуск NetFix и его Zapret", false, out toggle)
+                        ? CreateDialogSwitch("Отключить автозапуск NetFix, Zapret и TgWsProxy", false, out toggle)
                         : null;
                     string title = running ? "Завершить найденные процессы?" : "Выключить автозапуск NetFix?";
                     string body = running ? "Обход через перечисленные программы остановится."
-                        : "NetFix и его Zapret перестанут запускаться автоматически. Файлы останутся на диске.";
+                        : "NetFix перестанет запускаться вместе с Windows и включать Zapret и TgWsProxy. Файлы останутся на диске.";
                     if (!await AskStartupAsync(title, body, action, confirm: true, extra: option)) continue;
                     using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                     error = await ExternalZapretRepair.StopAsync(external, !running || toggle?.IsChecked == true, stop.Token);
@@ -121,7 +181,7 @@ public partial class MainWindow
         try
         {
             await Task.Delay(ConflictCheckDelay);
-            var found = await Task.Run(() => ConflictDetector.Find(_settings.ZapretPath, _settings.TgWsProxyPath));
+            var found = await Task.Run(() => ConflictDetector.Find(_settings.ZapretPath, _tgProxyConflictShown ? "" : _settings.TgWsProxyPath));
             string signature = string.Join("; ", found);
             if (found.Count == 0 || signature == _settings.AcknowledgedConflicts)
             {

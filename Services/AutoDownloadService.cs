@@ -132,6 +132,12 @@ public static class AutoDownloadService
             var exePath = !string.IsNullOrEmpty(settings.TgWsProxyPath) && File.Exists(settings.TgWsProxyPath)
                 ? settings.TgWsProxyPath
                 : Path.Combine(ZapretPaths.RootV1, "TgWsProxy.exe");
+            if (!ForkIdentity.IsOwnedPath(exePath))
+            {
+                onLog("Укажите собственную копию TgWsProxy в папке Nespamfix.");
+                return false;
+            }
+            TgProxyConflicts.Configure(exePath);
             var dir = Path.GetDirectoryName(exePath) ?? ZapretPaths.RootV1;
             Directory.CreateDirectory(dir);
 

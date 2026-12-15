@@ -26,9 +26,7 @@ internal partial class VpnDisconnectWindow : Window
         InitializeComponent();
         _policy = policy;
         _previews = new(previews ?? [], StringComparer.OrdinalIgnoreCase);
-        Explanation.Text = policy.Mode == VpnAppMode.OnlySelected
-            ? "Эти приложения и их помощники ещё запущены. После отключения они смогут выйти в интернет напрямую. Закройте их сами или выберите процессы для завершения."
-            : "Показаны приложения с сетевыми соединениями и запущенные ИИ-клиенты по правилам VPN. Закройте Codex, ChatGPT и Claude, если они есть в списке. Остальные можно оставить открытыми.";
+        KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape && !_busy) Close(); };
         Closing += (_, e) => e.Cancel = _busy;
         if (items.Length <= 9) _expanded.UnionWith(items.Select(i => i.Family));
         Render(items);
@@ -150,7 +148,7 @@ internal partial class VpnDisconnectWindow : Window
     {
         if (_busy) return;
         _busy = true;
-        Rows.IsEnabled = Keep.IsEnabled = RefreshButton.IsEnabled = Proceed.IsEnabled = false;
+        Rows.IsEnabled = RefreshButton.IsEnabled = Proceed.IsEnabled = false;
         var selected = _entries.Where(e => e.Box.IsChecked == true).Select(e => e.Item.Process).ToArray();
         var previous = _entries.Select(e => Review.Key(e.Item.Process)).ToHashSet();
         bool close = false;
@@ -191,7 +189,7 @@ internal partial class VpnDisconnectWindow : Window
         finally
         {
             _busy = false;
-            Rows.IsEnabled = Keep.IsEnabled = RefreshButton.IsEnabled = true;
+            Rows.IsEnabled = RefreshButton.IsEnabled = true;
         }
         if (close) DialogResult = true;
     }

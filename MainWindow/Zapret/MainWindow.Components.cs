@@ -386,7 +386,7 @@ public partial class MainWindow
             if (info.Kind == ComponentKind.TgWsProxy)
             {
                 await RunBackupOperationAsync("Обновление TgWsProxy", showOnMainScreen: false,
-                    log => AutoDownloadService.UpdateTgWsProxyAsync(log));
+                    log => AutoDownloadService.UpdateTgWsProxyAsync(log), checkTgProxy: true);
             }
             else
             {

@@ -13,7 +13,7 @@
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Text="Перед отключением VPN" FontSize="21" FontWeight="SemiBold"/>
-        <TextBlock Grid.Row="1" x:Name="Explanation" Margin="0,8,0,14" FontSize="13" TextWrapping="Wrap"
+        <TextBlock Grid.Row="1" Text="Завершите процессы до выключения VPN" Margin="0,8,0,14" FontSize="13" TextWrapping="Wrap"
                    Foreground="{DynamicResource BrushTextSecondary}"/>
         <Border Grid.Row="2" CornerRadius="16" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" Padding="9">
             <ScrollViewer Style="{StaticResource GutterScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -29,11 +29,6 @@
             <TextBlock x:Name="Hint" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12.5"
                        Foreground="{DynamicResource BrushTextSecondary}"/>
         </StackPanel>
-        <Grid Grid.Row="4">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <Button Content="Оставить VPN" x:Name="Keep" Style="{StaticResource OutlinePillButton}"
-                    IsCancel="True" HorizontalAlignment="Left" Padding="14,6"/>
-            <Button Grid.Column="1" x:Name="Proceed" Style="{StaticResource PillButton}" Click="Proceed_Click" Padding="16,6"/>
-        </Grid>
+        <Button Grid.Row="4" HorizontalAlignment="Right" x:Name="Proceed" Style="{StaticResource PillButton}" Click="Proceed_Click" Padding="16,6"/>
     </Grid>
 </Window>

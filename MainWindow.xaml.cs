@@ -353,6 +353,7 @@ public partial class MainWindow : Window
         _settingsLoaded = true;
         UpgradeAutostartTask();
         await CheckStartupConflictsAsync();
+        await CheckTgProxyConflictsAsync();
         if (_settings.EnableVpn)
             _ = VpnDetails.UpdateNativeBypassAsync(true);
 
@@ -409,7 +410,6 @@ public partial class MainWindow : Window
             AntiCheatBypassService.StartWatcher(OnAntiCheatDetected);
         }
 
-        HandOverTgWsProxyAutostart();
         if (SettingsService.IsOnboarded && _settings.EnableVpn && _settings.AutostartVpn &&
             Environment.GetCommandLineArgs().Contains("--autostart"))
             _ = VpnDetails.StartOnWindowsLaunchAsync();
@@ -686,13 +686,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void HandOverTgWsProxyAutostart()
-    {
-        if (!_settings.AutostartTgWsProxy || !_settings.EnableTgWsProxy || !_settings.AutostartApp) return;
-        if (TgWsProxySettingsService.RemoveOwnAutostart())
-            AppendLog("TgWsProxy: его собственный автозапуск выключен, теперь его запускает Nespamfix. Так он не запустится дважды и не покажет окно «уже запущен».");
-    }
-
     private async Task ActivateTgWsProxyAsync()
     {
         if (_settings.TgWsProxySilentStart) return;
@@ -720,44 +713,10 @@ public partial class MainWindow : Window
     {
         try
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string configPath = Path.Combine(appData, "TgWsProxy", "config.json");
-
-            if (File.Exists(configPath))
-            {
-                string json = File.ReadAllText(configPath);
-                string? host = ExtractJsonValue(json, "host");
-                string? port = ExtractJsonValue(json, "port");
-                string? secret = ExtractJsonValue(json, "secret");
-
-                if (!string.IsNullOrEmpty(host) && !string.IsNullOrEmpty(port) && !string.IsNullOrEmpty(secret))
-                {
-                    string linkHost = host == "0.0.0.0" ? "127.0.0.1" : host;
-                    return $"tg://proxy?server={linkHost}&port={port}&secret=dd{secret}";
-                }
-            }
-
-            return null;
+            var cfg = TgProxyConfig.Read(TgWsProxySettingsService.PathFor(_settings.TgWsProxyPath)).Values;
+            return TgProxyConfig.TelegramUrl(cfg);
         }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private string? ExtractJsonValue(string json, string key)
-    {
-        try
-        {
-            string pattern = $"\"{key}\"\\s*:\\s*\"?([^,\"}}]+)\"?";
-            var match = System.Text.RegularExpressions.Regex.Match(json, pattern);
-            if (match.Success)
-            {
-                return match.Groups[1].Value.Trim();
-            }
-        }
-        catch { }
-        return null;
+        catch { return null; }
     }
 
     private void ClickTrayIconByProcess(string processName)
@@ -1008,6 +967,15 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (TgWsProxySettingsService.IsRunning())
+            {
+                await CheckTgProxyConflictsAsync();
+                if (TgWsProxySettingsService.IsRunning())
+                {
+                    AppendLog("Работает другая копия TgWsProxy. Повторный запуск отменён.", "warn");
+                    return;
+                }
+            }
             UiLog($"TgWsProxy: запускаю «{_settings.TgWsProxyPath}»");
             AppendLog("Запускаю TgWsProxy…", "info");
             using var proxy = ForkIdentity.LaunchPortableProxy(_settings.TgWsProxyPath);
@@ -1114,6 +1082,8 @@ public partial class MainWindow : Window
         UpdateSelectedConfigDisplay();
         if (running && !_servicesZapretRunning) _servicesError = false;
         if (running) SetRepairAttention(false);
+        else if (ExtraRestartNoticeBorder.Visibility == Visibility.Visible && ExtraRestartNoticeBorder.Tag is not "closing")
+            ClearAppliedZapretChanges();
         _servicesZapretRunning = running;
         UpdateServicesCard();
     }
@@ -4721,10 +4691,9 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                    string tgwsProcess = System.IO.Path.GetFileNameWithoutExtension(_settings.TgWsProxyPath);
                     using var proxy = ForkIdentity.LaunchPortableProxy(_settings.TgWsProxyPath);
-                    await UserLauncher.WaitForProcessAsync(tgwsProcess, TimeSpan.FromSeconds(3));
-                    tgwsOk = Process.GetProcessesByName(tgwsProcess).Length > 0 || DiagnosticsEngine.CheckAppStatus().TgWsProxyRunning;
+                    await UserLauncher.WaitForProcessAsync(Path.GetFileNameWithoutExtension(_settings.TgWsProxyPath), TimeSpan.FromSeconds(3));
+                    tgwsOk = DiagnosticsEngine.CheckAppStatus().TgWsProxyRunning;
                     AppendLog(tgwsOk ? "TgWsProxy запущен" : "TgWsProxy не запустился. Возможно, его заблокировал антивирус", tgwsOk ? "ok" : "error");
                 }
                 catch (Exception ex) { AppendLog($"Не удалось запустить TgWsProxy: {ex.Message}", "error"); }
@@ -4905,6 +4874,7 @@ public partial class MainWindow : Window
                 PlayErrorRing();
             }
         });
+        if (success) await CheckTgProxyConflictsAsync();
     }
 
     private void PlaySuccessRing()
@@ -5323,6 +5293,7 @@ public partial class MainWindow : Window
     {
         _settingsLoaded = false;
         ZapretBox.Text   = _settings.ZapretPath;
+        TgProxyConflicts.Configure(_settings.TgWsProxyPath);
         TgWsBox.Text     = _settings.TgWsProxyPath;
         AutoTgWsCB.IsChecked    = _settings.AutostartTgWsProxy;
         AutoVpnCB.IsChecked = _settings.AutostartVpn;
@@ -5379,7 +5350,6 @@ public partial class MainWindow : Window
         _settings.AutostartApp     = AutoAppCB.IsChecked == true;
         _settings.EnableVpn = UseVpnCB.IsChecked == true;
         _settings.AutostartVpn = AutoVpnCB.IsChecked == true;
-        HandOverTgWsProxyAutostart();
         _settings.StartMinimizedToTray = StartMinimizedCB.IsChecked == true;
         _settings.AutoUpdates      = AutoUpdatesCB.IsChecked == true;
         _settings.ShowLongCheckDialog  = ShowServiceReminderCB.IsChecked == true;
@@ -5492,26 +5462,21 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (!TgWsProxySettingsService.SetNoSecure(value))
-            {
-                _settingsLoaded = false;
-                TgWsNoSecureCB.IsChecked = TgWsProxySettingsService.GetNoSecure();
-                _settingsLoaded = true;
-                AppendLog("TgWsProxy: не удалось изменить настройку TLS. Запустите TgWsProxy хотя бы раз, чтобы появился его файл настроек.", "warn");
-                return;
-            }
-
+            var current = TgProxyConfig.Read(TgWsProxySettingsService.PathFor(_settings.TgWsProxyPath));
+            if (!TgProxyConfig.HasBool(current.Values, "no_secure"))
+                throw new InvalidDataException("Установленная версия TgWsProxy не поддерживает эту настройку.");
+            var next = current.Values.DeepClone().AsObject();
+            next["no_secure"] = value;
+            await SaveTgProxy(current, next, _settings.AutostartTgWsProxy);
             AppendLog(value ? "TgWsProxy: TLS для CF-прокси выключен" : "TgWsProxy: TLS для CF-прокси включён", "ok");
-            if (!TgWsProxySettingsService.IsRunning() || string.IsNullOrEmpty(_settings.TgWsProxyPath) || !File.Exists(_settings.TgWsProxyPath)) return;
-
-            AppendLog("Перезапускаю TgWsProxy, чтобы применить настройку…", activityOnly: true);
-            await KillTgWsProxyProcessesAsync();
-            using var proxy = ForkIdentity.LaunchPortableProxy(_settings.TgWsProxyPath);
-            AppendLog("TgWsProxy перезапущен. Если Telegram не переподключился сам, перезапустите его.", "ok");
         }
         catch (Exception ex)
         {
-            AppendLog($"TgWsProxy: настройка TLS не применилась: {ex.Message}", "error");
+            bool loaded = _settingsLoaded;
+            _settingsLoaded = false;
+            try { TgWsNoSecureCB.IsChecked = TgWsProxySettingsService.GetNoSecure(); }
+            finally { _settingsLoaded = loaded; }
+            AppendLog(ex is InvalidDataException ? ex.Message : "Не удалось изменить TLS. Проверьте путь и настройки TgWsProxy.", "error");
         }
     }
 
@@ -5536,6 +5501,7 @@ public partial class MainWindow : Window
     {
         if (!_settingsLoaded) return;
         _settings.TgWsProxyPath = TgWsBox.Text.Trim();
+        TgProxyConflicts.Configure(_settings.TgWsProxyPath);
         SettingsService.Save(_settings);
     }
 
@@ -7197,13 +7163,9 @@ public partial class MainWindow : Window
         var ipsetMode = ZapretOptionsService.GetIPSetMode(zapretDir, out int lineCount);
         UpdateIPSetUi(ipsetMode, lineCount);
 
-        if (ExtraRestartNoticeBorder.Visibility != Visibility.Visible || ExtraRestartNoticeBorder.Tag is "closing")
-        {
-            _savedGameFilterMode = null;
-            _savedIPSetMode = null;
-            _savedYoutubeWsMode = null;
-            _savedSteam = null;
-        }
+        if (ExtraRestartNoticeBorder.Visibility != Visibility.Visible || ExtraRestartNoticeBorder.Tag is "closing"
+            || ExtraRestartStrategy() is null)
+            ClearAppliedZapretChanges();
 
         var ipsetFile = System.IO.Path.Combine(zapretDir, "lists", "ipset-all.txt");
         if (File.Exists(ipsetFile))
@@ -7334,11 +7296,7 @@ public partial class MainWindow : Window
                 }
                 SetUpdatePillFilled(UpdateIPSetBtn, !File.Exists(ipsetFile));
 
-                var st = DiagnosticsEngine.CheckAppStatus();
-                if (st.ZapretRunning)
-                {
-                    SmoothToggle(ExtraRestartNoticeBorder, true);
-                }
+                RefreshExtraRestartNotice(zapretDir, ipSetUpdated: true);
             }
             else
             {
@@ -7406,15 +7364,15 @@ public partial class MainWindow : Window
 
         try
         {
-            // ApplyConfigAsync validates the selected strategy before stopping the service.
-            var cache = ZapretConfigService.LoadCache();
-            if (cache is null || string.IsNullOrEmpty(cache.CurrentConfig) || string.IsNullOrEmpty(_settings.ZapretPath))
+            // The service may have stopped while the notice was visible.
+            var strategy = ExtraRestartStrategy();
+            if (strategy is null)
             {
-                AppendLog("Стратегия Zapret не выбрана. Выберите её: «Сервисы» → «Стратегия».", "warn");
+                ClearAppliedZapretChanges();
                 return;
             }
 
-            bool started = await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig);
+            bool started = await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, strategy);
             await Task.Delay(1500);
             UpdateActiveApps();
             if (!started)

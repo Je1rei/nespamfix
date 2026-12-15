@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
@@ -309,7 +310,12 @@ public static class DiagnosticsEngine
             if (zp != "") { status.ZapretRunning = true; status.ZapretProcName = zp; }
             var gd = Match("goodbyedpi"); if (gd != "") { status.GoodbyeDpiRunning = true; status.GoodbyeDpiProcName = gd; }
             var wp = Match("warp");     if (wp != "") { status.WarpRunning = true;     status.WarpProcName = wp; }
-            var tw = Match("tgwsproxy"); if (tw != "") { status.TgWsProxyRunning = true; status.TgWsProxyProcName = tw; }
+            if (names.Contains(Path.GetFileNameWithoutExtension(TgProxyConflicts.Expected).ToLowerInvariant()) &&
+                ForkIdentity.IsOwnedRunning("TgWsProxy"))
+            {
+                status.TgWsProxyRunning = true;
+                status.TgWsProxyProcName = Path.GetFileNameWithoutExtension(TgProxyConflicts.Expected);
+            }
         }
         catch { }
         return status;

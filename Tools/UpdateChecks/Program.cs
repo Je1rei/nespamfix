@@ -79,6 +79,16 @@ using (var http = new HttpClient(feed))
     if ((await Check("1.2.1.35-rc.1")).Version != feed.Version) throw new Exception("Preview");
     feed.Version = "1.2.1.35";
     if ((await Check("1.2.1.35-rc.2")).Version != feed.Version) throw new Exception("Stable after RC");
+    feed.Version = "1.2.1.38";
+    foreach (string installed in new[] { "1.2.1.37", "1.2.1.38-rc.4" })
+    {
+        var offer = await Check(installed);
+        if (!offer.HasUpdate || offer.Version != feed.Version ||
+            !offer.Url.EndsWith("/v1.2.1.38/Nespamfix-1.2.1.38-win-x64.zip", StringComparison.Ordinal))
+            throw new Exception($"Missing stable upgrade from {installed}");
+    }
+    if ((await Check(feed.Version)).HasUpdate) throw new Exception("Reoffered installed release");
+    Console.WriteLine("PASS 1.2.1.37 and RC4 upgrade to 1.2.1.38, no duplicate offer");
     foreach (string fault in new[] { "draft", "bad-url", "no-digest", "server-error", "invalid-json" })
     {
         feed.Fault = fault;

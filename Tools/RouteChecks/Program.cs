@@ -171,6 +171,18 @@ string batPath = Path.Combine(scratch.FullName, "auto-generated-test.bat");
 try
 {
     File.WriteAllText(batPath, previous);
+    string service = Path.Combine(scratch.FullName, "service.bat");
+    File.WriteAllText(service, "");
+    string selected = Path.GetFileName(batPath);
+    bool RestartNotice(bool running, string? config) =>
+        Call("ZapretOptionsService", "CanRestartForExtras", running, service, config) is true;
+    Check(!RestartNotice(false, null), "first run saves extras without restart");
+    Check(!RestartNotice(false, selected), "stopped Zapret stays stopped after extras");
+    Check(!RestartNotice(true, ""), "running worker without selected strategy");
+    Check(!RestartNotice(true, "missing.bat"), "missing strategy cannot restart");
+    Check(RestartNotice(true, selected), "running Zapret with selection offers restart");
+    File.Delete(service);
+    Check(!RestartNotice(true, selected), "missing service file cannot restart");
     foreach (string target in new[] { "Off", "Media", "Cloud", "All" })
     {
         var parsed = ((Task<string>)Call("ZapretConfigService", "ParseConfigArgsV2Async",
@@ -373,7 +385,234 @@ finally { Directory.Delete(shareRoot, recursive: true); }
         "generation UI groups Steam checks");
 }
 
+Check(Call("GameObservation", "Normalize", "DBD") is "DeadByDaylight-Win64-Shipping", "DBD alias");
+Check(Call("GameObservation", "Normalize", @"C:\Games\game.exe") is "", "reject paths in game report");
+Check(Call("GameObservation", "Matches", "DeadByDaylight-Win64-Shipping.exe","DeadByDaylight-Win64-Shipping") is true, "DBD shipping process");
+Check(Call("GameObservation", "Matches", "DeadByDaylight-Helper.exe","DeadByDaylight-Win64-Shipping") is false, "no substring match");
+Check(Call("GameObservation", "Matches", "DeadByDaylight.exe","DeadByDaylight-Win64-Shipping") is true, "DBD launcher");
+var versionType = app.GetType("NetFix.AppVersion+ReleaseVersion",true)!;
+object VersionOf(int? rc) => Activator.CreateInstance(versionType,new Version(1,2,1,38),rc)!;
+using (var releaseJson = System.Text.Json.JsonDocument.Parse("""{"draft":false,"prerelease":true,"tag_name":"v1.2.1.38-rc.2"}"""))
+{
+    Check(Call("UpdateService","FindRelease",releaseJson.RootElement,VersionOf(null),null) == null, "stable ignores preview");
+    using var versionsJson = System.Text.Json.JsonDocument.Parse("[" + releaseJson.RootElement.GetRawText() + "]");
+    Check(Call("UpdateService","FindRelease",versionsJson.RootElement,VersionOf(1),null) != null, "preview receives newer RC");
+}
+// TgWsProxy owns its configuration. Use a throwaway file, including keys from a future release.
+{
+    var tgFile = Path.GetTempFileName();
+    try
+    {
+        const string fixture = """{"port":1443,"host":"127.0.0.1","secret":"0123456789abcdef0123456789abcdef","dc_ip":["1:149.154.175.50","2:149.154.167.220","4:149.154.167.220"],"h2":true,"cfproxy":true,"no_secure":false,"pool_size":8,"future":{"items":[1,true,null]},"unknown":null}""";
+        File.WriteAllText(tgFile,fixture);
+        object Snapshot() => Call("TgProxyConfig","Read",tgFile)!;
+        bool Rejected(Action action)
+        {
+            try { action(); return false; }
+            catch(TargetInvocationException ex) when(ex.InnerException is InvalidDataException) { return true; }
+        }
+        JsonObject cfg=JsonNode.Parse(fixture)!.AsObject();
+        var variants=(System.Collections.IList)Call("TgProxyPreset","Create",cfg,null)!;
+        Check(variants.Count==5,"TgWsProxy creates a dedicated alternate for custom DC1");
+        object dc2=variants[2]!;
+        var next=(JsonObject)dc2.GetType().GetMethod("Apply",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(dc2,[cfg])!;
+        Check(next["dc_ip"]!.AsArray().Count==2 && !next["dc_ip"]!.ToString().Contains("2:149.") &&
+            next["dc_ip"]!.ToString().Contains("1:149.") && !next["h2"]!.GetValue<bool>(),"TgWsProxy DC2 alternative retains custom addresses");
+        Check(JsonNode.DeepEquals(next["future"],cfg["future"]) && next.ContainsKey("unknown") &&
+            JsonNode.DeepEquals(cfg,JsonNode.Parse(fixture)),"TgWsProxy preserves all unrelated keys and input snapshot");
+        var bad=cfg.DeepClone().AsObject();
+        bad["dc_ip"]=new JsonArray("2:127.0.0.1","2:149.154.167.220");
+        Check(Rejected(()=>Call("TgProxyConfig","Validate",bad)),"TgWsProxy duplicate DC");
+        bad=cfg.DeepClone().AsObject();
+        bad["port"]=65536;
+        Check(Rejected(()=>Call("TgProxyConfig","Validate",bad)),"TgWsProxy invalid port");
+        bad["port"]=1443;bad["secret"]="broken";
+        Check(Rejected(()=>Call("TgProxyConfig","Validate",bad)) && Call("TgProxyConfig","TelegramUrl",bad)==null,"TgWsProxy invalid secret");
+        Check(((string)Call("TgProxyConfig","TelegramUrl",cfg)!).StartsWith("tg://proxy?server=127.0.0.1&port=1443&secret=dd"),"TgWsProxy portable link");
+        var future=cfg.DeepClone().AsObject();
+        future["h2"]="new enum";
+        Check(Call("TgProxyConfig","Unsupported",future)!=null,"TgWsProxy future incompatible scheme disables preset patch");
+        Check(Rejected(()=>Call("TgProxyConfig","ParseField","future",cfg["future"],"[]")),"TgWsProxy preserves type of new fields");
+        Check(Call("TgProxyTests","PublicV4",System.Net.IPAddress.Loopback) is false &&
+            Call("TgProxyTests","PublicV4",System.Net.IPAddress.Parse("192.168.1.1")) is false,"TgWsProxy excludes private addresses from probes");
+        var media=(Dictionary<int,int>)Call("TgProxyTests","MediaPorts","[127.0.0.1:4123] DC2 media -> route\n[127.0.0.1:4124] DC2 -> route\n[127.0.0.1:4125] DC4 media -> route\n[127.0.0.1:4125] DC4m WS session closed (normal)")!;
+        Check(media.Count==1 && media[4123]==2,"TgWsProxy media test excludes closed and non-media sessions");
+        int Best(params int[][] samples)
+        {
+            var results=Array.CreateInstance(Service("TgProxyScore"),samples.Length);
+            for(int i=0;i<samples.Length;i++)results.SetValue(Call("TgProxyTests","Score",new Dictionary<int,int[]> { [2]=samples[i] }),i);
+            return (int)Call("TgProxyTests","Winner",results)!;
+        }
+        Check(Best([1,-1],[40,50],[55,60])==1 && Best([1,-1],[-1,-1])==-1 && Best([1,1],[1,1])==-1,"TgWsProxy recommendation requires a unique reliable winner");
+        var initial=Snapshot();
+        var save=initial.GetType().GetMethod("Save",BindingFlags.NonPublic|BindingFlags.Instance)!;
+        File.WriteAllText(tgFile,fixture+" ");
+        Check(Rejected(()=>save.Invoke(initial,[next])) && File.ReadAllText(tgFile)==fixture+" ","TgWsProxy rejects stale writes");
+        File.WriteAllText(tgFile,fixture);
+        int stops=0,starts=0;
+        Func<Task> stop=()=>{ stops++;return Task.CompletedTask; };
+        Func<object,Task> start=_=>++starts==1?Task.FromException(new IOException()):Task.CompletedTask;
+        try { await (Task)Call("TgProxyApply","Run",initial,next,true,stop,start)!; }
+        catch(InvalidDataException) { }
+        Check(stops==2 && starts==2 && File.ReadAllText(tgFile)==fixture,"TgWsProxy restores original bytes after a failed startup");
+        await (Task)Call("TgProxyApply","Run",initial,next,false,stop,start)!;
+        Check(stops==2 && starts==2 && JsonNode.DeepEquals(next,JsonNode.Parse(File.ReadAllText(tgFile))),"TgWsProxy saves without starting a stopped proxy");
+    }
+    finally { File.Delete(tgFile); }
+}
+{
+    string? ProxyTarget(string command)=>(string?)Call("TgProxyConflicts","CommandPath",command);
+    Check(ProxyTarget(@"""C:\Old folder\TgWsProxy.exe"" --portable")==@"C:\Old folder\TgWsProxy.exe" &&
+        ProxyTarget(@"D:\Proxy\tg-ws-proxy.exe")==@"D:\Proxy\tg-ws-proxy.exe","TgWsProxy direct startup paths");
+    Check(ProxyTarget(@"C:\Other.exe ""C:\old\TgWsProxy.exe""")==null && ProxyTarget(@"C:\OtherTgWsProxy.exe")==null &&
+        ProxyTarget(@"C:\TgWsProxy.exe.bak")==null && ProxyTarget(@"TgWsProxy.exe")==null &&
+        ProxyTarget(@"""C:\TgWsProxy.exe"".cmd")==null,"TgWsProxy excludes wrappers, partial names and invalid paths");
+    var currentSid=System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+    string task=$"""
+        <Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+          <Triggers><LogonTrigger><UserId>{currentSid}</UserId></LogonTrigger></Triggers>
+          <Principals><Principal><UserId>{currentSid}</UserId></Principal></Principals>
+          <Settings><Enabled>true</Enabled></Settings>
+          <Actions><Exec><Command>C:\Old folder\TgWsProxy.exe</Command></Exec></Actions>
+        </Task>
+        """;
+    object? Target(string xml)=>Call("TgProxyConflicts","TaskTarget",xml);
+    Check((string?)Target(task)==@"C:\Old folder\TgWsProxy.exe","TgWsProxy current user's logon task");
+    Check(Target(task.Replace(currentSid,"S-1-5-18"))==null && Target(task.Replace(">true<",">false<"))==null &&
+        Target(task.Replace("</Actions>","<Exec><Command>other.exe</Command></Exec></Actions>"))==null &&
+        Target(task.Replace("LogonTrigger","BootTrigger"))==null,"TgWsProxy skips disabled, system and multi-purpose tasks");
+}
+{
+    const long mb = 1 << 20;
+    var type = Service("TgProxyMeter");
+    var advance = type.GetMethod("Advance",BindingFlags.NonPublic | BindingFlags.Instance)!;
+    object Meter() => Activator.CreateInstance(type)!;
+    object Step(object meter, double time, long bytes, long other = 0) =>
+        advance.Invoke(meter,[time,new Dictionary<int,long> { [2]=bytes, [4]=other }])!;
+    bool Invalid(Action run)
+    {
+        try { run(); return false; }
+        catch (TargetInvocationException e) when (e.InnerException is InvalidDataException) { return true; }
+    }
+    bool Valid(object sample) => (bool)sample.GetType().GetProperty("Valid",BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sample)!;
+    double Seconds(object sample) => (double)sample.GetType().GetProperty("Seconds")!.GetValue(sample)!;
+    foreach(int wait in new[]{0,20,40})
+    {
+        var meter = Meter();
+        Step(meter,wait,0);
+        Step(meter,wait+1,4*mb);
+        for (int n=2; n<=7; n++) Step(meter,wait+n,4*mb);
+        Check(!Valid(Step(meter,wait+8,4*mb)),"TgWsProxy rejects incomplete sample at "+wait);
+        var sample = Step(meter,wait+9,4*mb);
+        Check(Valid(sample) && Seconds(sample)==8 &&
+            (long)sample.GetType().GetProperty("Bytes")!.GetValue(sample)! == 32*mb,
+            "TgWsProxy 4 MiB/s independent of click delay, warmup and overshoot "+wait);
+    }
+    foreach (int finalBlock in new[]{2,5,12})
+    {
+        var meter = Meter();
+        Step(meter,1,2*mb);
+        Step(meter,2,10*mb);
+        Step(meter,4,20*mb);
+        var result = Step(meter,4+finalBlock/10d,finalBlock*mb);
+        Check(Valid(result) && Math.Abs(Seconds(result)-3.2)<0.0001,
+            "TgWsProxy 10 MiB/s independent of the file tail "+finalBlock);
+    }
+    var stalled = Meter();
+    Step(stalled,1,2*mb);
+    Step(stalled,2,16*mb);
+    Step(stalled,6,0);
+    Check(Seconds(Step(stalled,7,16*mb))==6,"TgWsProxy includes gaps during transfer");
+    Check(Invalid(()=>Step(Meter(),46,0)),"TgWsProxy stops when no download starts");
+    var partial = Meter();
+    Step(partial,1,3*mb);
+    Check(Invalid(()=>Step(partial,14,0)),"TgWsProxy rejects stalled downloads");
+    Check(Invalid(()=>Step(Meter(),1,4*mb,3*mb)),"TgWsProxy does not combine parallel DC downloads");
+    Check(Invalid(()=>Step(Meter(),0.1,50*mb)),"TgWsProxy rejects unmeasurably short bursts");
+}
+{
+    var tcp=Service("ConnectionAnalysisService");
+    var rw=tcp.GetNestedType("TCP_ESTATS_DATA_RW_v0",BindingFlags.NonPublic)!;
+    Check(System.Runtime.InteropServices.Marshal.SizeOf(rw)==1,"ESTATS collection flag uses the Windows BOOLEAN layout");
+    foreach(var name in new[]{"GetPerTcpConnectionEStats","GetPerTcp6ConnectionEStats"})
+    {
+        var flag=tcp.GetMethod(name,BindingFlags.Static|BindingFlags.NonPublic)!.GetParameters()[2];
+        Check(flag.IsOut && flag.ParameterType.GetElementType()==rw,name+" requests the collection state before trusting byte counts");
+    }
+}
+{
+    var config=JsonNode.Parse("""{"dc_ip":["4:149.154.167.220","2:149.154.167.220"],"h2":false,"cfproxy":true,"pool_size":4,"no_secure":false,"secret":"dummy-secret"}""")!.AsObject();
+    string Fingerprint(JsonObject node)=>(string)Call("TgProxyHistory","RouteKey",node)!;
+    var copied=config.DeepClone().AsObject();
+    copied["dc_ip"]=new JsonArray("2:149.154.167.220","4:149.154.167.220");
+    copied["language"]="en"; copied["secret"]="new";
+    Check(Fingerprint(config)==Fingerprint(copied),"TgWsProxy history survives DC reordering and UI changes");
+    copied["no_secure"]=true;
+    Check(Fingerprint(config)!=Fingerprint(copied),"TgWsProxy changed network settings do not reuse old results");
+    var cache=Path.GetTempFileName();
+    try
+    {
+        var type=Service("TgProxyHistory");
+        var save=type.GetMethod("Save",BindingFlags.NonPublic|BindingFlags.Instance)!;
+        var history=Call("TgProxyHistory","Read",cache)!;
+        var runs=(System.Collections.IDictionary)type.GetProperty("Runs")!.GetValue(history)!;
+        var samples=(System.Collections.IDictionary)type.GetProperty("FileLoads")!.GetValue(history)!;
+        var now=DateTimeOffset.UtcNow;
+        var key=Fingerprint(config);
+        var scores=Array.CreateInstance(Service("TgProxyScore"),1);
+        scores.SetValue(Call("TgProxyTests","Score",new Dictionary<int,int[]> { [2]=[131,131] }),0);
+        runs.Add(key,Activator.CreateInstance(Service("TgProxyRun"),now,scores));
+        var transfer=Activator.CreateInstance(Service("TgProxyTransfer"),33554432L,8d,2);
+        samples.Add(key,Activator.CreateInstance(Service("TgProxySample"),now,transfer));
+        Check(save.Invoke(history,[cache]) is true && !File.ReadAllText(cache).Contains("dummy-secret") &&
+            !File.ReadAllText(cache).Contains("149.154."),"TgWsProxy history excludes secrets and addresses");
+        var after=Call("TgProxyHistory","Read",cache)!;
+        Check(((System.Collections.IDictionary)type.GetProperty("Runs")!.GetValue(after)!).Contains(key) &&
+            ((System.Collections.IDictionary)type.GetProperty("FileLoads")!.GetValue(after)!).Contains(key),"TgWsProxy retains both tests after reopening");
+        var legacy=JsonNode.Parse(File.ReadAllText(cache))!.AsObject();
+        legacy.Remove("FileLoads");
+        legacy["Loads"]=JsonNode.Parse("""{"old":{"Transfer":{"Bytes":2097152,"Seconds":20,"Media":true}}}""");
+        File.WriteAllText(cache,legacy.ToJsonString());
+        var upgraded=Call("TgProxyHistory","Read",cache)!;
+        Check(((System.Collections.IDictionary)type.GetProperty("Runs")!.GetValue(upgraded)!).Contains(key) &&
+            ((System.Collections.IDictionary)type.GetProperty("FileLoads")!.GetValue(upgraded)!).Count==0,
+            "TgWsProxy preserves connection tests and excludes legacy 20-second samples");
+        File.WriteAllText(cache,"not JSON");
+        Check(((System.Collections.IDictionary)type.GetProperty("Runs")!.GetValue(Call("TgProxyHistory","Read",cache))!).Count==0,
+            "TgWsProxy ignores damaged history");
+    }
+    finally { File.Delete(cache); }
+    var orderType=typeof(SequenceFixture<>).MakeGenericType(Service("TgProxyScore"));
+    var order=(Task)orderType.GetMethod("Test")!.Invoke(null,[Service("TgProxyTests"),(Action<bool,string>)Check])!;
+    await order;
+}
 Console.WriteLine($"Passed {passed} checks.");
+
+sealed class SequenceFixture<T>
+{
+    public static async Task Test(Type proxy,Action<bool,string> check)
+    {
+        var run=proxy.GetMethod("InOrder",BindingFlags.Static|BindingFlags.NonPublic)!;
+        List<int> starts=[];
+        int running=0, maximum=0;
+        Func<int,Task<T>> next=async index=>{
+            starts.Add(index);
+            maximum=Math.Max(maximum,++running);
+            await Task.Delay(5);
+            running--;
+            return default!;
+        };
+        Action<int,T> report=(_,_)=>{};
+        await (Task)run.Invoke(null,[4,next,report,CancellationToken.None])!;
+        check(maximum==1 && starts.SequenceEqual([0,1,2,3]),"TgWsProxy probes each strategy in order without overlap");
+        starts.Clear();
+        using var cts=new CancellationTokenSource();
+        Func<int,Task<T>> stop=async index=>{var t=await next(index);cts.Cancel();return t;};
+        try { await (Task)run.Invoke(null,[4,stop,report,cts.Token])!; }
+        catch(OperationCanceledException) { }
+        check(starts.SequenceEqual([0]),"TgWsProxy cancellation stops the queue");
+    }
+}
 
 sealed class SpeedStub : System.Net.Http.HttpMessageHandler
 {

@@ -611,11 +611,19 @@ internal static class ExperimentalStrategyScan
         public const uint StopPending = 3;
         public const uint Running = 4;
 
-        public static OwnService? Open()
+        public static OwnService? Open() => OpenWithAccess(4 | 16 | 32);
+
+        internal static uint? QueryState()
+        {
+            using var service = OpenWithAccess(4); // SERVICE_QUERY_STATUS only
+            return service?.ReadStatus().Status.CurrentState;
+        }
+
+        private static OwnService? OpenWithAccess(uint access)
         {
             using var manager = OpenSCManager(null, null, 1);
             if (manager.IsInvalid) throw new Win32Exception();
-            var service = OpenService(manager, ZapretServiceController.SERVICE_NAME, 4 | 16 | 32);
+            var service = OpenService(manager, ZapretServiceController.SERVICE_NAME, access);
             if (!service.IsInvalid) return new OwnService(service);
             int error = Marshal.GetLastWin32Error();
             service.Dispose();

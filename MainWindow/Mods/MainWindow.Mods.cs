@@ -73,6 +73,20 @@ public partial class MainWindow
         return all == 0 ? "Пока нет модов" : $"Включено {on} из {all}";
     }
 
+    private Views.GameDiagnosticsWindow? _gameDiagnostics;
+
+    private void ShowGameDiagnostics()
+    {
+        if (_gameDiagnostics == null)
+        {
+            _gameDiagnostics = new Views.GameDiagnosticsWindow { Owner = this };
+            _gameDiagnostics.Closed += (_, _) => _gameDiagnostics = null;
+            _gameDiagnostics.Show();
+        }
+        _gameDiagnostics.WindowState = WindowState.Normal;
+        _gameDiagnostics.Activate();
+    }
+
     private void RenderModsHome()
     {
         ModsHomeContent.Children.Clear();
@@ -84,6 +98,8 @@ public partial class MainWindow
         tiles.Children.Add(ModsTile("LucideFileText", "Hosts-файлы", "Подмена адресов сайтов и сервисов", ModCountLine(ModType.Hosts), ModTint(ModType.Hosts), () => ChoiceHostsLists_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
         tiles.Children.Add(ModsTile("LucideSlidersHorizontal", "Редактор файлов", "Правка .bat и .txt прямо в Nespamfix", "Списки и стратегии Zapret", NetFix.Services.ThemeService.Rgb(0xE4, 0xE4, 0xE7), () => ModsCardEditor_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))));
         ModsHomeContent.Children.Add(tiles);
+        ModsHomeContent.Children.Add(GlowGroup(FaqLinkRow("LucideGamepad2", "Диагностика игр",
+            "Записать соединения в лобби и отметить сбой", ShowGameDiagnostics)));
 
         ModsHomeContent.Children.Add(FaqGroupHeader("ВКЛЮЧЁННЫЕ МОДЫ"));
         _modsHomeActiveShown ??= _allMods.Where(m => m.IsActive).OrderBy(m => m.Type).ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList();

@@ -25,6 +25,15 @@ public enum IPSetMode
 
 public static class ZapretOptionsService
 {
+    internal static bool CanRestartForExtras(bool ownedWorkerRunning, string? servicePath, string? strategy)
+    {
+        if (!ownedWorkerRunning || string.IsNullOrWhiteSpace(servicePath) || string.IsNullOrWhiteSpace(strategy)
+            || Path.GetFileName(strategy) != strategy || !File.Exists(servicePath)) return false;
+
+        var root = Path.GetDirectoryName(servicePath);
+        return !string.IsNullOrEmpty(root) && File.Exists(Path.Combine(root, strategy));
+    }
+
     private const string RemoteIPSetUrl = "https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/refs/heads/main/.service/ipset-service.txt";
     private const string RemoteHostsUrl = "https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/refs/heads/main/.service/hosts";
 

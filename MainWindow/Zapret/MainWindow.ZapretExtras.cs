@@ -146,25 +146,24 @@ public partial class MainWindow
         _savedYoutubeWsMode = ZapretYoutubeWs.IsSupported(zapretDir) ? ZapretYoutubeWs.GetMode(zapretDir) : null;
     }
 
-    private void RefreshExtraRestartNotice(string zapretDir)
+    private string? ExtraRestartStrategy()
     {
-        bool hasChanges =
+        bool running = ZapretServiceController.IsWinwsRunning();
+        var strategy = running ? ZapretConfigService.LoadCache()?.CurrentConfig : null;
+        return ZapretOptionsService.CanRestartForExtras(running, _settings.ZapretPath, strategy) ? strategy : null;
+    }
+
+    private void RefreshExtraRestartNotice(string zapretDir, bool ipSetUpdated = false)
+    {
+        bool hasChanges = ipSetUpdated ||
             (_savedGameFilterMode.HasValue && ZapretOptionsService.GetGameFilterMode(zapretDir) != _savedGameFilterMode.Value)
             || (_savedIPSetMode.HasValue && ZapretOptionsService.GetIPSetMode(zapretDir, out _) != _savedIPSetMode.Value)
             || (_savedSteam.HasValue && SteamRules.GetMode(zapretDir) != _savedSteam.Value)
             || (_savedYoutubeWsMode is not null && ZapretYoutubeWs.GetMode(zapretDir) != _savedYoutubeWsMode);
 
-        if (!hasChanges)
-        {
-            SmoothToggle(ExtraRestartNoticeBorder, false);
-            _savedGameFilterMode = null;
-            _savedIPSetMode = null;
-            _savedYoutubeWsMode = null;
-            _savedSteam = null;
-        }
-        else if (DiagnosticsEngine.CheckAppStatus().ZapretRunning)
-        {
+        if (hasChanges && ExtraRestartStrategy() != null)
             SmoothToggle(ExtraRestartNoticeBorder, true);
-        }
+        else
+            ClearAppliedZapretChanges();
     }
 }

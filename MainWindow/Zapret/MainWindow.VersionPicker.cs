@@ -268,7 +268,7 @@ public partial class MainWindow
                 _ = RunBackupOperationAsync($"Установка {name} {release.Version}", showOnMainScreen: !isTg,
                     log => isTg
                         ? AutoDownloadService.UpdateTgWsProxyAsync(log, release)
-                        : ZapretVersionService.InstallAsync(release, pinVersion: !option.IsLatest, log, generation));
+                        : ZapretVersionService.InstallAsync(release, pinVersion: !option.IsLatest, log, generation), checkTgProxy: isTg);
             });
     }
 }

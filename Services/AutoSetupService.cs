@@ -94,13 +94,13 @@ public static class AutoSetupService
             else
             {
                 log($"tg-ws-proxy найден: {settings.TgWsProxyPath}", "ok");
-                if (!IsProcessRunning(["tg-ws-proxy", "tgwsproxy"]))
+                if (!TgWsProxySettingsService.IsRunning())
                 {
-                    TryLaunch(settings.TgWsProxyPath, log);
+                    using var proxy = ForkIdentity.LaunchPortableProxy(settings.TgWsProxyPath);
                     await UserLauncher.WaitForProcessAsync(Path.GetFileNameWithoutExtension(settings.TgWsProxyPath), TimeSpan.FromSeconds(3));
                 }
                 else
-                    log("tg-ws-proxy уже запущен", "ok");
+                    log(ForkIdentity.IsOwnedRunning("TgWsProxy") ? "TgWsProxy уже запущен" : "Запущена другая копия TgWsProxy.", "info");
             }
         }
         else
@@ -119,7 +119,7 @@ public static class AutoSetupService
         List<string> notStarted = [];
         if (settings.EnableZapret && !ZapretServiceController.IsWinwsRunning())
             notStarted.Add("Zapret");
-        if (settings.EnableTgWsProxy && !IsProcessRunning(["tg-ws-proxy", "tgwsproxy"]))
+        if (settings.EnableTgWsProxy && !ForkIdentity.IsOwnedRunning("TgWsProxy"))
             notStarted.Add("TgWsProxy");
 
         if (notStarted.Count > 0)

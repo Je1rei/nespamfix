@@ -1305,16 +1305,31 @@ public static class ConnectionAnalysisService
         return result;
     }
 
-    private static void GetTcpConnections(uint af, HashSet<int>? targetPids, List<RawSocketInfo> result)
+    internal static List<RawSocketInfo> GameSockets(HashSet<int> pids)
+    {
+        var sockets = new List<RawSocketInfo>();
+        if (pids.Count == 0) return sockets;
+        foreach (var family in new[] { AF_INET, AF_INET6 })
+        {
+            GetTcpConnections(family, pids, sockets, passive: true);
+            if (!GetUdpConnections(family, pids, sockets))
+                throw new IOException("Не удалось прочитать UDP-порты.");
+        }
+        return sockets;
+    }
+
+    private static void GetTcpConnections(uint af, HashSet<int>? targetPids, List<RawSocketInfo> result, bool passive = false)
     {
         int size = 0;
         uint status = GetExtendedTcpTable(IntPtr.Zero, ref size, true, af, TCP_TABLE_CLASS.TCP_TABLE_OWNER_PID_ALL, 0);
+        if (size == 0 && passive && status != 0) throw new IOException("Нет данных TCP.");
         if (size == 0) return;
 
         IntPtr buffer = Marshal.AllocHGlobal(size);
         try
         {
             status = GetExtendedTcpTable(buffer, ref size, true, af, TCP_TABLE_CLASS.TCP_TABLE_OWNER_PID_ALL, 0);
+            if (status != 0 && passive) throw new IOException("Не удалось прочитать TCP-соединения.");
             if (status != 0) return;
 
             int numEntries = Marshal.ReadInt32(buffer);
@@ -1335,7 +1350,7 @@ public static class ConnectionAnalysisService
                         int remotePort = (ushort)IPAddress.NetworkToHostOrder((short)row.dwRemotePort);
                         string state = GetTcpStateString(row.dwState);
 
-                        var (bytesIn, bytesOut) = QueryTcpStats(ref row);
+                        var (bytesIn, bytesOut) = passive ? (0UL, 0UL) : QueryTcpStats(ref row);
 
                         result.Add(new RawSocketInfo("TCP", localIp, localPort, remoteIp, remotePort, state, pid, bytesIn, bytesOut));
                     }
@@ -1357,7 +1372,7 @@ public static class ConnectionAnalysisService
                         int remotePort = (ushort)IPAddress.NetworkToHostOrder((short)row.dwRemotePort);
                         string state = GetTcpStateString(row.dwState);
 
-                        var (bytesIn, bytesOut) = QueryTcp6Stats(ref row);
+                        var (bytesIn, bytesOut) = passive ? (0UL, 0UL) : QueryTcp6Stats(ref row);
 
                         result.Add(new RawSocketInfo("TCPv6", localIp, localPort, remoteIp, remotePort, state, pid, bytesIn, bytesOut));
                     }
@@ -1398,11 +1413,12 @@ public static class ConnectionAnalysisService
             Marshal.Copy(zeroBuffer, 0, rodPtr, rodSize);
 
             uint status = GetPerTcpConnectionEStats(ref row, TCP_ESTATS_TYPE.TcpConnectionEstatsData,
-                IntPtr.Zero, 0, 0,
+                out var flags, 0, (uint)Marshal.SizeOf<TCP_ESTATS_DATA_RW_v0>(),
                 IntPtr.Zero, 0, 0,
                 rodPtr, 0, (uint)rodSize);
 
-            if (status != 0)
+            // A successful read can still have collection disabled. The ROD bytes are then undefined.
+            if (status != 0 || !flags.EnableCollection)
             {
                 var rw = new TCP_ESTATS_DATA_RW_v0 { EnableCollection = true };
                 uint setStatus = SetPerTcpConnectionEStats(ref row, TCP_ESTATS_TYPE.TcpConnectionEstatsData,
@@ -1412,13 +1428,13 @@ public static class ConnectionAnalysisService
                 {
                     Marshal.Copy(zeroBuffer, 0, rodPtr, rodSize);
                     status = GetPerTcpConnectionEStats(ref row, TCP_ESTATS_TYPE.TcpConnectionEstatsData,
-                        IntPtr.Zero, 0, 0,
+                        out flags, 0, (uint)Marshal.SizeOf<TCP_ESTATS_DATA_RW_v0>(),
                         IntPtr.Zero, 0, 0,
                         rodPtr, 0, (uint)rodSize);
                 }
             }
 
-            if (status == 0)
+            if (status == 0 && flags.EnableCollection)
             {
                 var rod = Marshal.PtrToStructure<TCP_ESTATS_DATA_ROD_v0>(rodPtr);
                 if (rod.DataBytesIn < MaxPlausibleConnectionBytes && rod.DataBytesOut < MaxPlausibleConnectionBytes)
@@ -1459,11 +1475,12 @@ public static class ConnectionAnalysisService
             Marshal.Copy(zeroBuffer, 0, rodPtr, rodSize);
 
             uint status = GetPerTcp6ConnectionEStats(ref row, TCP_ESTATS_TYPE.TcpConnectionEstatsData,
-                IntPtr.Zero, 0, 0,
+                out var flags, 0, (uint)Marshal.SizeOf<TCP_ESTATS_DATA_RW_v0>(),
                 IntPtr.Zero, 0, 0,
                 rodPtr, 0, (uint)rodSize);
 
-            if (status != 0)
+            // A successful read can still have collection disabled. The ROD bytes are then undefined.
+            if (status != 0 || !flags.EnableCollection)
             {
                 var rw = new TCP_ESTATS_DATA_RW_v0 { EnableCollection = true };
                 uint setStatus = SetPerTcp6ConnectionEStats(ref row, TCP_ESTATS_TYPE.TcpConnectionEstatsData,
@@ -1473,13 +1490,13 @@ public static class ConnectionAnalysisService
                 {
                     Marshal.Copy(zeroBuffer, 0, rodPtr, rodSize);
                     status = GetPerTcp6ConnectionEStats(ref row, TCP_ESTATS_TYPE.TcpConnectionEstatsData,
-                        IntPtr.Zero, 0, 0,
+                        out flags, 0, (uint)Marshal.SizeOf<TCP_ESTATS_DATA_RW_v0>(),
                         IntPtr.Zero, 0, 0,
                         rodPtr, 0, (uint)rodSize);
                 }
             }
 
-            if (status == 0)
+            if (status == 0 && flags.EnableCollection)
             {
                 var rod = Marshal.PtrToStructure<TCP_ESTATS_DATA_ROD_v0>(rodPtr);
                 if (rod.DataBytesIn < MaxPlausibleConnectionBytes && rod.DataBytesOut < MaxPlausibleConnectionBytes)
@@ -1640,7 +1657,7 @@ public static class ConnectionAnalysisService
     [StructLayout(LayoutKind.Sequential)]
     private struct TCP_ESTATS_DATA_RW_v0
     {
-        [MarshalAs(UnmanagedType.Bool)]
+        [MarshalAs(UnmanagedType.U1)]
         public bool EnableCollection;
     }
 
@@ -1733,7 +1750,7 @@ public static class ConnectionAnalysisService
     private static extern uint GetPerTcpConnectionEStats(
         ref MIB_TCPROW Row,
         TCP_ESTATS_TYPE EstatsType,
-        IntPtr Rw,
+        out TCP_ESTATS_DATA_RW_v0 Rw,
         uint RwVersion,
         uint RwSize,
         IntPtr Ros,
@@ -1756,7 +1773,7 @@ public static class ConnectionAnalysisService
     private static extern uint GetPerTcp6ConnectionEStats(
         ref MIB_TCP6ROW Row,
         TCP_ESTATS_TYPE EstatsType,
-        IntPtr Rw,
+        out TCP_ESTATS_DATA_RW_v0 Rw,
         uint RwVersion,
         uint RwSize,
         IntPtr Ros,

@@ -3,11 +3,14 @@
   #error Pass /DPayload with the unpacked release directory
 #endif
 #define Version GetVersionNumbersString(Payload + "\Nespamfix.exe")
+#ifndef DisplayVersion
+  #define DisplayVersion Version
+#endif
 
 [Setup]
 AppId={{BA6428BC-099A-4C8B-BB5D-B03A9E184D99}
 AppName={#Product}
-AppVersion={#Version}
+AppVersion={#DisplayVersion}
 AppPublisher=je1rei
 AppPublisherURL=https://github.com/Je1rei/nespamfix
 DefaultDirName={autopf}\Nespamfix
@@ -19,7 +22,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\Nespamfix.exe
-OutputBaseFilename=Nespamfix-{#Version}-Setup-win-x64
+OutputBaseFilename=Nespamfix-{#DisplayVersion}-Setup-win-x64
 SetupIconFile=..\..\Assets\icon.ico
 WizardStyle=modern
 SolidCompression=yes
@@ -170,16 +173,16 @@ begin
   if HasInstallation then
   begin
     Heading := 'Найдена установленная копия Nespamfix';
-    Details := 'Установщик заменит файлы программы версией {#Version}.';
+    Details := 'Установщик заменит файлы программы версией {#DisplayVersion}.';
     if GetPackedVersion(FileName, Existing) and StrToVersion('{#Version}', Target) then
     begin
       Heading := 'Установлена версия Nespamfix ' + VersionToStr(Existing);
       if ComparePackedVersion(Existing, Target) = 0 then
-        Details := 'Установщик переустановит эту версию.'
+        Details := 'Установщик заменит файлы программы версией {#DisplayVersion}.'
       else if (ComparePackedVersion(Existing, Target) > 0) and not IsLocalPreview(VersionToStr(Existing)) then
         Details := 'Установленная версия новее. Для обновления скачайте более новый установщик.'
       else
-        Details := 'Nespamfix обновится до версии {#Version}.';
+        Details := 'Nespamfix обновится до версии {#DisplayVersion}.';
     end;
     Info := CreateOutputMsgPage(wpSelectDir, 'Обновление Nespamfix', Heading,
       Details + #13#10#13#10 + 'Настройки, стратегии и результаты сканирования сохранятся.' + #13#10#13#10 + 'Папка программы' + #13#10 + Destination);
