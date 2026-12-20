@@ -37,10 +37,9 @@ public static class AppDataExportService
     private const string GameFilterFile = "utils/game_filter.enabled";
 
     private static readonly string AppDataDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetFix");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nespamfix");
 
-    private static readonly string TgWsConfigDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TgWsProxy");
+    private static readonly string TgWsConfigDir = Path.Combine(ForkIdentity.ZapretRoot, "TgWsProxy_data");
 
     private static readonly string[] SettingsFiles = ["settings.json", ".onboarded", "dns_catalog.json"];
     private static readonly string[] StrategyFiles = ["zapret_configs.json", "zapret_configs_v2.json"];

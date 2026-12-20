@@ -12,7 +12,7 @@ public static class ServiceDebugLog
 
     public static string LogPath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "NetFix", "logs", "services-debug.log");
+        "Nespamfix", "logs", "services-debug.log");
 
     public static void Write(string category, string message)
     {

@@ -12,7 +12,7 @@ public partial class ZapretConfigWindow
 {
     private const double TestPanelWidth = 380;
     private const double TestPanelSeconds = 0.32;
-    private const int DefaultTestCount = 12;
+    private const int DefaultTestCount = 15;
 
     private static readonly Color LogGray = NetFix.Services.ThemeService.Rgb(0xA1, 0xA1, 0xAA);
     private static readonly Color LogRed = NetFix.Services.ThemeService.Rgb(0xEF, 0x44, 0x44);
@@ -21,6 +21,7 @@ public partial class ZapretConfigWindow
     private bool _panelOpen;
     private double _closedWidth;
     private bool _singleTestRunning;
+    private CancellationTokenSource? _singleStop;
     private int _singleTestRun;
     private bool _introFromList;
 
@@ -85,24 +86,41 @@ public partial class ZapretConfigWindow
     {
         var configToTest = !string.IsNullOrEmpty(configName) ? configName
             : !string.IsNullOrEmpty(_selectedConfig) ? _selectedConfig : _cache?.CurrentConfig;
-        if (_cache is null || string.IsNullOrEmpty(configToTest) || _singleTestRunning) return;
+        if (_cache is null || string.IsNullOrEmpty(configToTest) || _singleTestRunning || _legacyServiceRemovalInProgress) return;
 
-        var config = FindConfig(configToTest);
+        var config = FindConfig(configToTest) is { } stored ? DisplayResult(stored) : null;
         int run = ++_singleTestRun;
+        _singleStop?.Dispose();
+        _singleStop = new();
         _singleTestRunning = true;
-        int total = config is { IsFromMod: false, TotalTests: > 0 } ? config.TotalTests : DefaultTestCount;
+        int total = (config is { IsFromMod: false, Tests.Count: > 0 }
+            ? config.Tests.Values.Count(t => !t.TransferOk.HasValue)
+            : DefaultTestCount) + SteamScan.GroupCount(DisplayMode);
         int done = 0;
 
         TestConfigTitle.Text = config?.DisplayName ?? configToTest;
         TestConfigSub.Text = config is null || config.IsFromMod
             ? "Конфиг из мода"
-            : $"Прошлая проверка: {config.SuccessCount}/{config.TotalTests} · {config.PingText}";
+            : $"Прошлая проверка: {config.DisplayPassed}/{config.DisplayTotal} · {config.PingText}";
         TestLogBox.Document.Blocks.Clear();
+        RemoveLegacyServiceBtn.Visibility = Visibility.Collapsed;
         SaveTestResultBtn.Visibility = Visibility.Hidden;
         SetTestProgress(done, total, NetFix.Services.ThemeService.PrimaryFill);
         PrimaryBtn.IsEnabled = false;
         SecondaryBtn.IsEnabled = false;
         OpenTestPanel();
+
+        if (ZapretConfigService.CheckStockTestVpn() is { } vpnWarning)
+        {
+            ShowSingleTestBlocked("Проверка не запущена", vpnWarning);
+            return;
+        }
+        if (ZapretConfigService.CheckStockTestConflict() is { } conflict)
+        {
+            ShowSingleTestBlocked("Проверка недоступна", conflict);
+            RemoveLegacyServiceBtn.Visibility = Visibility.Visible;
+            return;
+        }
 
         if (!await RemoveServiceBeforeTestAsync(run)) return;
 
@@ -113,7 +131,8 @@ public partial class ZapretConfigWindow
             {
                 if (run != _singleTestRun || !_singleTestRunning) return;
                 if (status.Contains("[HEADER]")) return;
-                if (status.Contains("🟢"))
+                if (!SteamScan.ShowProgress(status, DisplayMode)) return;
+                if (status.Contains("🟢") || status.Contains("🔴"))
                 {
                     done++;
                     if (done > total) total = done;
@@ -121,7 +140,7 @@ public partial class ZapretConfigWindow
                 }
                 string line = CleanLogLine(status);
                 if (line.Length > 0) AppendColoredLog(line, LogLineColor(status), TestLogBox, TestLogScroll);
-            }));
+            }), _singleStop.Token);
         }
         catch (Exception ex)
         {
@@ -132,7 +151,15 @@ public partial class ZapretConfigWindow
         _singleTestRunning = false;
         PrimaryBtn.IsEnabled = true;
         SecondaryBtn.IsEnabled = true;
+        if (!result.isWorking && ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName))
+            RemoveLegacyServiceBtn.Visibility = Visibility.Visible;
 
+        if (ZapretConfigService.LastSingleTestResult is { } saved && saved.Name == configToTest && saved.Tests.Count != 0)
+        {
+            var shown = DisplayResult(saved);
+            total = done = shown.DisplayTotal;
+            result = (shown.IsValid, $"Пройдено тестов: {shown.DisplayPassed}/{shown.DisplayTotal}");
+        }
         var accent = result.isWorking ? ColorWorking : LogRed;
         SetTestProgress(result.isWorking ? total : done, total, accent);
         TestProgressText.Text = result.isWorking ? "Конфиг работает" : "Конфиг не прошёл проверку";
@@ -140,6 +167,9 @@ public partial class ZapretConfigWindow
         AppendColoredLog(CleanLogLine(result.message), accent, TestLogBox, TestLogScroll);
         ShowSaveTestResultButton();
     }
+
+    private void RemoveLegacyServiceBtn_Click(object sender, RoutedEventArgs e) =>
+        ConfirmLegacyServiceRemoval(singleTest: true);
 
     private void ShowSaveTestResultButton()
     {
@@ -162,8 +192,8 @@ public partial class ZapretConfigWindow
             RenderCurrentCard();
             SaveTestResultBtn.Content = "Записано";
             SaveTestResultBtn.IsEnabled = false;
-            string note = tested.IsValid ? "Конфиг записан в рабочие"
-                : tested.IsPartiallyUsable ? "Конфиг записан в частично рабочие"
+            string note = DisplayResult(tested).IsValid ? "По выбранным проверкам конфиг работает"
+                : tested.IsPartiallyUsable ? "Результат сохранён"
                 : "Конфиг не прошёл ни одного теста и убран из списка";
             AppendColoredLog(note, LogGray, TestLogBox, TestLogScroll);
         }
@@ -186,12 +216,18 @@ public partial class ZapretConfigWindow
         RenderCurrentCard();
         if (removed) return true;
 
+        ShowSingleTestBlocked("Служба не удалена",
+            ZapretServiceController.LastError ?? "Не удалось удалить службу zapret, проверка не запущена.");
+        return false;
+    }
+
+    private void ShowSingleTestBlocked(string title, string message)
+    {
         _singleTestRunning = false;
         PrimaryBtn.IsEnabled = true;
         SecondaryBtn.IsEnabled = true;
-        TestProgressText.Text = "Служба не удалена";
-        AppendColoredLog(ZapretServiceController.LastError ?? "Не удалось удалить службу zapret, проверка не запущена.", LogRed, TestLogBox, TestLogScroll);
-        return false;
+        TestProgressText.Text = title;
+        AppendColoredLog(message, LogRed, TestLogBox, TestLogScroll);
     }
 
     private void SetTestProgress(int done, int total, Color fill)
@@ -225,26 +261,12 @@ public partial class ZapretConfigWindow
 
     private void StopSingleTest()
     {
+        _singleStop?.Cancel();
+        _singleStop?.Dispose();
+        _singleStop = null;
         if (!_singleTestRunning) return;
         _singleTestRunning = false;
         _singleTestRun++;
-        try
-        {
-            ZapretConfigService.StopRunningTests();
-            foreach (var proc in ZapretServiceController.GetWinwsProcesses())
-            {
-                try
-                {
-                    ForceKillProcessTree(proc.Id);
-                    proc.Dispose();
-                }
-                catch (Exception ex) { Console.WriteLine($"Не удалось остановить winws: {ex.Message}"); }
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Не удалось остановить проверку: {ex.Message}");
-        }
         PrimaryBtn.IsEnabled = true;
         SecondaryBtn.IsEnabled = true;
     }
@@ -271,7 +293,7 @@ public partial class ZapretConfigWindow
         LogContainer.Visibility = Visibility.Collapsed;
 
         SetStatus("LucideFlaskConical", StatusNeutral, fromList ? "Проверить все конфиги заново" : "Сначала проверим все конфиги",
-            "NetFix по очереди запустит каждый конфиг, проверит Discord, YouTube и другие сайты и запомнит те, что работают. Это займёт около 10 минут, но потом не придётся перебирать конфиги вручную.\n\n" +
+            "Nespamfix по очереди запустит каждый конфиг, проверит Discord, YouTube и другие сайты и запомнит те, что работают. Это займёт около 10 минут, но потом не придётся перебирать конфиги вручную.\n\n" +
             "Бывает, что конфиг работает частично: Discord открывается, а часть сайтов не грузится. После проверки у вас будет список рабочих конфигов, и если с одним что-то перестанет открываться, достаточно выбрать другой.");
 
         SetMainButton(SecondaryBtn, PrimaryBtn);

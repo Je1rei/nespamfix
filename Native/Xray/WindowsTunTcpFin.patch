@@ -1,0 +1,151 @@
+diff --git a/proxy/tun/handler.go b/proxy/tun/handler.go
+index 59b643b..c17c769 100644
+--- a/proxy/tun/handler.go
++++ b/proxy/tun/handler.go
+@@ -56,12 +56,12 @@ func (w *tunUDPStatsWriter) WriteMultiBuffer(mb buf.MultiBuffer) error {
+ 	return nil
+ }
+ 
+-// TCPWriter is the writing side of a TCP connection of the stack for the dispatcher. It has no Close: the outbound
+-// closes its writer when the other side has no more to send, and the system may still be sending
++// TCPWriter sends data to the system. Closing it signals EOF without closing the system's sending side.
+ type TCPWriter struct {
+ 	Writer buf.Writer
+ 	// Counter counts what is written, if there is one
+-	Counter stats.Counter
++	Counter    stats.Counter
++	closeWrite func() error
+ }
+ 
+ func (w *TCPWriter) WriteMultiBuffer(mb buf.MultiBuffer) error {
+@@ -75,6 +75,13 @@ func (w *TCPWriter) WriteMultiBuffer(mb buf.MultiBuffer) error {
+ 	return nil
+ }
+ 
++func (w *TCPWriter) Close() error {
++	if w.closeWrite != nil {
++		return w.closeWrite()
++	}
++	return nil
++}
++
+ // ConnectionHandler interface with the only method that stack is going to push new connections to
+ type ConnectionHandler interface {
+ 	HandleConnection(conn net.Conn, destination net.Destination)
+@@ -249,7 +256,11 @@ func (t *Handler) HandleConnection(conn net.Conn, destination net.Destination) {
+ 	reader := &buf.TimeoutWrapperReader{Reader: buf.NewReader(conn), Counter: t.uplinkCounter}
+ 	writer := buf.NewWriter(conn)
+ 	if destination.Network != net.Network_UDP {
+-		writer = &TCPWriter{Writer: writer, Counter: t.downlinkCounter}
++		tcpWriter := &TCPWriter{Writer: writer, Counter: t.downlinkCounter}
++		if tcp, ok := conn.(*tcpConn); ok {
++			tcpWriter.closeWrite = tcp.CloseWrite
++		}
++		writer = tcpWriter
+ 	} else if t.downlinkCounter != nil {
+ 		writer = &tunUDPStatsWriter{writer: writer, counter: t.downlinkCounter}
+ 	}
+diff --git a/proxy/tun/tcp_lightweight.go b/proxy/tun/tcp_lightweight.go
+index efef58b..b3f2402 100644
+--- a/proxy/tun/tcp_lightweight.go
++++ b/proxy/tun/tcp_lightweight.go
+@@ -1128,7 +1128,7 @@ func (c *tcpConn) WriteMultiBuffer(mb buf.MultiBuffer) error {
+ 		size += uint32(b.Len())
+ 	}
+ 	mb = mb[:n]
+-	if c.err != nil || c.closed {
++	if c.err != nil || c.closed || c.sndFin {
+ 		buf.ReleaseMulti(mb)
+ 		return io.ErrClosedPipe
+ 	}
+@@ -1214,6 +1214,30 @@ func (c *tcpConn) Write(p []byte) (int, error) {
+ 	return len(p), nil
+ }
+ 
++func (c *tcpConn) CloseWrite() error {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	if c.err != nil || c.closed || c.sndFin {
++		return nil
++	}
++	if c.writing != 0 {
++		c.reset()
++		return io.ErrClosedPipe
++	}
++	c.sendFin()
++	return nil
++}
++
++// sendFin closes only the sending side. c.mu is held.
++func (c *tcpConn) sendFin() {
++	if !c.sndFin {
++		c.send(c.sndNxt, tcpFin|tcpAck, nil, nil)
++		c.sndFin = true
++		c.sndNxt++
++	}
++	c.arm(tcpTick)
++}
++
+ // Close implements net.Conn
+ func (c *tcpConn) Close() error {
+ 	c.mu.Lock()
+@@ -1233,10 +1257,7 @@ func (c *tcpConn) Close() error {
+ 		return nil
+ 	}
+ 	c.readable.Broadcast()
+-	c.send(c.sndNxt, tcpFin|tcpAck, nil, nil)
+-	c.sndFin = true
+-	c.sndNxt++
+-	c.arm(tcpTick)
++	c.sendFin()
+ 	return nil
+ }
+ 
+diff --git a/proxy/tun/stack_test.go b/proxy/tun/stack_test.go
+index e6b7b31..3675d9a 100644
+--- a/proxy/tun/stack_test.go
++++ b/proxy/tun/stack_test.go
+@@ -437,6 +437,43 @@ func TestTCPHandshakeAndClose(t *testing.T) {
+ 	}
+ }
+ 
++func TestTCPWriterCloseLeavesUplinkOpen(t *testing.T) {
++	conns := make(chan accepted, 1)
++	p, l := newPeer(t, "10.0.0.1:1234", "10.0.0.2:80")
++	s := newTestStack(t, l, accept(conns))
++	p.connect(nil)
++	conn := take(t, conns).conn.(*tcpConn)
++	writer := &TCPWriter{Writer: conn, closeWrite: conn.CloseWrite}
++	if err := writer.Close(); err != nil {
++		t.Fatal(err)
++	}
++	if response := p.receive(); response.flags != tcpFin|tcpAck || response.seq != p.ack {
++		t.Fatalf("want FIN at %d, got flags %d seq %d", p.ack, response.flags, response.seq)
++	}
++	p.ack++
++	if _, err := conn.Write([]byte("late")); err != io.ErrClosedPipe {
++		t.Fatalf("write after FIN = %v, want closed pipe", err)
++	}
++	p.send(p.seq, tcpAck|tcpPsh, nil, []byte("up"))
++	p.seq += 2
++	read(t, conn, "up")
++	if response := p.receive(); response.flags != tcpAck || response.ack != p.seq {
++		t.Fatalf("uplink not acknowledged: flags %d ack %d", response.flags, response.ack)
++	}
++	p.send(p.seq, tcpAck|tcpFin, nil, nil)
++	p.seq++
++	if response := p.receive(); response.flags != tcpAck || response.ack != p.seq {
++		t.Fatalf("peer FIN not acknowledged: flags %d ack %d", response.flags, response.ack)
++	}
++	if _, err := conn.ReadMultiBuffer(); err != io.EOF {
++		t.Fatalf("read after peer FIN = %v, want EOF", err)
++	}
++	if err := conn.Close(); err != nil {
++		t.Fatal(err)
++	}
++	forgotten(t, s)
++}
++
+ // What comes after a lost segment is kept and told to the system, and is read once the lost one comes.
+ func TestTCPOutOfOrder(t *testing.T) {
+ 	conns := make(chan accepted, 1)

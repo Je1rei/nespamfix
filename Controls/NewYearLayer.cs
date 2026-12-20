@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 
@@ -22,7 +22,7 @@ public sealed class NewYearLayer : FrameworkElement
     private const double OrnamentStart = 0.7;
     private const double OrnamentStagger = 0.18;
     private const double OrnamentDropSeconds = 1.1;
-    private const double OrnamentKick = 0.5;
+    private const double OrnamentKick = 0.12;
     private const double FlakeIntroSpan = 1.6;
     private const double FlakePopSeconds = 0.5;
     private const double IntroSeconds = 4;
@@ -186,6 +186,21 @@ public sealed class NewYearLayer : FrameworkElement
         }
     }
 
+    // The full festive composition is retained on the map, with a calmer
+    // refresh rate after its opening animation.
+    public bool LimitMapFrames
+    {
+        get => _limitMapFrames;
+        set
+        {
+            if (_limitMapFrames == value) return;
+            _limitMapFrames = value;
+            if (_frameTimer != null)
+                _frameTimer.Interval = value ? TimeSpan.FromMilliseconds(33) : FrameInterval;
+        }
+    }
+
+    private bool _limitMapFrames;
     public bool Reduced
     {
         get => _reduced;
@@ -403,7 +418,7 @@ public sealed class NewYearLayer : FrameworkElement
 
     private System.Windows.Threading.DispatcherTimer CreateFrameTimer()
     {
-        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = FrameInterval };
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = _limitMapFrames ? TimeSpan.FromMilliseconds(33) : FrameInterval };
         timer.Tick += OnFrame;
         return timer;
     }
@@ -582,27 +597,21 @@ public sealed class NewYearLayer : FrameworkElement
         }
         _bulbs = bulbs.ToArray();
 
-        float[] fractions = [0.16f, 0.4f, 0.66f, 0.88f];
-        float[] lengths = [46, 70, 52, 80];
-        float[] radii = [13, 11, 14, 12];
-        float[] periods = [3.4f, 2.7f, 4.1f, 3.1f];
-        float[] amplitudes = [0.13f, 0.1f, 0.15f, 0.11f];
-        int[] colors = [0, 1, 2, 3];
-        int count = width < 400 ? 2 : fractions.Length;
-        var ornaments = new Ornament[count];
-        for (int i = 0; i < count; i++)
+        const float sideInset = 13;
+        var ornaments = new Ornament[2];
+        for (int i = 0; i < ornaments.Length; i++)
         {
-            double x = fractions[i] * width;
+            double x = i == 0 ? sideInset : width - sideInset;
             ornaments[i] = new Ornament
             {
                 PivotX = (float)x,
                 PivotY = (float)WireY(x),
-                Length = lengths[i],
-                Radius = radii[i],
-                Period = periods[i],
+                Length = i == 0 ? 56 : 76,
+                Radius = 8,
+                Period = i == 0 ? 3.4f : 4.1f,
                 Phase = i * 1.9f,
-                Amplitude = amplitudes[i],
-                Color = colors[i]
+                Amplitude = 0.035f,
+                Color = i == 0 ? 0 : 2
             };
         }
         _ornaments = ornaments;

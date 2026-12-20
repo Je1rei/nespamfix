@@ -6,9 +6,6 @@ namespace NetFix;
 
 public partial class MainWindow
 {
-    private bool _speedTestPostponed;
-    private Task? _speedTestTask;
-
     private bool RefuseWhileServiceSwitching()
     {
         if (!IsZapretSwitching && !IsTgWsSwitching) return false;
@@ -21,33 +18,6 @@ public partial class MainWindow
         if (!IsBypassBusy) return false;
         AppendLog("Дождитесь окончания текущей операции на главном экране.", "warn");
         return true;
-    }
-
-    private void RunStartupSpeedTest()
-    {
-        if (_settings.MaxPerformance) return;
-
-        if (_settings.StartMinimizedToTray && Environment.GetCommandLineArgs().Contains("--autostart"))
-        {
-            _speedTestPostponed = true;
-            return;
-        }
-        _ = RunSpeedTestOnceAsync();
-    }
-
-    private Task RunSpeedTestOnceAsync()
-    {
-        if (_speedTestTask is null or { IsCompleted: true })
-            _speedTestTask = Task.Run(RunSpeedTestAsync);
-        return _speedTestTask;
-    }
-
-    private void RunPostponedSpeedTest()
-    {
-        if (!_speedTestPostponed) return;
-        _speedTestPostponed = false;
-        _netTimer?.Start();
-        _ = RunSpeedTestOnceAsync();
     }
 
     private bool ComponentsPresent() =>

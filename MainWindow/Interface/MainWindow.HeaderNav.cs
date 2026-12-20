@@ -18,7 +18,7 @@ public partial class MainWindow
     {
         foreach (var button in HeaderTabs())
             button.MouseEnter += (_, _) => PaintActiveTabGlow(button);
-        foreach (var page in new FrameworkElement[] { ModsPage, FaqPage, DiagPage, GamePage })
+        foreach (var page in new FrameworkElement[] { ModsPage, FaqPage, DiagPage })
             page.IsVisibleChanged += (_, _) => QueueHeaderTabsUpdate();
         if (NetFix.Services.ThemeService.IsLight) PaintLightSegments();
     }
@@ -27,12 +27,12 @@ public partial class MainWindow
     {
         foreach (var thumb in new[] { ConnModeThumb, JournalSegmentThumb, FixModeSegmentThumb, GfSegmentThumb, IpsetSegmentThumb })
             thumb.SetResourceReference(Border.BackgroundProperty, "BrushPrimaryFill");
-        foreach (var labels in new[] { ConnModeLabels, JournalSegmentLabels, FixModeSegmentLabels, GfSegmentLabels, IpsetSegmentLabels })
+        foreach (var labels in new[] { ConnModeLabels, FixModeSegmentLabels, GfSegmentLabels, IpsetSegmentLabels })
             foreach (var label in labels.Children.OfType<TextBlock>())
                 label.SetResourceReference(TextBlock.ForegroundProperty, "BrushOnPrimary");
     }
 
-    private Button[] HeaderTabs() => [ServicesBtn, ModsNavBtn, FaqNavBtn, DiagNavBtn, GameNavBtn];
+    private Button[] HeaderTabs() => [ServicesBtn, ModsNavBtn, FaqNavBtn, DiagNavBtn];
 
     private void QueueHeaderTabsUpdate()
     {
@@ -56,7 +56,6 @@ public partial class MainWindow
     private Button? OpenHeaderTab()
     {
         if (_servicesOpen) return ServicesBtn;
-        if (GamePage.Visibility == Visibility.Visible && !_gameOverlayActive) return GameNavBtn;
         if (ModsPage.Visibility == Visibility.Visible) return ModsNavBtn;
         if (FaqPage.Visibility == Visibility.Visible) return FaqNavBtn;
         return DiagPage.Visibility == Visibility.Visible ? DiagNavBtn : null;

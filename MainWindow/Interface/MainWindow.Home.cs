@@ -145,6 +145,7 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(UpdateGlobePlacement, System.Windows.Threading.DispatcherPriority.Loaded);
 
         InitOrbAura();
+        InitHomeMap();
         ApplyActivityFeedMode();
         StateChanged += (_, _) =>
         {
@@ -214,7 +215,7 @@ public partial class MainWindow
                 surface.Effect = tileShadow;
         }
 
-        if (StrategyCard.Parent is not Grid tiles) return;
+        if (StrategyAndServerCard.Parent is not Grid tiles) return;
         foreach (var tile in tiles.Children.OfType<Border>())
             tile.Effect = tileShadow;
     }
@@ -375,7 +376,7 @@ public partial class MainWindow
 
     private void UpdateAuraRendering()
     {
-        bool shouldRun = OrbAuraCanvas.IsVisible && IsVisible && !IsWindowIdle && !_logDrawerOpen;
+        bool shouldRun = OrbAuraCanvas.IsVisible && IsVisible && !IsWindowIdle && !HomeCovered;
         if (shouldRun == _auraRendering) return;
         _auraRendering = shouldRun;
         if (shouldRun)
@@ -552,7 +553,11 @@ public partial class MainWindow
 
     private void UpdateStrategyCard()
     {
-        var cache = ZapretConfigService.LoadCache();
+        SetStrategyCard(ZapretConfigService.LoadCache());
+    }
+
+    private void SetStrategyCard(NetFix.Models.ZapretConfigCache? cache)
+    {
         string? fullName = cache is not null && !string.IsNullOrEmpty(cache.CurrentConfig)
             ? cache.GetDisplayName(cache.CurrentConfig)
             : null;
@@ -596,19 +601,20 @@ public partial class MainWindow
 
     private void UpdateServicesCard()
     {
-        (string value, string note) = (_servicesError, _servicesUpdateAvailable, _servicesZapretRunning, _servicesTgWsRunning) switch
-        {
-            (true, _, _, _) => ("Ошибка", "подробнее в логе"),
-            (_, true, _, _) => ("Обновление", "есть новые версии"),
-            (_, _, true, true) => ("Работают", "Zapret и TgWsProxy"),
-            (_, _, true, false) => ("Работает", "только Zapret"),
-            (_, _, false, true) => ("Работает", "только TgWsProxy"),
-            _ => ("Выключены", "Zapret и TgWsProxy")
-        };
+        bool vpnRunning = VpnDetails?.IsConnected == true;
+        var running = new List<string>();
+        if (vpnRunning) running.Add(VpnDetails?.IsArmed == true ? "VPN (Kill Switch)" : "VPN");
+        if (_servicesZapretRunning) running.Add("Zapret");
+        if (_servicesTgWsRunning) running.Add("TgWsProxy");
+        string value = _servicesError ? "Ошибка" : _servicesUpdateAvailable ? "Обновление"
+            : running.Count > 1 ? "Работают" : running.Count == 1 ? "Работает" : "Выключены";
+        string note = _servicesError ? "подробнее в логе" : _servicesUpdateAvailable ? "есть новые версии"
+            : running.Count == 0 ? "Zapret · TgWsProxy · VPN" : string.Join(" · ", running);
 
         ServicesCardValue.Text = value;
         ServicesCardValue.Foreground = _servicesError ? ServicesErrorBrush : (Brush)FindResource("BrushTextPrimary");
         ServicesCardNote.Text = note;
+        ServicesCard.ToolTip = running.Count == 0 ? "Zapret · TgWsProxy · VPN" : string.Join(" · ", running);
     }
 
     private void ActionChangeStrategy_Click(object sender, RoutedEventArgs e) => SelectConfigBtn_Click(sender, e);
@@ -1057,7 +1063,7 @@ public partial class MainWindow
             if (clock.Elapsed < duration) return;
 
             CompositionTarget.Rendering -= OnProbeFrame;
-            double maxGap = 0;
+            double maxGap = frameTimes[0];
             for (int i = 1; i < frameTimes.Count; i++)
                 maxGap = Math.Max(maxGap, frameTimes[i] - frameTimes[i - 1]);
             double maxStep = 0;
@@ -1065,7 +1071,7 @@ public partial class MainWindow
                 maxStep = Math.Max(maxStep, Math.Abs(positions[i] - positions[i - 1]));
             double fps = frameTimes.Count / Math.Max(0.001, clock.Elapsed.TotalSeconds);
             string head = string.Join(" → ", positions.Take(6).Select(p => p.ToString("0")));
-            UiLog($"{label}: {frameTimes.Count} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {fps:0} к/с, макс. пауза {maxGap:0} мс, макс. шаг {maxStep:0} px, путь {head} … {positions[^1]:0}");
+            UiLog($"{label}: {frameTimes.Count} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {fps:0} к/с, первый кадр {frameTimes[0]:0} мс, макс. пауза {maxGap:0} мс, макс. шаг {maxStep:0} px, путь {head} … {positions[^1]:0}");
         }
 
         CompositionTarget.Rendering += OnProbeFrame;
@@ -1121,7 +1127,7 @@ public partial class MainWindow
         }
         NetFix.Controls.MenuToggle.Watch(FixActionMenu);
 
-        var tgProcesses = System.Diagnostics.Process.GetProcessesByName("TgWsProxy");
+        var tgProcesses = ForkIdentity.OwnedProcesses("TgWsProxy");
         var st = new NetFix.Models.AppStatus { ZapretRunning = ZapretServiceController.IsWinwsRunning(), TgWsProxyRunning = tgProcesses.Length > 0 };
         foreach (var process in tgProcesses) process.Dispose();
         bool busy = _checkInProgress || _autoFixRunning || _isInstalling || _homeActionRunning || IsZapretSwitching || IsTgWsSwitching;
@@ -1183,7 +1189,7 @@ public partial class MainWindow
 
     private static async Task KillTgWsProxyProcessesAsync()
     {
-        var processes = Process.GetProcessesByName("TgWsProxy");
+        var processes = ForkIdentity.OwnedProcesses("TgWsProxy");
         foreach (var p in processes)
         {
             try { p.Kill(entireProcessTree: true); }
@@ -1239,7 +1245,8 @@ public partial class MainWindow
         && (!_settings.EnableZapret || st.ZapretRunning)
         && (!_settings.EnableTgWsProxy || st.TgWsProxyRunning);
 
-    internal bool IsBypassBusy => _checkInProgress || _autoFixRunning || _isInstalling || _homeActionRunning || _backupOperationRunning;
+    internal bool IsBypassBusy => _checkInProgress || _autoFixRunning || _isInstalling || _homeActionRunning || _backupOperationRunning
+        || _experimentalStrategyCancellation is not null;
 
     internal void StopAllFromTray() => ActionStopAll_Click(this, new RoutedEventArgs());
 

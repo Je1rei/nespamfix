@@ -1,0 +1,272 @@
+<UserControl x:Class="NetFix.Views.VpnServicePage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:NetFix.Views"
+             FontFamily="{StaticResource FontText}" FontSize="13"
+             Foreground="{DynamicResource BrushTextPrimary}" SnapsToDevicePixels="True" UseLayoutRounding="True">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="VpnBoolToVisibility"/>
+        <Style x:Key="VpnIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Focusable" Value="True"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
+        </Style>
+        <Style x:Key="VpnIcon" TargetType="Path">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Stroke" Value="{DynamicResource BrushTextSecondary}"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+        </Style>
+        <Style x:Key="VpnOptionalText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="VpnServerRowButton" TargetType="Button" BasedOn="{StaticResource ServiceRowButton}">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Border x:Name="RowHighlight" IsHitTestVisible="False"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowHighlight" Property="Background" Value="{DynamicResource Nb_08FFFFFF}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="RowHighlight" Property="Background" Value="{DynamicResource Nb_14FFFFFF}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="RowHighlight" Property="BorderBrush" Value="{DynamicResource BrushSelectedCardBorder}"/>
+                                <Setter TargetName="RowHighlight" Property="BorderThickness" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="VpnServiceServerRow">
+            <Border BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0">
+                <Grid>
+                    <Border x:Name="SelectionHighlight" IsHitTestVisible="False"/>
+                    <Button x:Name="ServerButton" Style="{StaticResource VpnServerRowButton}" HorizontalContentAlignment="Stretch" Click="Server_Click"
+                            Foreground="{DynamicResource BrushTextPrimary}" Focusable="True" Tag="{Binding}"
+                            AutomationProperties.Name="{Binding Label}">
+                        <Button.ContextMenu>
+                            <ContextMenu Style="{StaticResource ActionMenu}" Placement="MousePoint" HorizontalOffset="0" MinWidth="155"
+                                         DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Style="{StaticResource ActionMenuItem}" Header="Проверить пинг" Click="PingServer_Click"/>
+                                <MenuItem Header="Удалить VLESS-ссылку" Click="RemoveServer_Click">
+                                    <MenuItem.Style>
+                                        <Style TargetType="MenuItem" BasedOn="{StaticResource ActionMenuItem}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsStandalone}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </MenuItem.Style>
+                                </MenuItem>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Style="{StaticResource VpnOptionalText}"
+                                       VerticalAlignment="Center" FontSize="12" Margin="9,0,0,0"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Latency, TargetNullValue=''}" Style="{StaticResource VpnOptionalText}"
+                                       VerticalAlignment="Center" FontSize="12" Margin="9,0,0,0"/>
+                            <Image DockPanel.Dock="Left" Source="{Binding Flag}" Width="21" Height="15" Stretch="Uniform" Margin="0,0,8,0">
+                                <Image.Style>
+                                    <Style TargetType="Image">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Flag}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Image.Style>
+                            </Image>
+                            <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" Foreground="{DynamicResource BrushTextPrimary}"
+                                       TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Button>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Selected}" Value="True">
+                    <Setter TargetName="SelectionHighlight" Property="Background" Value="{DynamicResource BrushSelectedCardFill}"/>
+                    <Setter TargetName="ServerButton" Property="AutomationProperties.ItemStatus" Value="Выбран"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid>
+        <DockPanel x:Name="ServersPage">
+            <TextBlock x:Name="Feedback" DockPanel.Dock="Bottom" Margin="18,6,18,12" Foreground="{DynamicResource BrushTextSecondary}"
+                       TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+            <Border x:Name="PendingServerBanner" DockPanel.Dock="Top" Margin="16,12,16,0" Padding="10,7" CornerRadius="8" Height="48"
+                    Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1"
+                    Visibility="Collapsed">
+                <TextBlock x:Name="PendingServerMessage" Foreground="{DynamicResource BrushTextPrimary}" FontSize="12" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+            </Border>
+            <ScrollViewer Style="{StaticResource GutterScrollViewer}"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="16,12,16,16">
+                    <Grid x:Name="Toolbar" Margin="4,0,2,7" ClipToBounds="True">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="0"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="СЕРВЕРЫ" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextSecondary}"
+                                   VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                            <Button x:Name="SearchButton" Style="{StaticResource VpnIconButton}" ToolTip="Найти сервер"
+                                    AutomationProperties.Name="Найти сервер" Click="ShowSearch_Click">
+                                <Viewbox Width="17" Height="17"><Path Data="{StaticResource LucideSearch}" Style="{StaticResource VpnIcon}"/></Viewbox>
+                            </Button>
+                            <Button x:Name="RefreshAllButton" Style="{StaticResource VpnIconButton}" ToolTip="Обновить все подписки"
+                                    AutomationProperties.Name="Обновить все подписки" Click="RefreshAll_Click">
+                                <Viewbox Width="17" Height="17"><Path Data="{StaticResource LucideRefreshCw}" Style="{StaticResource VpnIcon}"/></Viewbox>
+                            </Button>
+                            <Button x:Name="AddButton" Style="{StaticResource VpnIconButton}" ToolTip="Добавить подписку"
+                                    AutomationProperties.Name="Добавить подписку" Click="ShowImport_Click">
+                                <Viewbox Width="18" Height="18"><Path Data="{StaticResource LucidePlus}" Style="{StaticResource VpnIcon}"/></Viewbox>
+                            </Button>
+                        </StackPanel>
+                        <Grid Grid.Column="2">
+                            <Border x:Name="SearchPanel" Margin="4,0,0,0" Visibility="Collapsed">
+                                <TextBox x:Name="Search" Style="{StaticResource NfTextBox}" Height="34" Tag="Найти сервер"
+                                         AutomationProperties.Name="Найти сервер" TextChanged="Search_Changed" KeyDown="SearchInput_KeyDown"/>
+                            </Border>
+                            <StackPanel x:Name="ImportPanel" Margin="4,0,0,0" Visibility="Collapsed">
+                                <TextBox x:Name="Source" Style="{StaticResource NfTextBox}" Height="34" Tag="URL подписки или VLESS"
+                                         AutomationProperties.Name="URL подписки или VLESS" KeyDown="Source_KeyDown"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
+                                    <Button x:Name="ImportButton" Style="{StaticResource PillButton}" Content="Добавить" Click="Import_Click" Margin="0,0,8,0"/>
+                                    <Button Style="{StaticResource OutlinePillButton}" Content="Отмена" Click="CancelImport_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                    <Border Background="{DynamicResource BrushSurface}" CornerRadius="20" BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1" Padding="10">
+                        <StackPanel>
+                            <TextBlock x:Name="EmptyServers" Foreground="{DynamicResource BrushTextSecondary}" Margin="5,6" TextWrapping="Wrap"/>
+                            <ItemsControl x:Name="ServerGroups">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,3" ClipToBounds="True">
+                                            <StackPanel x:Name="GroupSummary" Background="Transparent" Cursor="Hand"
+                                                        Tag="{Binding ElementName=GroupToggle}" MouseLeftButtonUp="GroupSummary_MouseLeftButtonUp">
+                                                <StackPanel.ContextMenu>
+                                                    <ContextMenu Style="{StaticResource ActionMenu}" Placement="MousePoint" HorizontalOffset="0" MinWidth="132"
+                                                                 DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                        <MenuItem Header="Удалить подписку" Click="RemoveGroup_Click">
+                                                            <MenuItem.Style>
+                                                                <Style TargetType="MenuItem" BasedOn="{StaticResource ActionMenuItem}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding CanRefresh}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </MenuItem.Style>
+                                                        </MenuItem>
+                                                    </ContextMenu>
+                                                </StackPanel.ContextMenu>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <ToggleButton x:Name="GroupToggle" IsChecked="{Binding Expanded, Mode=TwoWay}" Tag="{Binding}" Foreground="{DynamicResource BrushTextPrimary}"
+                                                                  AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
+                                                        <ToggleButton.Template>
+                                                            <ControlTemplate TargetType="ToggleButton">
+                                                                <Border x:Name="Bg" Background="Transparent" CornerRadius="10" Padding="3,5">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                                        <Viewbox x:Name="GroupArrow" Width="18" Height="18" HorizontalAlignment="Left"
+                                                                                 VerticalAlignment="Center" RenderTransformOrigin=".5,.5">
+                                                                            <Path Data="{StaticResource LucideChevronRight}" Style="{StaticResource VpnIcon}"/>
+                                                                        </Viewbox>
+                                                                        <ContentPresenter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                                                                    </Grid>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bg" Property="Background" Value="{DynamicResource BrushSurfaceHover}"/></Trigger>
+                                                                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="GroupArrow" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter></Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </ToggleButton.Template>
+                                                        <DockPanel>
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Foreground="{DynamicResource BrushTextSecondary}" Margin="6,0,0,0"/>
+                                                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        </DockPanel>
+                                                    </ToggleButton>
+                                                    <StackPanel x:Name="GroupActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Style="{StaticResource VpnIconButton}" Tag="{Binding}" ToolTip="Обновить подписку"
+                                                                AutomationProperties.Name="Обновить подписку" Click="RefreshGroup_Click"
+                                                                Visibility="{Binding CanRefresh, Converter={StaticResource VpnBoolToVisibility}}">
+                                                            <Viewbox Width="15" Height="15"><Path Data="{StaticResource LucideRefreshCw}" Style="{StaticResource VpnIcon}"/></Viewbox>
+                                                        </Button>
+                                                        <Button Style="{StaticResource VpnIconButton}" Tag="{Binding}" ToolTip="Проверить задержку через прокси (HTTP GET)"
+                                                                AutomationProperties.Name="Пинг серверов" Click="PingGroup_Click">
+                                                            <Viewbox Width="16" Height="16"><Path Data="{StaticResource LucideGauge}" Style="{StaticResource VpnIcon}"/></Viewbox>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Details, TargetNullValue=''}" Style="{StaticResource VpnOptionalText}" FontSize="11.5" Margin="26,0,5,4" TextWrapping="Wrap"/>
+                                                <DockPanel Margin="2,1,0,2">
+                                                    <Button x:Name="GroupWebsite" DockPanel.Dock="Left" Tag="{Binding}" ToolTip="Открыть сайт подписки" AutomationProperties.Name="Сайт подписки"
+                                                            Click="OpenWebsite_Click" Width="24" Height="24" Margin="0,0,3,0">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource VpnIconButton}">
+                                                                <Style.Triggers><DataTrigger Binding="{Binding Website}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <Viewbox Width="15" Height="15"><Path Data="{StaticResource LucideInfo}" Style="{StaticResource VpnIcon}"/></Viewbox>
+                                                    </Button>
+                                                    <Grid>
+                                                        <Grid.Style>
+                                                            <Style TargetType="Grid">
+                                                                <Style.Triggers><DataTrigger Binding="{Binding Traffic}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                                            </Style>
+                                                        </Grid.Style>
+                                                        <ProgressBar Value="{Binding TrafficPercent, Mode=OneWay}" Maximum="100" Height="18"
+                                                                     Background="{DynamicResource BrushInputBackground}" Foreground="{DynamicResource BrushSurfaceHover}"
+                                                                     BorderBrush="{DynamicResource BrushBorder}"/>
+                                                        <TextBlock Text="{Binding Traffic}" Foreground="{DynamicResource BrushTextPrimary}" FontSize="11.5"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Announcement, TargetNullValue=''}" Style="{StaticResource VpnOptionalText}"
+                                                           Margin="7,3,6,7" FontSize="12" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Servers}" ItemTemplate="{StaticResource VpnServiceServerRow}"
+                                                          Visibility="{Binding IsChecked, ElementName=GroupToggle, Converter={StaticResource VpnBoolToVisibility}}"/>
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsMouseOver, ElementName=GroupSummary}" Value="True"/>
+                                                    <Condition Binding="{Binding IsEnabled, ElementName=GroupSummary}" Value="True"/>
+                                                    <Condition Binding="{Binding IsMouseOver, ElementName=GroupActions}" Value="False"/>
+                                                    <Condition Binding="{Binding IsMouseOver, ElementName=GroupWebsite}" Value="False"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="GroupSummary" Property="Background" Value="{DynamicResource BrushSurfaceHover}"/>
+                                            </MultiDataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+        <local:VpnSettingsPanel x:Name="SettingsPage" Visibility="Collapsed" CloseRequested="Settings_CloseRequested"/>
+    </Grid>
+</UserControl>

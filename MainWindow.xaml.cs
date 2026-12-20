@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -197,96 +197,15 @@ public partial class MainWindow : Window
         };
     }
 
-    private DispatcherTimer? _gameTimer;
-    private List<NoteEntry> _pendingNotes = new();
-    private List<NoteEntry> _activeNotes = new();
-    private int _gameScore, _gameCombo, _totalNotes, _hitNotes;
-    private Stopwatch _gameClock = new();
-    private double _currentFallSec = 1.6;
-    private double _judgeVisibleUntil = -1;
-    private readonly double[] _hitZoneFlashUntil = new double[4];
-    private int _missCount = 0;
-    private int _consecutiveMisses = 0;
-    private bool _gameOverTriggered = false;
-    private DispatcherTimer? _auroraGameTimer;
-    private int _lastComboAuraLevel = 0;
-    private Color _currentComboColor = NetFix.Services.ThemeService.Rgb(0xff, 0xd7, 0x00);
-
-    private bool _halfwayTriggered = false;
-    private bool _dangerModeActive = false;
-    private DispatcherTimer? _dangerPulseTimer;
-    private int _perfectStreak = 0;
-    private readonly HashSet<int> _activeLanes = [];
-    private readonly HashSet<int> _hitLanesThisFrame = [];
-
-    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _effectQueue = new();
-    private DispatcherTimer? _effectTimer;
-
     private readonly DiscordRpcService _discord = new();
-    private DateTime _gameStartDateTime;
-    private DispatcherTimer? _discordGameTimer;
-    private DispatcherTimer? _discordEditorTimer;
-    private int _maxCombo = 0;
-    private string _currentTrackTitle = "";
-    private bool _isInGame = false;
-
-    private readonly SolidColorBrush[] _laneBrushes = LaneColors
-        .Select(c => new SolidColorBrush(c)).ToArray();
-    private readonly LinearGradientBrush[] _noteGradients = LaneColors
-        .Select(c => new LinearGradientBrush(
-            LaneTone(c, 80, 255),
-            LaneTone(c, 20, 224), 90))
-        .ToArray();
-
-    private DispatcherTimer? _starTimer;
-    private int _starBurst = 0;
-    private static readonly string[] StarChars = { "★", "✦", "✧" };
-
-    private System.Windows.Media.MediaPlayer _editorPlayer = new();
-    private System.Windows.Media.MediaPlayer _previewPlayer = new();
-    private bool _previewPlaying = false;
-    private List<NoteEntry> _recordedNotes = new();
-    private string? _editorMp3Path;
-    private bool _editorRecording = false;
-
-    private static readonly string LevelsDir =
-        System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "NetFix", "levels");
-
-    private static readonly string OsuLevelsDir =
-        System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "NetFix", "osu_levels");
-
-    private static readonly string BuiltInTracksDir =
-        System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Tracks");
-
-    private Border? _gameOverlayPanel = null;
-    private bool _gameOverlayActive = false;
-
-    private UIElement? _oszReturnView = null;
-
-    private DispatcherTimer? _countdownTimer = null;
-
-    private List<NoteEntry>? _lastGameNotes = null;
-    private string? _lastGameMp3Path = null;
-    private string? _lastGameTitle = null;
-    private double _lastGameBpm = 0;
-    private string? _pendingOszPath;
-
-    private ICollectionView? _userTracksView;
-    private ICollectionView? _osuTracksView;
-    private string _userSearchText = string.Empty;
-    private bool _isEntranceAnimating = false;
-    private string _osuSearchText = string.Empty;
-    private string _statsSearchText = string.Empty;
+    private bool _isEntranceAnimating;
     private bool _wasClosedToTray = false;
     private bool _cloakedForTrayStart;
     private bool _firstShowAfterTrayStart;
 
     private bool StartsHiddenInTray =>
-        _settings.StartMinimizedToTray && Environment.GetCommandLineArgs().Contains("--autostart");
+        Environment.GetCommandLineArgs().Contains("--autostart") &&
+        (_settings.StartMinimizedToTray || !_settings.AutostartApp && _settings.EnableVpn && _settings.AutostartVpn);
 
     private bool _settingsLoaded;
     private bool? _lastZapretActive = null;
@@ -307,17 +226,7 @@ public partial class MainWindow : Window
     private ModEntry? _pendingToggleMod;
     private DragAdorner? _currentDragAdorner;
 
-    private DispatcherTimer _netTimer = null!;
     private DispatcherTimer _pingTimer = null!;
-    private long _lastBytesReceived = 0;
-    private long _lastBytesSent = 0;
-    private bool _speedTestDone = false;
-
-    private readonly List<double> _dlSamples = new();
-    private readonly List<double> _ulSamples = new();
-    private double _finalDownloadMbps = 0;
-    private double _finalUploadMbps = 0;
-
     private DispatcherTimer _auroraTimer = null!;
     private double _t = 0;
     private double _splitProgress = 0;
@@ -338,6 +247,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SettingsAppVersionText.Text = $"Nespamfix {AppVersion.Current}";
+        VersionsAppNumber.Text = AppVersion.Current;
         SoundService.Initialize(_settings.UiSoundsEnabled, _settings.UiSoundsVolume, _settings.UiSoundPack, _settings.UiSoundChoices);
         SoundService.PanelsSwoosh = _settings.UiPanelsSwoosh;
         SoundService.MuteClick(FixBtn);
@@ -347,7 +258,6 @@ public partial class MainWindow : Window
         ContentRendered += (_, _) => _ = PrewarmPanelsAsync();
         TrackDialogSounds();
         TrackHeaderTabs();
-        InitGameScreens();
         InitSearchHighlights();
 
         if (StartsHiddenInTray)
@@ -365,6 +275,7 @@ public partial class MainWindow : Window
         _auroraTimer.Interval = TimeSpan.FromMilliseconds(33);
         _auroraTimer.Tick += (s, e) =>
         {
+            if (HomeCovered) return;
             if (_settings.MaxPerformance || AuroraLayer.Visibility != Visibility.Visible)
             {
                 _auroraTimer.Stop();
@@ -440,6 +351,12 @@ public partial class MainWindow : Window
         UpdateSelectedConfigDisplay();
         PreviewKeyDown += (_, args) => { if (TryCloseLogDrawerByEscape(args.Key)) args.Handled = true; };
         _settingsLoaded = true;
+        UpgradeAutostartTask();
+        InitNetworkMonitor();
+        await CheckStartupConflictsAsync();
+        await CheckTgProxyConflictsAsync();
+        if (_settings.EnableVpn)
+            _ = VpnDetails.UpdateNativeBypassAsync(true);
 
         UseTgWsCB.Checked += (_, _) => AnimateExpander(TgWsSilentSub, true, animate: true);
         UseTgWsCB.Unchecked += (_, _) => AnimateExpander(TgWsSilentSub, false, animate: true);
@@ -480,8 +397,6 @@ public partial class MainWindow : Window
             CheckInitialServiceState();
             if (!_settings.MaxPerformance) _ = CheckConflictingProgramsAsync();
             _ = Task.Run(ZapretExtraDomains.EnsureTelegramLinksForZapret2);
-            UpgradeAutostartTask();
-
             InitializeVersionFiles();
 
             if (_settings.AutoUpdates)
@@ -489,14 +404,16 @@ public partial class MainWindow : Window
                 CheckForUpdatesBackgroundAsync();
             }
         }
-        InitNetworkMonitor();
+
 
         if (_settings.AutoEacBypass)
         {
             AntiCheatBypassService.StartWatcher(OnAntiCheatDetected);
         }
 
-        HandOverTgWsProxyAutostart();
+        if (SettingsService.IsOnboarded && _settings.EnableVpn && _settings.AutostartVpn &&
+            Environment.GetCommandLineArgs().Contains("--autostart"))
+            _ = VpnDetails.StartOnWindowsLaunchAsync();
         if (_settings.AutostartTgWsProxy
             && _settings.EnableTgWsProxy
             && !string.IsNullOrEmpty(_settings.TgWsProxyPath)
@@ -522,7 +439,6 @@ public partial class MainWindow : Window
             _firstShowAfterTrayStart = true;
             _auroraTimer?.Stop();
             _monitorTimer?.Stop();
-            _netTimer?.Stop();
             _pingTimer?.Stop();
         }
         else if (Environment.GetCommandLineArgs().Contains("--autostart"))
@@ -591,7 +507,7 @@ public partial class MainWindow : Window
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
             Visible = true,
-            Text = "NetFix"
+            Text = ForkIdentity.AppName
         };
 
         _trayIcon.MouseClick += (_, e) =>
@@ -668,7 +584,6 @@ public partial class MainWindow : Window
                 Dispatcher.Invoke(() =>
                 {
                     _monitorTimer?.Start();
-                    _netTimer?.Start();
                     _pingTimer?.Start();
                 });
             });
@@ -714,7 +629,6 @@ public partial class MainWindow : Window
             Dispatcher.Invoke(() =>
             {
                 _monitorTimer?.Start();
-                _netTimer?.Start();
                 _pingTimer?.Start();
             });
         });
@@ -725,8 +639,34 @@ public partial class MainWindow : Window
         _auroraTimer?.Start();
     }
 
-    private void ExitApp()
+    private bool _exitInProgress;
+
+    private async void ExitApp(bool restart = false)
     {
+        if (_exitInProgress || VpnDetails.ReviewingDisconnect) return;
+        _exitInProgress = true;
+        try
+        {
+            if ((VpnDetails.WantsConnection || VpnDetails.IsArmed || VpnDetails.ConnectionPhase.Length > 0) &&
+                !await VpnDetails.RequestDisconnectAsync())
+            {
+                _exitInProgress = false;
+                return;
+            }
+            IsEnabled = false;
+            if (restart && Environment.ProcessPath is { Length: > 0 } path)
+                Process.Start(new ProcessStartInfo(path, "--restarted") { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            _exitInProgress = false;
+            IsEnabled = true;
+            await VpnDetails.RefreshProtectionAsync(ex.Message);
+            ShowNotification("Не удалось завершить работу", ex.Message, isError: true);
+            return;
+        }
+
+        _forceClose = true;
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         System.Windows.Application.Current.Shutdown();
@@ -745,13 +685,6 @@ public partial class MainWindow : Window
         {
             AppendLog($"TgWsProxy не запущен при старте: {ex.Message}", "error");
         }
-    }
-
-    private void HandOverTgWsProxyAutostart()
-    {
-        if (!_settings.AutostartTgWsProxy || !_settings.EnableTgWsProxy || !_settings.AutostartApp) return;
-        if (TgWsProxySettingsService.RemoveOwnAutostart())
-            AppendLog("TgWsProxy: его собственный автозапуск выключен, теперь его запускает NetFix. Так он не запустится дважды и не покажет окно «уже запущен».");
     }
 
     private async Task ActivateTgWsProxyAsync()
@@ -781,44 +714,10 @@ public partial class MainWindow : Window
     {
         try
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string configPath = Path.Combine(appData, "TgWsProxy", "config.json");
-
-            if (File.Exists(configPath))
-            {
-                string json = File.ReadAllText(configPath);
-                string? host = ExtractJsonValue(json, "host");
-                string? port = ExtractJsonValue(json, "port");
-                string? secret = ExtractJsonValue(json, "secret");
-
-                if (!string.IsNullOrEmpty(host) && !string.IsNullOrEmpty(port) && !string.IsNullOrEmpty(secret))
-                {
-                    string linkHost = host == "0.0.0.0" ? "127.0.0.1" : host;
-                    return $"tg://proxy?server={linkHost}&port={port}&secret=dd{secret}";
-                }
-            }
-
-            return null;
+            var cfg = TgProxyConfig.Read(TgWsProxySettingsService.PathFor(_settings.TgWsProxyPath)).Values;
+            return TgProxyConfig.TelegramUrl(cfg);
         }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private string? ExtractJsonValue(string json, string key)
-    {
-        try
-        {
-            string pattern = $"\"{key}\"\\s*:\\s*\"?([^,\"}}]+)\"?";
-            var match = System.Text.RegularExpressions.Regex.Match(json, pattern);
-            if (match.Success)
-            {
-                return match.Groups[1].Value.Trim();
-            }
-        }
-        catch { }
-        return null;
+        catch { return null; }
     }
 
     private void ClickTrayIconByProcess(string processName)
@@ -862,28 +761,39 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void ServicesBtn_Click(object s, RoutedEventArgs e)
-    {
-        StopGame();
-        StopEditorRecording();
+    private void ServicesBtn_Click(object s, RoutedEventArgs e) =>
+        AnimateServicesPanel(true, refresh: true);
 
+    private async Task RefreshOpenServicesAsync()
+    {
+        if (!_servicesOpen || _vpnPageOpen) return;
         UpdateSelectedConfigDisplay();
         UpdateServicesDnsValue();
-
-        AnimateServicesPanel(true);
-
+        _ = VpnDetails.RefreshProtectionAsync();
         await UpdateVersionStatusAsync();
     }
 
-    private void CloseServicesPanel()
+    private bool CloseServicesPanel(bool immediately = false)
     {
+        if (!_servicesOpen && ServicesLayer.Visibility != Visibility.Visible) return true;
+        if (VpnServicesView.Visibility == Visibility.Visible && !VpnDetails.CommitSettings()) return false;
         ResetBackupTransientState();
         ResetDnsTransientState();
-        AnimateServicesPanel(false);
+        AnimateServicesPanel(false, immediately);
+        return true;
     }
 
     private void ResetServicesPanelViews()
     {
+        ResetVpnPanelExpansion();
+        ServicesPanel.Width = ServicesPanelWidth;
+        _vpnPageOpen = false;
+        MainServicesView.Visibility = Visibility.Visible;
+        HideServiceSubViews();
+        VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
+        VpnViewTrans.X = ServicesPanelWidth;
+        VpnServicesView.Visibility = Visibility.Collapsed;
+        VpnDetails.ResetPage();
         HeaderDnsView.Visibility = Visibility.Collapsed;
         ResetDnsTransientState();
         HeaderExtraFeaturesView.Visibility = Visibility.Collapsed;
@@ -955,7 +865,7 @@ public partial class MainWindow : Window
                     ShowFullScanRequiredNotification(
                         "Конфиги Zapret не найдены",
                         "Приложение не смогло обнаружить рабочие конфиги для Zapret.\n\n" +
-                        "Сначала пройдите полное сканирование, чтобы NetFix нашёл доступные конфиги и подготовил запуск сервиса.");
+                        "Сначала пройдите полное сканирование, чтобы Nespamfix нашёл доступные конфиги и подготовил запуск сервиса.");
                     _zapretToggleFails = 0;
                     return;
                 }
@@ -968,18 +878,17 @@ public partial class MainWindow : Window
                 }
 
                 AppendLog($"Запускаю Zapret ({cache.GetDisplayName(cache.CurrentConfig)})…", "info");
-                if (!await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig))
-                    AppendLog(ZapretConfigService.LastApplyError ?? "Не удалось запустить Zapret", "error");
+                startFailed = !await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig);
             }
             else
             {
-                UiLog($"Zapret: путь не service.bat, запускаю файл напрямую");
-                Process.Start(new ProcessStartInfo(_settings.ZapretPath) { UseShellExecute = true });
-                await Task.Delay(2000);
+                AppendLog("Выберите service.bat из папки Nespamfix.", "warn");
+                return;
             }
 
-            startFailed = !ZapretServiceController.IsWinwsRunning();
-            AppendLog(startFailed ? AdminRights.ZapretStartFailedText : "Zapret запущен", startFailed ? "error" : "ok");
+            startFailed |= !ZapretServiceController.IsWinwsRunning();
+            AppendLog(startFailed ? ZapretConfigService.LastApplyError ?? AdminRights.ZapretStartFailedText : "Zapret запущен",
+                startFailed ? "error" : "ok");
             UiLog($"Zapret: проверка после запуска: winws {(startFailed ? "НЕ запущен" : "запущен")}, неудач подряд={_zapretToggleFails + (startFailed ? 1 : 0)}");
             if (!startFailed)
             {
@@ -1023,7 +932,7 @@ public partial class MainWindow : Window
             if (st.TgWsProxyRunning)
             {
                 AppendLog("Выключаю TgWsProxy…", "info");
-                foreach (var p in Process.GetProcessesByName("TgWsProxy"))
+                foreach (var p in ForkIdentity.OwnedProcesses("TgWsProxy"))
                 {
                     try
                     {
@@ -1060,9 +969,18 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (TgWsProxySettingsService.IsRunning())
+            {
+                await CheckTgProxyConflictsAsync();
+                if (TgWsProxySettingsService.IsRunning())
+                {
+                    AppendLog("Работает другая копия TgWsProxy. Повторный запуск отменён.", "warn");
+                    return;
+                }
+            }
             UiLog($"TgWsProxy: запускаю «{_settings.TgWsProxyPath}»");
             AppendLog("Запускаю TgWsProxy…", "info");
-            UserLauncher.Open(_settings.TgWsProxyPath);
+            using var proxy = ForkIdentity.LaunchPortableProxy(_settings.TgWsProxyPath);
             await ActivateTgWsProxyAsync();
             AppendLog("TgWsProxy запущен", "ok");
         }
@@ -1166,6 +1084,8 @@ public partial class MainWindow : Window
         UpdateSelectedConfigDisplay();
         if (running && !_servicesZapretRunning) _servicesError = false;
         if (running) SetRepairAttention(false);
+        else if (ExtraRestartNoticeBorder.Visibility == Visibility.Visible && ExtraRestartNoticeBorder.Tag is not "closing")
+            ClearAppliedZapretChanges();
         _servicesZapretRunning = running;
         UpdateServicesCard();
     }
@@ -1224,8 +1144,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ShowConfigWindow(bool testMode, Action<Views.ZapretConfigWindow>? onClosed = null)
+    private void ShowConfigWindow(bool testMode, Action<Views.ZapretConfigWindow>? onClosed = null, string? selectedConfig = null)
     {
+        if (_experimentalStrategyCancellation is not null) return;
         if (_configWindow is not null && _configWindow.IsVisible && !Controls.WindowEnter.IsLeaving(_configWindow))
         {
             _configWindow.Activate();
@@ -1240,7 +1161,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(_settings.ZapretPath) || !File.Exists(_settings.ZapretPath))
             return;
 
-        var w = new Views.ZapretConfigWindow(_settings.ZapretPath, testMode);
+        var w = new Views.ZapretConfigWindow(_settings.ZapretPath, testMode, selectedConfig);
         _configWindow = w;
         w.Owner = this;
         w.Closed += (_, _) =>
@@ -1248,18 +1169,30 @@ public partial class MainWindow : Window
             if (ReferenceEquals(_configWindow, w)) _configWindow = null;
             else if (_configWindow is not null) return;
             UpdateDiscordSection();
+            if (w.ConfigWasApplied)
+            {
+                ClearAppliedZapretChanges();
+                UpdateSteamUi(SteamRules.GetMode(GetZapretDirectoryPath()));
+                UpdateGameFilterUi(ZapretOptionsService.GetGameFilterMode(GetZapretDirectoryPath()));
+                UpdateSelectedConfigDisplay();
+                UpdateActiveApps();
+                var applied = ZapretConfigService.LoadCache();
+                if (applied is not null && !string.IsNullOrEmpty(applied.CurrentConfig))
+                    AppendLog($"Стратегия изменена: {applied.GetDisplayName(applied.CurrentConfig)}", "ok");
+            }
             onClosed?.Invoke(w);
             if (!w.ConfigWasApplied && w.ConfigToRestore is { Length: > 0 } previous)
-                _ = RestoreZapretAfterTestAsync(previous);
+                _ = RestoreZapretAfterTestAsync(previous, w.ServiceRemoval);
         };
         w.Show();
         UpdateDiscordSection();
     }
 
-    private async Task RestoreZapretAfterTestAsync(string configName)
+    private async Task RestoreZapretAfterTestAsync(string configName, Task serviceRemoval)
     {
         try
         {
+            await serviceRemoval;
             await Task.Delay(TimeSpan.FromSeconds(2));
             if (Dispatcher.HasShutdownStarted || _configWindow is not null || IsBypassBusy) return;
             if (ZapretServiceController.IsWinwsRunning()) return;
@@ -1280,7 +1213,7 @@ public partial class MainWindow : Window
         ShowConfigWindow(testMode: true);
     }
 
-    private async void SelectConfigBtn_Click(object s, RoutedEventArgs e)
+    private void SelectConfigBtn_Click(object s, RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(_settings.ZapretPath) || !File.Exists(_settings.ZapretPath))
             return;
@@ -1303,26 +1236,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        ShowConfigWindow(testMode: false, onClosed: async (w) =>
+        ShowConfigWindow(testMode: false, onClosed: w =>
         {
-            UpdateSelectedConfigDisplay();
-
-            if (w.ConfigWasApplied)
-            {
-                var applied = ZapretConfigService.LoadCache();
-                if (applied is not null && !string.IsNullOrEmpty(applied.CurrentConfig))
-                    AppendLog($"Стратегия изменена: {applied.GetDisplayName(applied.CurrentConfig)}", "ok");
-                var status = DiagnosticsEngine.CheckAppStatus();
-                if (!status.ZapretRunning)
-                {
-                    ZapretToggle_Click(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                }
-                else
-                {
-
-                }
-            }
-
+            if (!w.ConfigWasApplied) UpdateSelectedConfigDisplay();
         });
     }
 
@@ -1335,8 +1251,6 @@ public partial class MainWindow : Window
     private void ModsNavBtn_Click(object s, RoutedEventArgs e)
     {
         StopConnectionAnalysis();
-        StopGame();
-        StopEditorRecording();
         ShowModsPage();
     }
 
@@ -1345,14 +1259,12 @@ public partial class MainWindow : Window
         bool alreadyOpen = ModsPage.IsVisible;
         StopConnectionAnalysis();
         MainPage.Visibility = Visibility.Collapsed;
-        GamePage.Visibility = Visibility.Collapsed;
         FaqPage.Visibility = Visibility.Collapsed;
         DiagPage.Visibility = Visibility.Collapsed;
         ModsPage.Visibility = Visibility.Visible;
 
         ModsNavBtn.Foreground = NetFix.Services.ThemeService.WhiteBrush;
         ServicesBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
-        GameNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         FaqNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         DiagNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
 
@@ -3152,9 +3064,6 @@ public partial class MainWindow : Window
                 return;
             }
 
-            AppendLog($"Запускаю {serviceBat}...", "info");
-            await RunServiceBatAndExitAsync(serviceBat);
-
             var cache = ZapretConfigService.LoadCache();
             var config = cache?.CurrentConfig;
             if (string.IsNullOrEmpty(config))
@@ -3186,34 +3095,6 @@ public partial class MainWindow : Window
             FixServiceBtn.IsEnabled = true;
             _zapretRepairRunning = false;
             EndZapretOperation();
-        }
-    }
-
-    private async Task RunServiceBatAndExitAsync(string serviceBat)
-    {
-        using var proc = Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{serviceBat}\" admin")
-        {
-            UseShellExecute = false,
-            CreateNoWindow = false,
-            RedirectStandardInput = true,
-            WorkingDirectory = Path.GetDirectoryName(serviceBat) ?? ZapretPaths.ActiveRoot
-        });
-        if (proc is null) return;
-
-        await Task.Delay(3000);
-        if (!proc.HasExited)
-            await proc.StandardInput.WriteLineAsync("0");
-
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        try
-        {
-            await proc.WaitForExitAsync(timeout.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            UiLog("Исправить: service.bat не закрылся за 10 с, завершаю");
-            try { proc.Kill(true); }
-            catch (Exception ex) { UiLog($"Исправить: не удалось закрыть service.bat: {ex.Message}"); }
         }
     }
 
@@ -3271,8 +3152,8 @@ public partial class MainWindow : Window
 
     private void UpdateSelectedConfigDisplay()
     {
-        UpdateStrategyCard();
         var cache = ZapretConfigService.LoadCache();
+        SetStrategyCard(cache);
         string? fullConfigName = cache is not null && !string.IsNullOrEmpty(cache.CurrentConfig)
             ? cache.GetDisplayName(cache.CurrentConfig)
             : null;
@@ -3302,8 +3183,11 @@ public partial class MainWindow : Window
         }
     }
 
+    private int _versionStatusId;
+
     private async Task UpdateVersionStatusAsync()
     {
+        int id = ++_versionStatusId;
         AppendLog(UpdateSearchText, activityOnly: true, updateSearch: true);
         try
         {
@@ -3321,8 +3205,15 @@ public partial class MainWindow : Window
             TgWsProxyVersionIcon.Visibility = Visibility.Collapsed;
 
             var versionInfo = await GetDetailedVersionInfoAsync();
-            ApplyServicesVersionInfo(false, versionInfo.zapretCurrent, versionInfo.zapretNeedsUpdate, versionInfo.zapretLatest,
-                versionInfo.tgWsProxyCurrent, versionInfo.tgWsProxyNeedsUpdate, versionInfo.tgWsProxyLatest);
+            if (id != _versionStatusId)
+            {
+                AppendLog("Проверка компонентов завершена", activityOnly: true, updateSearch: false);
+                return;
+            }
+            bool unavailable = (versionInfo.zapretCurrent.Length > 0 && versionInfo.zapretLatest.Length == 0) ||
+                               (versionInfo.tgWsProxyCurrent.Length > 0 && versionInfo.tgWsProxyLatest.Length == 0);
+            ApplyServicesVersionInfo(unavailable, versionInfo.zapretCurrent, versionInfo.zapretNeedsUpdate,
+                versionInfo.tgWsProxyCurrent, versionInfo.tgWsProxyNeedsUpdate);
 
             if (versionInfo.allUpToDate)
             {
@@ -3390,10 +3281,11 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppendLog("Не удалось проверить обновления компонентов", "warn", activityOnly: true, updateSearch: false);
+            if (id != _versionStatusId) return;
             VersionStatusIcon.Data = Geometry.Parse("M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z");
             VersionStatusIcon.Fill = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
             VersionStatusTitle.Text = "Не удалось проверить";
-            ApplyServicesVersionInfo(true, "", false, "", "", false, "");
+            ApplyServicesVersionInfo(true, "", false, "", false);
             VersionStatusTitle.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
 
             ZapretVersionText.Text = "-";
@@ -3726,9 +3618,9 @@ public partial class MainWindow : Window
         TaskCompletionSource<FallbackDialogResult> tcs = new();
         string title = hasInternet ? "GitHub недоступен" : "Нет подключения к интернету";
         string status = hasInternet
-            ? $"NetFix не может подключиться к GitHub, чтобы скачать {componentName} напрямую. Возможно, это временная блокировка или проблема сети."
+            ? $"Nespamfix не может подключиться к GitHub, чтобы скачать {componentName} напрямую. Возможно, это временная блокировка или проблема сети."
             : "Нет подключения к интернету. Проверьте сетевое подключение.";
-        string message = $"{status}\n\nМожно установить резервную копию: она хранится внутри NetFix, но может быть не самой свежей (версия {version}, актуальна на {date}).";
+        string message = $"{status}\n\nМожно установить резервную копию: она хранится внутри Nespamfix, но может быть не самой свежей (версия {version}, актуальна на {date}).";
         Dispatcher.Invoke(() => ShowDialogCard(
             title,
             message,
@@ -3785,11 +3677,9 @@ public partial class MainWindow : Window
     private void PerformCloseToTray()
     {
         _wasClosedToTray = true;
-        StopGameSessionsForTray();
         StopConnectionAnalysis();
         _auroraTimer?.Stop();
         _monitorTimer?.Stop();
-        _netTimer?.Stop();
         _pingTimer?.Stop();
 
         if (MainPage != null && MainPage.Visibility == Visibility.Visible && SettingsService.IsOnboarded)
@@ -3828,11 +3718,7 @@ public partial class MainWindow : Window
         ShowZapretWizard();
     }
 
-    public void ForceExit()
-    {
-        _forceClose = true;
-        System.Windows.Application.Current.Shutdown();
-    }
+    public void ForceExit() => ExitApp();
 
     private void FadeIn()
     {
@@ -3844,6 +3730,38 @@ public partial class MainWindow : Window
         if (e.ButtonState == MouseButtonState.Pressed) DragMove();
     }
 
+    private void HomeLogoButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ModsPage.IsVisible && ModsFileEditorScreen.IsVisible && FileEditorDirty)
+        {
+            ConfirmLeaveEditorFile(() =>
+            {
+                ResetEditorFile();
+                ShowMainScreen();
+            });
+            return;
+        }
+
+        ShowMainScreen();
+    }
+
+    private void ShowMainScreen()
+    {
+        if (!CloseServicesPanel(immediately: true)) return;
+        AnimateSettings(false, immediately: true);
+        SetLogDrawerOpen(false);
+        StopConnectionAnalysis();
+
+        bool wasVisible = MainPage.IsVisible;
+        ModsPage.Visibility = Visibility.Collapsed;
+        FaqPage.Visibility = Visibility.Collapsed;
+        DiagPage.Visibility = Visibility.Collapsed;
+        MainPage.Visibility = Visibility.Visible;
+        foreach (var button in HeaderTabs()) button.SetResourceReference(ForegroundProperty, "Nb_FFA1A1AA");
+        QueueHeaderTabsUpdate();
+        if (!wasVisible) PlayEnterAnimation(MainPage, 0, 0.26);
+    }
+
     private void MinBtn_Click(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void CloseBtn_Click(object s, RoutedEventArgs e)
@@ -3853,137 +3771,9 @@ public partial class MainWindow : Window
 
     private void DiagNavBtn_Click(object s, RoutedEventArgs e)
     {
-        StopGame();
-        StopEditorRecording();
 
         ShowDiagnosticsTab();
     }
-
-    private void GameNavBtn_Click(object s, RoutedEventArgs e)
-    {
-        if (GamePage.Visibility == Visibility.Visible)
-        {
-            if (GamePlayView.Visibility == Visibility.Visible)
-            {
-                StopGame();
-                ShowGameView(GameMenuView);
-                return;
-            }
-            if (GameEditorView.Visibility == Visibility.Visible) StopEditorRecording();
-            if (GameMenuView.Visibility != Visibility.Visible) ShowGameView(GameMenuView);
-            return;
-        }
-
-        StopConnectionAnalysis();
-        StopGame();
-        StopEditorRecording();
-
-        ShowGameView(GameMenuView);
-        MainPage.Visibility = Visibility.Collapsed;
-        FaqPage.Visibility = Visibility.Collapsed;
-        DiagPage.Visibility = Visibility.Collapsed;
-        ModsPage.Visibility = Visibility.Collapsed;
-        GamePage.Visibility = Visibility.Visible;
-
-        GameNavBtn.Foreground = NetFix.Services.ThemeService.WhiteBrush;
-        ServicesBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
-        FaqNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
-        DiagNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
-        ModsNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
-
-        LoadUserLevels();
-    }
-
-    private void GameBackBtn_Click(object s, RoutedEventArgs e)
-    {
-        _previewPlayer.Stop();
-        _previewPlaying = false;
-
-        if (OszDifficultyView.Visibility == Visibility.Visible)
-        {
-            _pendingOszPath = null;
-            ShowGameView(_oszReturnView ?? GameTrackSelectView);
-            return;
-        }
-
-        if (GameStatsDetailView.Visibility == Visibility.Visible)
-        {
-            GameStatsDetailView.Visibility = Visibility.Collapsed;
-            GameStatsView.Visibility = Visibility.Visible;
-            GameStatsView.Focus();
-            return;
-        }
-        if (GameStatsView.Visibility == Visibility.Visible)
-        {
-            ShowGameView(GameMenuView);
-            return;
-        }
-
-        if (GameSettingsView.Visibility == Visibility.Visible)
-        {
-            _listeningLane = -1;
-            ShowGameView(GameMenuView);
-            return;
-        }
-
-        if (_gameOverlayActive)
-        {
-            _gameOverlayActive = false;
-            StopGame();
-            GamePage.Visibility = Visibility.Collapsed;
-            Panel.SetZIndex(GamePage, 0);
-            GamePage.Opacity = 1;
-            GamePage.Background = Brushes.Transparent;
-
-            MainPage.Effect = null;
-            MainPage.Opacity = 1.0;
-
-            ServicesBtn.IsEnabled = true;
-            GameNavBtn.IsEnabled = true;
-            FaqNavBtn.IsEnabled = true;
-            DiagNavBtn.IsEnabled = true;
-            SettingsBtn.IsEnabled = true;
-            ModsNavBtn.IsEnabled = true;
-
-            return;
-        }
-
-        if (GameEditorView.Visibility == Visibility.Visible)
-        {
-            StopEditorRecording();
-            ShowGameView(GameMenuView);
-            return;
-        }
-
-        if (GameTrackSelectView.Visibility == Visibility.Visible)
-        {
-            ShowGameView(GameMenuView);
-            return;
-        }
-
-        if (OsuModeView.Visibility == Visibility.Visible)
-        {
-            ShowGameView(GameTrackSelectView);
-            return;
-        }
-
-        if (GamePlayView.Visibility == Visibility.Visible)
-        {
-            StopGame();
-            ShowGameView(_gameReturnView ?? GameTrackSelectView);
-            return;
-        }
-
-        if (GameMenuView.Visibility == Visibility.Visible)
-        {
-            GamePage.Visibility = Visibility.Collapsed;
-            MainPage.Visibility = Visibility.Visible;
-            GameNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
-            PlayEnterAnimation(MainPage, 0, 0.26);
-            return;
-        }
-    }
-
 
     private void BackBtn_Click(object s, RoutedEventArgs e)
     {
@@ -4071,7 +3861,7 @@ public partial class MainWindow : Window
         _monitorTimer = new DispatcherTimer { Interval = StatusInterval };
         _monitorTimer.Tick += (_, _) =>
         {
-            RefreshServiceStatus();
+            RefreshServiceStatus(allowRecent: true);
             if (++_monitorTickCount % NetworkCheckEveryTicks == 0)
                 RefreshNetworkStatus();
         };
@@ -4085,12 +3875,12 @@ public partial class MainWindow : Window
         RefreshNetworkStatus();
     }
 
-    private void RefreshServiceStatus()
+    private void RefreshServiceStatus(bool allowRecent = false)
     {
         int requestId = Interlocked.Increment(ref _statusRequestCounter);
         Task.Run(() =>
         {
-            var st = DiagnosticsEngine.CheckAppStatus();
+            var st = DiagnosticsEngine.ReadAppStatus(allowRecent);
 
             Dispatcher.Invoke(() =>
             {
@@ -4113,7 +3903,7 @@ public partial class MainWindow : Window
                 else
                     UiLog($"Таймер статуса: TgWsProxy не трогаю, идёт операция (busy={_tgWsBusy}), факт: {(st.TgWsProxyRunning ? "запущен" : "не запущен")}");
 
-                if (!_isInGame && !_discord.IsScanning)
+                if (!_discord.IsScanning)
                     _discord.SetAllGood(st.ZapretRunning, st.TgWsProxyRunning);
 
                 bool allEnabledRunning = AllEnabledServicesRunning(st);
@@ -4153,13 +3943,15 @@ public partial class MainWindow : Window
             try
             {
                 bool vpn = DiagnosticsEngine.DetectVpn(out string vpnAdapter);
+                Dispatcher.Invoke(() =>
+                {
+                    _detectedVpnAdapter = vpn ? vpnAdapter : "";
+                    UpdateVpnIndicator();
+                });
                 bool netOk = ConfirmNetworkState(await DiagnosticsEngine.CheckInternetAsync() || _settings.ForceNetworkOk);
 
                 Dispatcher.Invoke(() =>
                 {
-                    VpnDot.Fill = vpn ? StatusRunningBrush : StatusStoppedBrush;
-                    VpnAdapterTipText.Text = vpn ? $"Сейчас трафик идёт через адаптер «{vpnAdapter}»." : "";
-                    VpnAdapterTipText.Visibility = vpn ? Visibility.Visible : Visibility.Collapsed;
                     NetDot.Fill = netOk ? StatusRunningBrush : NetworkErrorBrush;
                     NetLbl.Text = netOk ? "Сеть" : "Нет сети";
                     NetLbl.Foreground = netOk ? StatusStoppedBrush : NetworkErrorBrush;
@@ -4232,7 +4024,7 @@ public partial class MainWindow : Window
                           "Добрый вечер";
 
         await Task.Delay(d);
-        AppendLog($"{greeting}! Добро пожаловать в NetFix", "final");
+        AppendLog($"{greeting}! Добро пожаловать в Nespamfix", "final");
         await Task.Delay(d);
         AppendLog("Инициализация компонентов системы...", "info");
         await Task.Delay(d);
@@ -4457,37 +4249,6 @@ public partial class MainWindow : Window
 
     private void ClearLog_Click(object s, RoutedEventArgs e) => LogBox.Document.Blocks.Clear();
 
-    private void ShowPlayWhileScanDialog()
-    {
-        if (!_settings.ShowGameOfferDialog) return;
-
-        var dontShowAgainRow = CreateDialogSwitch("Больше не показывать", !_settings.ShowGameOfferDialog, out var dontShowAgain);
-        void SaveChoice()
-        {
-            if (dontShowAgain.IsChecked == true)
-            {
-                _settings.ShowGameOfferDialog = false;
-                SettingsService.Save(_settings);
-            }
-            ShowGameOfferCB.IsChecked = _settings.ShowGameOfferDialog;
-        }
-        ShowDialogCard(
-            "Скучно ждать?",
-            "Проверка займёт время. Хотите сыграть, пока она идёт?",
-            "LucideGamepad2",
-            DialogTone.Normal,
-            "Поиграть",
-            () =>
-            {
-                SaveChoice();
-                ShowGameOverlay();
-            },
-            "Нет",
-            SaveChoice,
-            extra: dontShowAgainRow,
-            onDismiss: () => { });
-    }
-
     private void CopyLog_Click(object s, RoutedEventArgs e)
     {
         var textRange = new System.Windows.Documents.TextRange(LogBox.Document.ContentStart, LogBox.Document.ContentEnd);
@@ -4514,7 +4275,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        ShowPlayWhileScanDialog();
 
         if (!_settings.EnableZapret && !_settings.EnableTgWsProxy)
         {
@@ -4933,10 +4693,9 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                    string tgwsProcess = System.IO.Path.GetFileNameWithoutExtension(_settings.TgWsProxyPath);
-                    UserLauncher.Open(_settings.TgWsProxyPath);
-                    await UserLauncher.WaitForProcessAsync(tgwsProcess, TimeSpan.FromSeconds(3));
-                    tgwsOk = Process.GetProcessesByName(tgwsProcess).Length > 0 || DiagnosticsEngine.CheckAppStatus().TgWsProxyRunning;
+                    using var proxy = ForkIdentity.LaunchPortableProxy(_settings.TgWsProxyPath);
+                    await UserLauncher.WaitForProcessAsync(Path.GetFileNameWithoutExtension(_settings.TgWsProxyPath), TimeSpan.FromSeconds(3));
+                    tgwsOk = DiagnosticsEngine.CheckAppStatus().TgWsProxyRunning;
                     AppendLog(tgwsOk ? "TgWsProxy запущен" : "TgWsProxy не запустился. Возможно, его заблокировал антивирус", tgwsOk ? "ok" : "error");
                 }
                 catch (Exception ex) { AppendLog($"Не удалось запустить TgWsProxy: {ex.Message}", "error"); }
@@ -5117,6 +4876,7 @@ public partial class MainWindow : Window
                 PlayErrorRing();
             }
         });
+        if (success) await CheckTgProxyConflictsAsync();
     }
 
     private void PlaySuccessRing()
@@ -5535,8 +5295,10 @@ public partial class MainWindow : Window
     {
         _settingsLoaded = false;
         ZapretBox.Text   = _settings.ZapretPath;
+        TgProxyConflicts.Configure(_settings.TgWsProxyPath);
         TgWsBox.Text     = _settings.TgWsProxyPath;
         AutoTgWsCB.IsChecked    = _settings.AutostartTgWsProxy;
+        AutoVpnCB.IsChecked = _settings.AutostartVpn;
         AutoAppCB.IsChecked     = _settings.AutostartApp;
         StartMinimizedCB.IsChecked = _settings.StartMinimizedToTray;
         SetStartMinimizedVisible(AutoAppCB.IsChecked == true, animate: false);
@@ -5547,6 +5309,7 @@ public partial class MainWindow : Window
         AutoUpdatesCB.IsChecked     = _settings.AutoUpdates;
         UseZapretCB.IsChecked = _settings.EnableZapret;
         UseTgWsCB.IsChecked = _settings.EnableTgWsProxy;
+        UseVpnCB.IsChecked = _settings.EnableVpn;
         TgWsSilentCB.IsChecked = _settings.TgWsProxySilentStart;
         AnimateExpander(TgWsSilentSub, UseTgWsCB.IsChecked == true, animate: false);
         AutoEacBypassCB.IsChecked = _settings.AutoEacBypass;
@@ -5559,11 +5322,9 @@ public partial class MainWindow : Window
         MouseTrailCB.IsChecked = _settings.MouseTrail;
         NewYearCB.IsChecked = _settings.NewYearAtmosphere;
         StartNewYearRowEffect();
-        UpdateEditorModeVisual();
         ApplyPerformanceModes();
         ApplyAutoRepair();
         StartProgramTriggerWatcher();
-        ShowGameOfferCB.IsChecked   = _settings.ShowGameOfferDialog;
         ShowServiceReminderCB.IsChecked = _settings.ShowLongCheckDialog;
         ShowActivityFeedCB.IsChecked = _settings.ShowActivityFeed;
         UiSoundsCB.IsChecked = _settings.UiSoundsEnabled;
@@ -5571,13 +5332,6 @@ public partial class MainWindow : Window
         QuickLaunchTitleBox.Text = _settings.QuickLaunchTitle;
         QuickLaunchTargetBox.Text = _settings.QuickLaunchTarget;
         UpdateFixModeVisual(_settings.Mode);
-        ComboEffectCB.IsChecked = _settings.DisableComboEffect;
-        VolumeSlider.Value = _settings.GameVolume;
-        double linear = Math.Pow(_settings.GameVolume, 3);
-        _editorPlayer.Volume = linear;
-        _previewPlayer.Volume = linear;
-        if (VolumePercent != null)
-            VolumePercent.Text = $"{(int)(_settings.GameVolume * 100)}%";
         RememberSizeCB.IsChecked = _settings.RememberWindowSize;
         ForceNetOkCB.IsChecked = _settings.ForceNetworkOk;
         AdvancedSettingsCB.IsChecked = _settings.ShowAdvancedSettings;
@@ -5586,7 +5340,6 @@ public partial class MainWindow : Window
         QuickDnsTrayCB.IsChecked = _settings.QuickDnsInTray;
         ZapretBootCB.IsChecked = !_settings.SkipZapretOnBoot;
         UpdateSettingsAboutTexts();
-        LoadKeyLabels();
         _settingsLoaded = true;
     }
 
@@ -5595,12 +5348,12 @@ public partial class MainWindow : Window
         _settings.ZapretPath       = ZapretBox.Text.Trim();
         _settings.TgWsProxyPath    = TgWsBox.Text.Trim();
         _settings.AutostartTgWsProxy = AutoTgWsCB.IsChecked == true;
-        bool autostartChanged = _settings.AutostartApp != (AutoAppCB.IsChecked == true);
+        bool wasAutostart = _settings.AutostartApp || _settings.EnableVpn && _settings.AutostartVpn;
         _settings.AutostartApp     = AutoAppCB.IsChecked == true;
-        HandOverTgWsProxyAutostart();
+        _settings.EnableVpn = UseVpnCB.IsChecked == true;
+        _settings.AutostartVpn = AutoVpnCB.IsChecked == true;
         _settings.StartMinimizedToTray = StartMinimizedCB.IsChecked == true;
         _settings.AutoUpdates      = AutoUpdatesCB.IsChecked == true;
-        _settings.ShowGameOfferDialog  = ShowGameOfferCB.IsChecked == true;
         _settings.ShowLongCheckDialog  = ShowServiceReminderCB.IsChecked == true;
         _settings.ShowActivityFeed = ShowActivityFeedCB.IsChecked == true;
         _settings.UiSoundsEnabled = UiSoundsCB.IsChecked == true;
@@ -5622,8 +5375,9 @@ public partial class MainWindow : Window
         _settings.QuickDnsInTray = QuickDnsTrayCB.IsChecked == true;
         SettingsService.Save(_settings);
         LoadDnsServers();
-        if (autostartChanged)
-            SetAutostart(_settings.AutostartApp);
+        bool autostart = _settings.AutostartApp || _settings.EnableVpn && _settings.AutostartVpn;
+        if (wasAutostart != autostart)
+            SetAutostart(autostart);
 
         if (_settings.AutoEacBypass)
             AntiCheatBypassService.StartWatcher(OnAntiCheatDetected);
@@ -5710,26 +5464,21 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (!TgWsProxySettingsService.SetNoSecure(value))
-            {
-                _settingsLoaded = false;
-                TgWsNoSecureCB.IsChecked = TgWsProxySettingsService.GetNoSecure();
-                _settingsLoaded = true;
-                AppendLog("TgWsProxy: не удалось изменить настройку TLS. Запустите TgWsProxy хотя бы раз, чтобы появился его файл настроек.", "warn");
-                return;
-            }
-
+            var current = TgProxyConfig.Read(TgWsProxySettingsService.PathFor(_settings.TgWsProxyPath));
+            if (!TgProxyConfig.HasBool(current.Values, "no_secure"))
+                throw new InvalidDataException("Установленная версия TgWsProxy не поддерживает эту настройку.");
+            var next = current.Values.DeepClone().AsObject();
+            next["no_secure"] = value;
+            await SaveTgProxy(current, next, _settings.AutostartTgWsProxy);
             AppendLog(value ? "TgWsProxy: TLS для CF-прокси выключен" : "TgWsProxy: TLS для CF-прокси включён", "ok");
-            if (!TgWsProxySettingsService.IsRunning() || string.IsNullOrEmpty(_settings.TgWsProxyPath) || !File.Exists(_settings.TgWsProxyPath)) return;
-
-            AppendLog("Перезапускаю TgWsProxy, чтобы применить настройку…", activityOnly: true);
-            await KillTgWsProxyProcessesAsync();
-            UserLauncher.Open(_settings.TgWsProxyPath);
-            AppendLog("TgWsProxy перезапущен. Если Telegram не переподключился сам, перезапустите его.", "ok");
         }
         catch (Exception ex)
         {
-            AppendLog($"TgWsProxy: настройка TLS не применилась: {ex.Message}", "error");
+            bool loaded = _settingsLoaded;
+            _settingsLoaded = false;
+            try { TgWsNoSecureCB.IsChecked = TgWsProxySettingsService.GetNoSecure(); }
+            finally { _settingsLoaded = loaded; }
+            AppendLog(ex is InvalidDataException ? ex.Message : "Не удалось изменить TLS. Проверьте путь и настройки TgWsProxy.", "error");
         }
     }
 
@@ -5754,6 +5503,7 @@ public partial class MainWindow : Window
     {
         if (!_settingsLoaded) return;
         _settings.TgWsProxyPath = TgWsBox.Text.Trim();
+        TgProxyConflicts.Configure(_settings.TgWsProxyPath);
         SettingsService.Save(_settings);
     }
 
@@ -5773,53 +5523,6 @@ public partial class MainWindow : Window
         _discord.Disable();
         SettingsService.Save(_settings);
     }
-
-    private void ComboEffectCB_Checked(object sender, RoutedEventArgs e)
-    {
-        if (!_settingsLoaded) return;
-        ShowConfirmDialog(
-            "Отключить комбо-эффект?",
-            "Этот эффект создаёт яркую вспышку при одновременном нажатии трёх любых дорожек, " +
-            "он усиливает эмоциональную отдачу от прохождения и делает игру более зрелищной.\n\n" +
-            "Однако на очень сложных уровнях с высокой плотностью нот визуальный шум может " +
-            "сбивать концентрацию. В таком случае отключение оправдано.",
-            ok =>
-            {
-                if (ok)
-                {
-                    _settings.DisableComboEffect = true;
-                    SettingsService.Save(_settings);
-                }
-                else
-                {
-                    ComboEffectCB.IsChecked = false;
-                }
-            },
-            confirmText: "Отключить",
-            confirmIsDestructive: true);
-    }
-
-    private void ComboEffectCB_Unchecked(object sender, RoutedEventArgs e)
-    {
-        if (!_settingsLoaded) return;
-        _settings.DisableComboEffect = false;
-        SettingsService.Save(_settings);
-    }
-
-    private void VolumeSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (!_settingsLoaded) return;
-
-        double linear = Math.Pow(e.NewValue, 3);
-        _editorPlayer.Volume = linear;
-        _previewPlayer.Volume = linear;
-        _settings.GameVolume = e.NewValue;
-        if (VolumePercent != null)
-            VolumePercent.Text = $"{(int)(e.NewValue * 100)}%";
-        SettingsService.Save(_settings);
-    }
-
-
 
     private string? BrowseExe(string title)
     {
@@ -5865,7 +5568,7 @@ public partial class MainWindow : Window
 
             var cacheFile = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "NetFix", ZapretPaths.ConfigCacheFileName(ZapretPaths.Active));
+                "Nespamfix", ZapretPaths.ConfigCacheFileName(ZapretPaths.Active));
 
             var cacheDir = Path.GetDirectoryName(cacheFile);
             if (!string.IsNullOrEmpty(cacheDir) && !Directory.Exists(cacheDir))
@@ -5923,6 +5626,8 @@ public partial class MainWindow : Window
         OpenUrl("https://github.com/Flowseal/zapret-discord-youtube");
     private void LinkTgWs_Click(object s, RoutedEventArgs e) =>
         OpenUrl("https://github.com/Flowseal/tg-ws-proxy");
+    private void LinkNespamfix_Click(object s, RoutedEventArgs e) =>
+        OpenUrl(ForkIdentity.SourceRepositoryUrl);
     private void LinkNetFix_Click(object s, RoutedEventArgs e) =>
         OpenUrl("https://github.com/rupleide/NetFix");
     private void LinkNetFixMobile_Click(object s, RoutedEventArgs e) =>
@@ -5938,2771 +5643,10 @@ public partial class MainWindow : Window
         } catch { }
     }
 
-    private void PlayMenuBtn_Click(object s, MouseButtonEventArgs e)
-    {
-        ServicesBtn.IsEnabled = false;
-        GameNavBtn.IsEnabled = false;
-        FaqNavBtn.IsEnabled = false;
-        DiagNavBtn.IsEnabled = false;
-        SettingsBtn.IsEnabled = false;
-        ModsNavBtn.IsEnabled = false;
-
-        LoadUserLevels();
-        ShowGameView(GameTrackSelectView);
-
-        ServicesBtn.IsEnabled = true;
-        GameNavBtn.IsEnabled = true;
-        FaqNavBtn.IsEnabled = true;
-        DiagNavBtn.IsEnabled = true;
-        SettingsBtn.IsEnabled = true;
-        ModsNavBtn.IsEnabled = true;
-    }
-
-    private void EditorMenuBtn_Click(object s, MouseButtonEventArgs e)
-    {
-        ShowGameView(GameEditorView);
-    }
-
-    private void UserLevelCard_MouseEnter(object s, System.Windows.Input.MouseEventArgs e)
-    {
-        if (s is Border border)
-            border.Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x2a, 0x2a, 0x2a));
-    }
-
-    private void UserLevelCard_MouseLeave(object s, System.Windows.Input.MouseEventArgs e)
-    {
-        if (s is Border border)
-            border.Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x1e, 0x1e, 0x1e));
-    }
-
-    private void ShowGameView(UIElement view)
-    {
-        GameMenuView.Visibility = Visibility.Collapsed;
-        GameTrackSelectView.Visibility = Visibility.Collapsed;
-        GamePlayView.Visibility = Visibility.Collapsed;
-        GameEditorView.Visibility = Visibility.Collapsed;
-        GameStatsView.Visibility = Visibility.Collapsed;
-        GameStatsDetailView.Visibility = Visibility.Collapsed;
-        OsuModeView.Visibility = Visibility.Collapsed;
-        OszDifficultyView.Visibility = Visibility.Collapsed;
-        GameSettingsView.Visibility = Visibility.Collapsed;
-        _listeningLane = -1;
-        view.Visibility = Visibility.Visible;
-    }
-
-    private void DefaultLevelBtn_Click(object s, MouseButtonEventArgs e)
-    {
-        ShowGameView(GamePlayView);
-        StartDefaultTrack();
-    }
-
-    private void LoadUserLevels()
-    {
-        string[] levelDirs;
-        try
-        {
-            Directory.CreateDirectory(LevelsDir);
-            levelDirs = Directory.GetDirectories(LevelsDir);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Не удалось прочитать папку своих треков: {ex.Message}", "error");
-            levelDirs = [];
-        }
-        var levels = levelDirs
-            .Select(d =>
-            {
-                var notesFile = System.IO.Path.Combine(d, "notes.json");
-                if (!File.Exists(notesFile)) return null;
-                try
-                {
-                    var map = JsonSerializer.Deserialize<NoteMap>(File.ReadAllText(notesFile));
-                    if (map != null)
-                    {
-                        map.LevelDir = d;
-                        if (map.DateAdded == default)
-                            map.DateAdded = Directory.GetCreationTime(d);
-                    }
-                    return map;
-                }
-                catch
-                {
-                    return null;
-                }
-            })
-            .OfType<NoteMap>()
-            .ToList();
-
-        if (levels.Count == 0)
-        {
-            UserLevelsEmpty.Visibility = Visibility.Visible;
-            UserLevelsList.Visibility = Visibility.Collapsed;
-            UserLevelsList.ItemsSource = null;
-            _userTracksView = null;
-        }
-        else
-        {
-            UserLevelsEmpty.Visibility = Visibility.Collapsed;
-            UserLevelsList.Visibility = Visibility.Visible;
-            UserLevelsList.ItemsSource = levels;
-            _userTracksView = CollectionViewSource.GetDefaultView(UserLevelsList.ItemsSource);
-            _userTracksView.Filter = UserTrackFilterPredicate;
-            ApplyUserSorting();
-        }
-
-        LoadBuiltInTracks();
-        RenderTrackSelect();
-    }
-
-    private void LoadBuiltInTracks()
-    {
-        var builtInTracks = GetBuiltInTracks();
-
-        BuiltInTracksList.Children.Clear();
-
-        foreach (var map in builtInTracks)
-        {
-            var card = new Border
-            {
-                Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x17, 0x1b, 0x32)),
-                CornerRadius = new CornerRadius(10),
-                BorderBrush = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x34, 0x3a, 0x78)),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(14),
-                Margin = new Thickness(0, 0, 0, 6),
-                Cursor = Cursors.Hand,
-                Tag = map
-            };
-
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            var iconBorder = new Border
-            {
-                Width = 32, Height = 32,
-                CornerRadius = new CornerRadius(16),
-                Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x20, 0x27, 0x5a)),
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-                VerticalAlignment = System.Windows.VerticalAlignment.Center
-            };
-            iconBorder.Child = new TextBlock
-            {
-                Text = "♪",
-                FontSize = 18,
-                Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x81, 0x8c, 0xf8)),
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                VerticalAlignment = System.Windows.VerticalAlignment.Center
-            };
-
-            var info = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
-            info.Children.Add(new TextBlock
-            {
-                Text = map.Title ?? "Без названия",
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 14,
-                Foreground = NetFix.Services.ThemeService.WhiteBrush,
-                FontWeight = FontWeights.SemiBold
-            });
-            info.Children.Add(new TextBlock
-            {
-                Text = $"{map.Notes?.Count ?? 0} нот · {map.Bpm:0} BPM",
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 11,
-                Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x81, 0x8c, 0xf8))
-            });
-
-            Grid.SetColumn(iconBorder, 0);
-            Grid.SetColumn(info, 1);
-            grid.Children.Add(iconBorder);
-            grid.Children.Add(info);
-            card.Child = grid;
-
-            NetFix.Services.SoundService.Wire(card, UIElement.MouseLeftButtonUpEvent);
-            card.MouseLeftButtonUp += BuiltInTrackCard_Click;
-            card.MouseEnter += (_, _) => card.Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x1e, 0x24, 0x42));
-            card.MouseLeave += (_, _) => card.Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x17, 0x1b, 0x32));
-
-            BuiltInTracksList.Children.Add(card);
-        }
-    }
-
-    private void BuiltInTrackCard_Click(object s, MouseButtonEventArgs e)
-    {
-        if ((s as Border)?.Tag is not NoteMap map) return;
-
-        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "NetFix_Tracks", map.Title ?? "track");
-
-        try
-        {
-            Directory.CreateDirectory(tempDir);
-            using var archive = ZipFile.OpenRead(map.LevelDir!);
-
-            var mp3Entry = archive.Entries.FirstOrDefault(e =>
-                e.Name.Equals(map.TrackFile ?? "track.mp3", StringComparison.OrdinalIgnoreCase) ||
-                e.FullName.EndsWith(map.TrackFile ?? "track.mp3", StringComparison.OrdinalIgnoreCase));
-
-            string? mp3Path = null;
-            if (mp3Entry != null)
-            {
-                mp3Path = System.IO.Path.Combine(tempDir, mp3Entry.Name);
-                mp3Entry.ExtractToFile(mp3Path, overwrite: true);
-            }
-
-            var bpm = map.Bpm > 0 ? map.Bpm : REFERENCE_BPM;
-
-            GamePage.Visibility = Visibility.Visible;
-            ShowGameView(GamePlayView);
-            StartGame(map.Notes, mp3Path, map.Title ?? "NetFix Track", bpm);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Музыка трека «{map.Title}» не распаковалась, играем без неё: {ex.Message}", "warn");
-            var bpm = map.Bpm > 0 ? map.Bpm : REFERENCE_BPM;
-            GamePage.Visibility = Visibility.Visible;
-            ShowGameView(GamePlayView);
-            StartGame(map.Notes, null, map.Title ?? "NetFix Track", bpm);
-        }
-    }
-
-    private List<NoteMap> GetUserLevelMaps()
-    {
-        var result = new List<NoteMap>();
-        if (!Directory.Exists(LevelsDir)) return result;
-        foreach (var dir in Directory.GetDirectories(LevelsDir))
-        {
-            var f = System.IO.Path.Combine(dir, "notes.json");
-            if (!File.Exists(f)) continue;
-            try
-            {
-                var m = JsonSerializer.Deserialize<NoteMap>(File.ReadAllText(f));
-                if (m != null) result.Add(m);
-            }
-            catch { }
-        }
-        return result;
-    }
-
-    private List<NoteMap> GetBuiltInTracks()
-    {
-        var result = new List<NoteMap>();
-        var seenTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<string> zipFiles = NetFix.Services.TrackPackService.TrackFiles()
-            .Concat(Directory.Exists(BuiltInTracksDir) ? Directory.GetFiles(BuiltInTracksDir, "*.zip") : []);
-
-        foreach (var zipPath in zipFiles)
-        {
-            try
-            {
-                using var archive = ZipFile.OpenRead(zipPath);
-
-                var notesEntry = archive.Entries.FirstOrDefault(e =>
-                    e.Name.Equals("notes.json", StringComparison.OrdinalIgnoreCase) ||
-                    e.FullName.EndsWith("notes.json", StringComparison.OrdinalIgnoreCase));
-
-                if (notesEntry == null) continue;
-
-                using var stream = notesEntry.Open();
-                using var reader = new StreamReader(stream);
-                var json = reader.ReadToEnd();
-
-                var map = JsonSerializer.Deserialize<NoteMap>(json);
-                if (map != null && seenTitles.Add(map.Title ?? zipPath))
-                {
-                    map.LevelDir = zipPath;
-                    result.Add(map);
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        return result.OrderBy(m => m.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
-    }
-
-    private bool UserTrackFilterPredicate(object item)
-    {
-        if (string.IsNullOrWhiteSpace(_userSearchText)) return true;
-        if (item is not NoteMap track) return false;
-        return track.Title?.Contains(_userSearchText, StringComparison.OrdinalIgnoreCase) == true;
-    }
-
-    private bool OsuTrackFilterPredicate(object item)
-    {
-        if (string.IsNullOrWhiteSpace(_osuSearchText)) return true;
-        if (item is not NoteMap track) return false;
-        return track.Title?.Contains(_osuSearchText, StringComparison.OrdinalIgnoreCase) == true;
-    }
-
-    private void TrackSearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        var tb = (TextBox)sender;
-        var text = tb.Text;
-
-        if (tb.Name == "OsuTrackSearchBox")
-        {
-            _osuSearchText = text;
-            if (FindName("OsuSearchPlaceholder") is TextBlock ph)
-                ph.Visibility = string.IsNullOrEmpty(text) ? Visibility.Visible : Visibility.Collapsed;
-            _osuTracksView?.Refresh();
-        }
-        else
-        {
-            _userSearchText = text;
-            if (FindName("SearchPlaceholder") is TextBlock ph)
-                ph.Visibility = string.IsNullOrEmpty(text) ? Visibility.Visible : Visibility.Collapsed;
-            _userTracksView?.Refresh();
-        }
-    }
-
-    private void StatsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        var tb = (TextBox)sender;
-        _statsSearchText = tb.Text;
-        if (FindName("StatsSearchPlaceholder") is TextBlock ph)
-            ph.Visibility = string.IsNullOrEmpty(_statsSearchText) ? Visibility.Visible : Visibility.Collapsed;
-        PopulateStatsList();
-    }
-
-    private void TrackSearchBox_GotFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is not TextBox tb) return;
-        var border = (tb.Parent as FrameworkElement)?.Parent switch
-        {
-            Grid g => g.Parent as Border,
-            Border b => b,
-            _ => null
-        };
-        if (border != null)
-            border.BorderBrush = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x3b, 0x82, 0xf6));
-    }
-
-    private void TrackSearchBox_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is not TextBox tb) return;
-        var border = (tb.Parent as FrameworkElement)?.Parent switch
-        {
-            Grid g => g.Parent as Border,
-            Border b => b,
-            _ => null
-        };
-        if (border != null)
-            border.BorderBrush = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x2a, 0x2a, 0x2a));
-    }
-
-    private void SortMenuBtn_Click(object sender, RoutedEventArgs e)
-    {
-        var btn = (Button)sender;
-        var menu = btn.Tag as ContextMenu;
-        if (menu != null)
-        {
-            menu.PlacementTarget = btn;
-            NetFix.Controls.MenuToggle.Open(menu);
-        }
-    }
-
-    private void SortMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem item) return;
-        var tag = item.Tag?.ToString() ?? "DateAddedDesc";
-
-        var ctx = item.Parent as ContextMenu;
-        var target = ctx?.PlacementTarget;
-        if (target is Button btn && btn.Name == "OsuSortMenuBtn")
-        {
-            _settings.OsuSortMode = tag;
-            SettingsService.Save(_settings);
-            ApplyOsuSorting();
-            _osuTracksView?.Refresh();
-        }
-        else if (target is Button btn2 && btn2.Name == "StatsSortMenuBtn")
-        {
-            _settings.StatsSortMode = tag;
-            SettingsService.Save(_settings);
-            PopulateStatsList();
-        }
-        else
-        {
-            _settings.UserSortMode = tag;
-            SettingsService.Save(_settings);
-            ApplyUserSorting();
-            _userTracksView?.Refresh();
-        }
-    }
-
-    private void ApplyUserSorting()
-    {
-        if (_userTracksView == null) return;
-        ApplySortingToView(_userTracksView, _settings.UserSortMode);
-    }
-
-    private void ApplyOsuSorting()
-    {
-        if (_osuTracksView == null) return;
-        ApplySortingToView(_osuTracksView, _settings.OsuSortMode);
-    }
-
-    private void ApplySortingToView(ICollectionView view, string sortMode)
-    {
-        view.SortDescriptions.Clear();
-        switch (sortMode)
-        {
-            case "TitleAsc":
-                view.SortDescriptions.Add(new SortDescription("Title", ListSortDirection.Ascending));
-                break;
-            case "DateAddedDesc":
-                view.SortDescriptions.Add(new SortDescription("DateAdded", ListSortDirection.Descending));
-                break;
-            case "DateAddedAsc":
-                view.SortDescriptions.Add(new SortDescription("DateAdded", ListSortDirection.Ascending));
-                break;
-            case "LastPlayedDesc":
-                view.SortDescriptions.Add(new SortDescription("LastPlayed", ListSortDirection.Descending));
-                break;
-            case "NotesAsc":
-                view.SortDescriptions.Add(new SortDescription("NoteCount", ListSortDirection.Ascending));
-                break;
-            case "NotesDesc":
-                view.SortDescriptions.Add(new SortDescription("NoteCount", ListSortDirection.Descending));
-                break;
-        }
-    }
-
-    private const double FALL_SEC = 1.6;
-    private const double REFERENCE_BPM = 140.0;
-    private const double HIT_PERFECT = 0.06;
-    private const double HIT_GOOD = 0.15;
-    private const double ExtremeFallFactor = 0.27;
-    private const double ExtremeFallMinSec = 0.42;
-    private const double ExtremeFallMaxSec = 0.75;
-
-    private const double LANE_WIDTH = 50;
-    private const double LANE_SPACING = 60;
-    private const double LANE_OFFSET = 85;
-    private const double CANVAS_WIDTH = 400;
-    private const double NOTE_SIZE = 50;
-    private const double ARROW_FONT_SIZE = 20;
-
-    private static double GetLaneLeft(int lane) => LANE_OFFSET + lane * LANE_SPACING;
-    private static double GetLaneCenterX(int lane) => GetLaneLeft(lane) + (LANE_WIDTH / 2);
-
-    private static readonly string[] ArrowChars = { "◀", "▼", "▲", "▶" };
-    private static readonly Color[] LaneColors =
-    {
-        NetFix.Services.ThemeService.Rgb(0xf4, 0x3f, 0x5e),
-        NetFix.Services.ThemeService.Rgb(0xf5, 0x9e, 0x0b),
-        NetFix.Services.ThemeService.Rgb(0x22, 0xc5, 0x5e),
-        NetFix.Services.ThemeService.Rgb(0x81, 0x8c, 0xf8),
-    };
-
-    private void StartDefaultTrack()
-    {
-        var notes = new List<NoteEntry>();
-        int[] pattern = { 0, 2, 1, 3, 0, 1, 2, 3, 1, 0, 3, 2 };
-        double beatSec = 60.0 / REFERENCE_BPM;
-
-        for (int i = 0; i < 48; i++)
-            notes.Add(new NoteEntry { Time = beatSec * (i + 2), Lane = pattern[i % pattern.Length] });
-
-        StartGame(notes, null, "NetFix, Default Beat", REFERENCE_BPM);
-    }
-
-    private void ShowGameOverlay()
-    {
-        if (_gameOverlayPanel != null) return;
-
-        ServicesBtn.IsEnabled = false;
-        GameNavBtn.IsEnabled = false;
-        FaqNavBtn.IsEnabled = false;
-        DiagNavBtn.IsEnabled = false;
-        SettingsBtn.IsEnabled = false;
-        ModsNavBtn.IsEnabled = false;
-
-        var blurEffect = new System.Windows.Media.Effects.BlurEffect { Radius = 6 };
-        MainPage.Effect = blurEffect;
-        MainPage.Opacity = 0.45;
-
-        _gameOverlayPanel = new Border
-        {
-            Background = new SolidColorBrush(NetFix.Services.ThemeService.Argb(0xF2, 0x12, 0x12, 0x12)),
-            VerticalAlignment = System.Windows.VerticalAlignment.Stretch,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
-            Opacity = 0
-        };
-        Panel.SetZIndex(_gameOverlayPanel, 8);
-
-        var innerBorder = new Border
-        {
-            CornerRadius = new CornerRadius(12),
-            ClipToBounds = true,
-            Margin = new Thickness(0)
-        };
-
-        var trackSelectGrid = BuildInlineTrackSelect();
-        innerBorder.Child = trackSelectGrid;
-        _gameOverlayPanel.Child = innerBorder;
-
-        Grid.SetRow(_gameOverlayPanel, 1);
-        ContentGrid.Children.Add(_gameOverlayPanel);
-
-        _gameOverlayPanel.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-    }
-
-    private void HideGameOverlay()
-    {
-        if (_gameOverlayPanel == null) return;
-
-        ServicesBtn.IsEnabled = true;
-        GameNavBtn.IsEnabled = true;
-        FaqNavBtn.IsEnabled = true;
-        DiagNavBtn.IsEnabled = true;
-        SettingsBtn.IsEnabled = true;
-        ModsNavBtn.IsEnabled = true;
-
-        MainPage.Effect = null;
-        MainPage.Opacity = 1.0;
-
-        var panel = _gameOverlayPanel;
-        _gameOverlayPanel = null;
-
-        var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(220));
-        fadeOut.Completed += (_, _) => ContentGrid.Children.Remove(panel);
-        panel.BeginAnimation(OpacityProperty, fadeOut);
-    }
-
-    private void ShowGameInOverlay(Action startGameAction)
-    {
-        MainPage.Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 5 };
-        MainPage.Opacity = 0.35;
-
-        ServicesBtn.IsEnabled = false;
-        GameNavBtn.IsEnabled = false;
-        FaqNavBtn.IsEnabled = false;
-        DiagNavBtn.IsEnabled = false;
-        SettingsBtn.IsEnabled = false;
-        ModsNavBtn.IsEnabled = false;
-
-        GamePage.Background = new SolidColorBrush(Colors.Transparent);
-        GamePage.Visibility = Visibility.Visible;
-        Panel.SetZIndex(GamePage, 9);
-
-        ShowGameView(GamePlayView);
-
-        _gameOverlayActive = true;
-
-        GamePage.Opacity = 0;
-        GamePage.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-
-        startGameAction();
-    }
-
-    private void StartGame(List<NoteEntry> notes, string? mp3Path, string title, double bpm)
-    {
-        StopGame();
-        notes = (notes ?? []).Where(n => n is not null && n.Lane is >= 0 and <= 3 && double.IsFinite(n.Time) && n.Time >= 0).ToList();
-        if (notes.Count == 0)
-        {
-            if (!_gameOverlayActive) ShowGameView(GameTrackSelectView);
-            ShowNotification("Трек пустой", $"В треке «{title}» нет нот, в которые можно играть. Возможно, файл уровня повреждён.", isError: true);
-            return;
-        }
-
-        _lastGameNotes = notes.Select(n => new NoteEntry { Time = n.Time, Lane = n.Lane }).ToList();
-        _lastGameMp3Path = mp3Path;
-        _lastGameTitle = title;
-        _lastGameBpm = bpm;
-
-        if (!_gameOverlayActive)
-        {
-            ServicesBtn.IsEnabled = false;
-            FaqNavBtn.IsEnabled = false;
-            DiagNavBtn.IsEnabled = false;
-            SettingsBtn.IsEnabled = false;
-            ModsNavBtn.IsEnabled = false;
-        }
-
-        _currentFallSec = GetFallSecondsForBpm(bpm);
-        if (_settings.ExtremeMode) _currentFallSec = Math.Clamp(_currentFallSec * ExtremeFallFactor, ExtremeFallMinSec, ExtremeFallMaxSec);
-        _pendingNotes = notes
-            .Select(n => new NoteEntry { Time = n.Time, Lane = n.Lane })
-            .OrderBy(n => n.Time)
-            .ToList();
-        _activeNotes = new();
-        _gameScore = 0;
-        _gameCombo = 0;
-        _totalNotes = notes.Count;
-        _hitNotes = 0;
-        _missCount = 0;
-        _consecutiveMisses = 0;
-        _gameOverTriggered = false;
-        _lastComboAuraLevel = 0;
-        _maxCombo = 0;
-        _currentTrackTitle = title;
-        _gameStartDateTime = DateTime.Now;
-        _isInGame = true;
-        _discord.IsPriorityMode = true;
-
-        GameScore.Text = "0";
-        GameCombo.Text = "0x";
-        GameAccuracy.Text = "100%";
-        GameBpm.Text = $"{bpm:0}";
-        GameHeaderTitle.Text = _settings.ExtremeMode ? $"{title} · {bpm:0} BPM · экстрим" : $"{title} · {bpm:0} BPM";
-        GameHUDPanel.Visibility = Visibility.Visible;
-        JudgeText.Opacity = 0;
-        _judgeVisibleUntil = -1;
-        Array.Fill(_hitZoneFlashUntil, -1);
-        RebuildGameCanvasBase();
-        Dispatcher.BeginInvoke(new Action(RebuildGameCanvasBase), DispatcherPriority.Loaded);
-
-        CountdownOverlay.Visibility = Visibility.Visible;
-        CountdownText.Text = "3";
-        if (mp3Path != null)
-        {
-            try
-            {
-                _editorPlayer.Volume = Math.Pow(_settings.GameVolume, 3);
-                _editorPlayer.Open(new Uri(mp3Path));
-            }
-            catch (Exception ex)
-            {
-                AppendLog($"Музыка трека «{title}» не открылась: {ex.Message}", "warn");
-            }
-        }
-        var countdownClock = Stopwatch.StartNew();
-        _countdownTimer?.Stop();
-        var countdownTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(100) };
-        _countdownTimer = countdownTimer;
-        countdownTimer.Tick += (_, _) =>
-        {
-            int remaining = 3 - (int)countdownClock.Elapsed.TotalSeconds;
-            if (remaining > 0)
-            {
-                string shown = remaining.ToString();
-                if (CountdownText.Text != shown) CountdownText.Text = shown;
-                return;
-            }
-            countdownTimer.Stop();
-            CountdownOverlay.Visibility = Visibility.Collapsed;
-
-            if (mp3Path != null)
-            {
-                try
-                {
-                    _editorPlayer.Play();
-                }
-                catch (Exception ex)
-                {
-                    AppendLog($"Музыка трека «{title}» не запустилась, играем без звука: {ex.Message}", "warn");
-                }
-            }
-
-            _gameClock.Restart();
-            CompositionTarget.Rendering -= GameTick;
-            CompositionTarget.Rendering += GameTick;
-            PreviewKeyDown += Game_KeyDown;
-            PreviewKeyUp += Game_KeyUp;
-        };
-
-        _effectTimer?.Stop();
-        _effectTimer = new DispatcherTimer(DispatcherPriority.Background)
-            { Interval = TimeSpan.FromMilliseconds(16) };
-        _effectTimer.Tick += (_, _) => {
-            for (int i = 0; i < 3 && _effectQueue.TryDequeue(out var action); i++)
-                action();
-        };
-        _effectTimer.Start();
-
-        _countdownTimer.Start();
-
-        _discordGameTimer?.Stop();
-        _discordGameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _discordGameTimer.Tick += (_, _) => {
-            int acc = _totalNotes > 0 ? (int)((double)_hitNotes / _totalNotes * 100) : 100;
-            _discord.SetGamePlaying(_currentTrackTitle, _gameCombo, acc, _gameStartDateTime);
-        };
-        _discordGameTimer.Start();
-        _discord.SetGamePlaying(_currentTrackTitle, 0, 100, _gameStartDateTime);
-    }
-
-    private static double GetFallSecondsForBpm(double bpm)
-    {
-        if (bpm <= 0) bpm = REFERENCE_BPM;
-        double ratio = REFERENCE_BPM / bpm;
-        double adjusted = Math.Pow(ratio, 1.2);
-        return Math.Clamp(FALL_SEC * adjusted, 0.6, 2.6);
-    }
-
-    private void RebuildGameCanvasBase()
-    {
-        double canvasH = GameCanvas.ActualHeight > 0 ? GameCanvas.ActualHeight : 500;
-        double hitY = canvasH - 70;
-        GameCanvas.Children.Clear();
-
-        for (int i = 0; i < 4; i++)
-        {
-            var laneStrip = new System.Windows.Shapes.Rectangle
-            {
-                Width = LANE_WIDTH,
-                Height = canvasH,
-                IsHitTestVisible = false
-            };
-            laneStrip.Fill = new LinearGradientBrush(
-                new GradientStopCollection
-                {
-                    new GradientStop(LaneStripTone(LaneColors[i], 0, 0.03), 0),
-                    new GradientStop(LaneStripTone(LaneColors[i], 18, 0.10), 0.5),
-                    new GradientStop(LaneStripTone(LaneColors[i], 8, 0.16), 1),
-                },
-                new System.Windows.Point(0, 0), new System.Windows.Point(0, 1));
-            Canvas.SetLeft(laneStrip, GetLaneLeft(i));
-            Canvas.SetTop(laneStrip, 0);
-            GameCanvas.Children.Add(laneStrip);
-
-            var laneBorder = new System.Windows.Shapes.Rectangle
-            {
-                Width = 1,
-                Height = canvasH,
-                Fill = new SolidColorBrush(LaneTone(LaneColors[i], 25, 90)),
-                IsHitTestVisible = false
-            };
-            Canvas.SetLeft(laneBorder, GetLaneLeft(i));
-            Canvas.SetTop(laneBorder, 0);
-            GameCanvas.Children.Add(laneBorder);
-        }
-
-        var hitLine = new System.Windows.Shapes.Rectangle
-        {
-            Width = CANVAS_WIDTH,
-            Height = 2,
-            IsHitTestVisible = false
-        };
-        hitLine.Fill = new LinearGradientBrush(
-            new GradientStopCollection
-            {
-                new GradientStop(NetFix.Services.ThemeService.Argb(0, 255, 255, 255), 0),
-                new GradientStop(NetFix.Services.ThemeService.Argb(50, 255, 255, 255), 0.5),
-                new GradientStop(NetFix.Services.ThemeService.Argb(0, 255, 255, 255), 1),
-            },
-            new System.Windows.Point(0, 0), new System.Windows.Point(1, 0));
-        Canvas.SetLeft(hitLine, 0);
-        Canvas.SetTop(hitLine, hitY + 24);
-        GameCanvas.Children.Add(hitLine);
-
-        for (int i = 0; i < 4; i++)
-        {
-            var hz = new Border
-            {
-                Width = NOTE_SIZE,
-                Height = NOTE_SIZE,
-                CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(1.5),
-                BorderBrush = new SolidColorBrush(LaneTone(LaneColors[i], 90, 230)),
-                Background = new SolidColorBrush(LaneTone(LaneColors[i], 25, 38)),
-                Child = new TextBlock
-                {
-                    Text = ArrowChars[i],
-                    FontSize = ARROW_FONT_SIZE,
-                    Foreground = new SolidColorBrush(LaneTone(LaneColors[i], 180, 255)),
-                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-                Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = LaneColors[i],
-                    BlurRadius = 10,
-                    ShadowDepth = 0,
-                    Opacity = 0.3
-                }
-            };
-            Canvas.SetLeft(hz, GetLaneLeft(i));
-            Canvas.SetTop(hz, hitY);
-            GameCanvas.Children.Add(hz);
-        }
-    }
-
-    private void GameTick(object? s, EventArgs e)
-    {
-        double now = _gameClock.Elapsed.TotalSeconds;
-        double canvasH = GameCanvas.ActualHeight > 0 ? GameCanvas.ActualHeight : 500;
-        double hitY = canvasH - 70;
-
-        while (_pendingNotes.Count > 0 && _pendingNotes[0].Time - now <= _currentFallSec)
-        {
-            var note = _pendingNotes[0];
-            _pendingNotes.RemoveAt(0);
-
-            var effect = new System.Windows.Media.Effects.DropShadowEffect
-            {
-                Color = LaneColors[note.Lane],
-                BlurRadius = 12,
-                ShadowDepth = 0,
-                Opacity = 0.6
-            };
-
-            var arrow = new Border
-            {
-                Width = NOTE_SIZE, Height = NOTE_SIZE,
-                CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(1.5),
-                BorderBrush = _laneBrushes[note.Lane],
-                Background = _noteGradients[note.Lane],
-                Tag = note,
-                Child = new TextBlock
-                {
-                    Text = ArrowChars[note.Lane], FontSize = ARROW_FONT_SIZE,
-                    Foreground = NetFix.Services.ThemeService.IsLight ? Brushes.White : _laneBrushes[note.Lane],
-                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-                Effect = effect
-            };
-            Canvas.SetLeft(arrow, GetLaneLeft(note.Lane));
-            Canvas.SetTop(arrow, -50);
-            GameCanvas.Children.Add(arrow);
-            _activeNotes.Add(note);
-            note.Visual = arrow;
-            note.Effect = effect;
-        }
-
-        var toRemove = new List<NoteEntry>();
-        foreach (var note in _activeNotes)
-        {
-            if (note.Visual == null) continue;
-            double progress = (now - (note.Time - _currentFallSec)) / _currentFallSec;
-            double top = -50 + progress * (hitY + 50);
-            Canvas.SetTop(note.Visual, top);
-
-            double distToHit = Math.Abs(top - hitY);
-            if (distToHit < 90 && note.Effect != null)
-            {
-                double proximity = 1.0 - (distToHit / 90.0);
-                note.Effect.BlurRadius = 12 + proximity * 22;
-                note.Effect.Opacity = 0.6 + proximity * 0.35;
-            }
-
-            if (top > canvasH + 10 && now - note.Time > HIT_GOOD)
-            {
-                GameCanvas.Children.Remove(note.Visual);
-                toRemove.Add(note);
-                _gameCombo = 0;
-                _missCount++;
-                _consecutiveMisses++;
-                ShowJudge("MISS", NetFix.Services.ThemeService.Map(Colors.Gray));
-                _effectQueue.Enqueue(() => UpdateComboAura());
-                UpdateHUD();
-
-                if ((_missCount >= 10 || _consecutiveMisses >= 10) && !_gameOverTriggered)
-                {
-                    _gameOverTriggered = true;
-                    GameOver(failed: true);
-                    return;
-                }
-            }
-        }
-        foreach (var n in toRemove) _activeNotes.Remove(n);
-
-        if (_judgeVisibleUntil > 0 && now >= _judgeVisibleUntil)
-        {
-            JudgeText.Opacity = 0;
-            _judgeVisibleUntil = -1;
-        }
-
-        for (int lane = 0; lane < _hitZoneFlashUntil.Length; lane++)
-        {
-            if (_hitZoneFlashUntil[lane] > 0 && now >= _hitZoneFlashUntil[lane])
-            {
-                SetHitZoneOpacity(lane, 1.0);
-                _hitZoneFlashUntil[lane] = -1;
-            }
-        }
-
-        if (!_gameOverTriggered && _pendingNotes.Count == 0 && _activeNotes.Count == 0)
-            GameOver(failed: false);
-    }
-
-    private void Game_KeyDown(object s, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.IsRepeat)
-            return;
-
-        int lane = GetGameLane(e.Key);
-        if (lane < 0) return;
-        e.Handled = true;
-
-        _activeLanes.Add(lane);
-
-        double now = _gameClock.Elapsed.TotalSeconds;
-
-        var best = _activeNotes
-            .Where(n => n.Lane == lane && !n.Hit)
-            .OrderBy(n => n.Time)
-            .FirstOrDefault();
-
-        if (best == null) return;
-
-        double bestDist = Math.Abs(best.Time - now);
-
-        if (bestDist <= HIT_PERFECT)
-        {
-            HitNote(best, lane, 300, "PERFECT", LaneColors[lane]);
-        }
-        else if (bestDist <= HIT_GOOD)
-        {
-            HitNote(best, lane, 100, "GOOD", NetFix.Services.ThemeService.Rgb(0xa1, 0xa1, 0xaa));
-        }
-        else
-        {
-            _gameCombo = 0;
-            ShowJudge("MISS", NetFix.Services.ThemeService.Map(Colors.Gray));
-        }
-
-        UpdateHUD();
-    }
-
-    private void Game_KeyUp(object s, System.Windows.Input.KeyEventArgs e)
-    {
-        int lane = GetGameLane(e.Key);
-        if (lane < 0) return;
-        _activeLanes.Remove(lane);
-        if (_activeLanes.Count == 0)
-            _hitLanesThisFrame.Clear();
-        e.Handled = true;
-    }
-
-    private void HitNote(NoteEntry note, int lane, int baseScore, string judge, Color color)
-    {
-        note.Hit = true;
-        _gameCombo++;
-        if (_gameCombo > _maxCombo) _maxCombo = _gameCombo;
-        _hitNotes++;
-        _consecutiveMisses = 0;
-        _gameScore += baseScore * _gameCombo;
-        _hitLanesThisFrame.Add(lane);
-
-        if (!_settings.DisableComboEffect)
-        {
-            bool extremeHit = _activeLanes.Contains(0) && _activeLanes.Contains(3) &&
-                              _hitLanesThisFrame.Contains(0) && _hitLanesThisFrame.Contains(3);
-            bool tripleHit = _activeLanes.Count >= 3 && _hitLanesThisFrame.Count >= 3;
-            if (extremeHit || tripleHit)
-            {
-                _effectQueue.Enqueue(() => SpawnDoubleStrikeEffect(_currentComboColor));
-                _hitLanesThisFrame.Clear();
-            }
-        }
-
-        if (judge == "PERFECT")
-        {
-            _perfectStreak++;
-            if (_perfectStreak > 0 && _perfectStreak % 10 == 0)
-            {
-                _effectQueue.Enqueue(() =>
-                    SpawnMilestoneAnnounce($"PERFECT ×{_perfectStreak}!",
-                        NetFix.Services.ThemeService.Rgb(0xff, 0xd7, 0x00)));
-            }
-        }
-        else
-        {
-            _perfectStreak = 0;
-        }
-
-        ShowJudge(judge, color);
-        FlashHitZone(lane);
-
-        int capturedLane = lane;
-        string capturedJudge = judge;
-        _effectQueue.Enqueue(() =>
-        {
-            SpawnHitEffect(capturedLane, capturedJudge);
-            UpdateComboAura();
-        });
-
-        if (note.Visual != null)
-            GameCanvas.Children.Remove(note.Visual);
-
-        _activeNotes.Remove(note);
-    }
-
-    private void UpdateHUD()
-    {
-        GameScore.Text = _gameScore.ToString("N0");
-        GameCombo.Text = _gameCombo + "x";
-        int acc = _totalNotes > 0 ? (int)((double)_hitNotes / _totalNotes * 100) : 100;
-        GameAccuracy.Text = acc + "%";
-
-        if (_gameCombo > 1)
-        {
-            if (GameCombo.RenderTransform is not ScaleTransform)
-            {
-                GameCombo.RenderTransform = new ScaleTransform(1, 1);
-                GameCombo.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
-            }
-            var pulse = new DoubleAnimation(1.35, 1.0, TimeSpan.FromMilliseconds(220))
-            {
-                EasingFunction = new ElasticEase { EasingMode = EasingMode.EaseOut, Oscillations = 1, Springiness = 4 }
-            };
-            ((ScaleTransform)GameCombo.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
-            ((ScaleTransform)GameCombo.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty,
-                new DoubleAnimation(1.35, 1.0, TimeSpan.FromMilliseconds(220))
-                {
-                    EasingFunction = new ElasticEase { EasingMode = EasingMode.EaseOut, Oscillations = 1, Springiness = 4 }
-                });
-        }
-
-        CheckGameEvents();
-    }
-
-    private void UpdateComboAura()
-    {
-        int newLevel = 0;
-        int[] thresholds = [7, 15, 22, 30, 37, 45, 52, 60, 67, 75, 82, 90, 97, 105, 112, 120, 150, 200, 220, 250, 300];
-        for (int i = thresholds.Length - 1; i >= 0; i--)
-        {
-            if (_gameCombo >= thresholds[i]) { newLevel = i + 1; break; }
-        }
-        if (newLevel == _lastComboAuraLevel) return;
-        _lastComboAuraLevel = newLevel;
-
-        var levels = new (Color main, Color? accent, string announce, byte alpha)[]
-        {
-            (NetFix.Services.ThemeService.Rgb(0x38, 0xbf, 0xf8), null, "COMBO ×7!", 60),
-            (NetFix.Services.ThemeService.Rgb(0x63, 0x66, 0xf1), null, "COMBO ×15!", 70),
-            (NetFix.Services.ThemeService.Rgb(0x10, 0xb9, 0x81), null, "COMBO ×22!", 75),
-            (NetFix.Services.ThemeService.Rgb(0xf5, 0x9e, 0x0b), null, "COMBO ×30!", 80),
-            (NetFix.Services.ThemeService.Rgb(0xf9, 0x73, 0x16), null, "COMBO ×37!", 85),
-            (NetFix.Services.ThemeService.Rgb(0xf4, 0x3f, 0x5e), null, "COMBO ×45!", 90),
-            (NetFix.Services.ThemeService.Rgb(0xef, 0x44, 0x44), null, "COMBO ×52!", 95),
-            (NetFix.Services.ThemeService.Rgb(0xa8, 0x55, 0xf7), null, "COMBO ×60!", 100),
-            (NetFix.Services.ThemeService.Rgb(0xec, 0x4e, 0xff), null, "COMBO ×67!", 105),
-            (NetFix.Services.ThemeService.Rgb(0xff, 0x6b, 0xb5), NetFix.Services.ThemeService.Rgb(0x38, 0xbf, 0xf8), "COMBO ×75!", 110),
-            (NetFix.Services.ThemeService.Rgb(0xff, 0xeb, 0x3b), NetFix.Services.ThemeService.Rgb(0xff, 0xa0, 0x00), "COMBO ×82!", 115),
-            (NetFix.Services.ThemeService.Rgb(0x7c, 0x3a, 0xed), NetFix.Services.ThemeService.Rgb(0xec, 0x4e, 0xff), "COMBO ×90!", 120),
-            (NetFix.Services.ThemeService.Rgb(0xff, 0x45, 0x00), NetFix.Services.ThemeService.Rgb(0xff, 0xd7, 0x00), "COMBO ×97!", 125),
-            (NetFix.Services.ThemeService.Rgb(0x00, 0xff, 0xff), NetFix.Services.ThemeService.Rgb(0x00, 0x80, 0xff), "COMBO ×105!", 130),
-            (NetFix.Services.ThemeService.Rgb(0xff, 0xff, 0xff), NetFix.Services.ThemeService.Rgb(0xff, 0x6b, 0xb5), "COMBO ×112!", 135),
-            (NetFix.Services.ThemeService.Rgb(0xff, 0xd7, 0x00), NetFix.Services.ThemeService.Rgb(0xff, 0x45, 0x00), "COMBO ×120!", 138),
-            (NetFix.Services.ThemeService.Rgb(0x00, 0xff, 0x88), NetFix.Services.ThemeService.Rgb(0x00, 0xcc, 0xff), "COMBO ×150!", 140),
-            (NetFix.Services.ThemeService.Rgb(0xff, 0x00, 0xff), NetFix.Services.ThemeService.Rgb(0xff, 0xff, 0x00), "COMBO ×200!", 145),
-            (NetFix.Services.ThemeService.Rgb(0xff, 0x45, 0x00), NetFix.Services.ThemeService.Rgb(0x7c, 0x3a, 0xed), "COMBO ×220!", 148),
-            (NetFix.Services.ThemeService.Rgb(0x00, 0xff, 0xff), NetFix.Services.ThemeService.Rgb(0xff, 0x00, 0xff), "COMBO ×250!", 150),
-            (NetFix.Services.ThemeService.Rgb(0xff, 0xff, 0xff), NetFix.Services.ThemeService.Rgb(0xff, 0xd7, 0x00), "MAX COMBO ×300!!", 155),
-        };
-
-        var oldAuras = GamePlayView.Children
-            .OfType<System.Windows.Shapes.Rectangle>()
-            .Where(r => r.Tag?.ToString() == "combo_aura").ToList();
-        _auroraGameTimer?.Stop();
-        foreach (var old in oldAuras)
-        {
-            var fo = new DoubleAnimation(old.Opacity, 0, TimeSpan.FromMilliseconds(500))
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            fo.Completed += (_, _) => GamePlayView.Children.Remove(old);
-            old.BeginAnimation(UIElement.OpacityProperty, fo);
-        }
-
-        if (newLevel == 0) return;
-
-        var (mainColor, accentColor, announceText, alpha) = levels[newLevel - 1];
-        Color c = mainColor;
-        _currentComboColor = mainColor;
-        if (NetFix.Services.ThemeService.IsLight) alpha = (byte)(alpha * 0.55);
-
-        var vignette = new System.Windows.Shapes.Rectangle
-        {
-            Tag = "combo_aura",
-            IsHitTestVisible = false,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Opacity = 0
-        };
-
-        var stops = new GradientStopCollection();
-
-        if (newLevel >= 10 && accentColor.HasValue)
-        {
-            stops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.15), accentColor.Value.R, accentColor.Value.G, accentColor.Value.B), 0.00));
-            stops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.08), accentColor.Value.R, accentColor.Value.G, accentColor.Value.B), 0.35));
-            stops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 0.45));
-            stops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.25), c.R, c.G, c.B), 0.60));
-            stops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.50), c.R, c.G, c.B), 0.75));
-            stops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.75), c.R, c.G, c.B), 0.88));
-            stops.Add(new GradientStop(Color.FromArgb(alpha, c.R, c.G, c.B), 1.00));
-        }
-        else
-        {
-            stops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 0.00));
-            stops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 0.45));
-            stops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.20), c.R, c.G, c.B), 0.60));
-            stops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.45), c.R, c.G, c.B), 0.75));
-            stops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.70), c.R, c.G, c.B), 0.88));
-            stops.Add(new GradientStop(Color.FromArgb(alpha, c.R, c.G, c.B), 1.00));
-        }
-
-        vignette.Fill = new RadialGradientBrush(stops)
-        {
-            ColorInterpolationMode = ColorInterpolationMode.ScRgbLinearInterpolation,
-            Center = new System.Windows.Point(0.5, 0.5),
-            GradientOrigin = new System.Windows.Point(0.5, 0.5),
-            RadiusX = 0.85, RadiusY = 0.85
-        };
-
-        GamePlayView.Children.Add(vignette);
-
-        vignette.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(600))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-
-        double pulse = 0;
-        double speed = 0.025 + newLevel * 0.010;
-        double ampli = 0.15 + newLevel * 0.010;
-
-        _auroraGameTimer = new DispatcherTimer(DispatcherPriority.Background)
-            { Interval = TimeSpan.FromMilliseconds(40) };
-        _auroraGameTimer.Tick += (_, _) =>
-        {
-            pulse += speed;
-            double p = 1.0 - ampli + Math.Sin(pulse) * ampli;
-            vignette.Opacity = p;
-        };
-        _auroraGameTimer.Start();
-
-        if (newLevel >= 4) StartStarBurst(c, Math.Min(newLevel - 3, 4));
-
-        SpawnComboAnnounce(newLevel, c, announceText);
-    }
-
-    private void StartStarBurst(Color color, int level)
-    {
-        _starTimer?.Stop();
-
-        _starBurst = level >= 12 ? 20 : (level >= 3 ? 12 : 8);
-
-        var rng = new Random();
-        _starTimer = new DispatcherTimer(DispatcherPriority.Background)
-            { Interval = TimeSpan.FromMilliseconds(level >= 12 ? 80 : (level >= 3 ? 130 : 190)) };
-
-        _starTimer.Tick += (_, _) =>
-        {
-            if (_starBurst <= 0 || _lastComboAuraLevel < 2)
-            {
-                _starTimer?.Stop();
-                return;
-            }
-            _starBurst--;
-
-            int count = level >= 12 ? 10 : (level >= 3 ? 6 : 3);
-            double viewWidth  = GameCanvas.ActualWidth;
-            double viewHeight = GameCanvas.ActualHeight;
-
-            for (int i = 0; i < count; i++)
-            {
-                double startX = rng.NextDouble() * viewWidth;
-                double startY = viewHeight + 10;
-                double endX   = startX + rng.Next(-80, 80);
-                double endY   = rng.Next((int)(viewHeight * 0.2), (int)(viewHeight * 0.7));
-                double size   = rng.Next(6, level >= 3 ? 18 : 14);
-                double dur    = 1200 + rng.Next(0, 600);
-
-                Color starColor;
-                if (color == NetFix.Services.ThemeService.White)
-                {
-                    var rainbowColors = new[]
-                    {
-                        NetFix.Services.ThemeService.Rgb(0xff, 0x6b, 0xb5),
-                        NetFix.Services.ThemeService.Rgb(0xff, 0xd7, 0x00),
-                        NetFix.Services.ThemeService.Rgb(0x00, 0xff, 0xff),
-                        NetFix.Services.ThemeService.Rgb(0xff, 0x45, 0x00),
-                        NetFix.Services.ThemeService.Rgb(0xec, 0x4e, 0xff),
-                        NetFix.Services.ThemeService.Rgb(0x22, 0xc5, 0x5e),
-                    };
-                    starColor = rainbowColors[rng.Next(rainbowColors.Length)];
-                }
-                else
-                {
-                    starColor = Color.FromArgb(
-                        (byte)rng.Next(200, 255),
-                        (byte)Math.Min(255, color.R + 40),
-                        (byte)Math.Min(255, color.G + 40),
-                        (byte)Math.Min(255, color.B + 40));
-                }
-
-                var star = new TextBlock
-                {
-                    Text = StarChars[rng.Next(StarChars.Length)],
-                    FontSize = size,
-                    Foreground = new SolidColorBrush(starColor),
-                    IsHitTestVisible = false,
-                    RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
-                    RenderTransform = new TransformGroup
-                    {
-                        Children =
-                        {
-                            new TranslateTransform(),
-                            new RotateTransform(),
-                            new ScaleTransform(0.3, 0.3)
-                        }
-                    }
-                };
-
-                Canvas.SetLeft(star, startX);
-                Canvas.SetTop(star, endY);
-                GameCanvas.Children.Add(star);
-
-                var tg        = (TransformGroup)star.RenderTransform;
-                var translate = (TranslateTransform)tg.Children[0];
-                var rotate    = (RotateTransform)tg.Children[1];
-                var scale     = (ScaleTransform)tg.Children[2];
-
-                var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
-
-                var moveX = new DoubleAnimation(endX - startX, 0,
-                    TimeSpan.FromMilliseconds(dur)) { EasingFunction = easeOut };
-                var moveY = new DoubleAnimation(startY - endY, 0,
-                    TimeSpan.FromMilliseconds(dur)) { EasingFunction = easeOut };
-
-                var spin = new DoubleAnimation(0, rng.Next(90, 270),
-                    TimeSpan.FromMilliseconds(dur));
-
-                var scaleAnim = new DoubleAnimationUsingKeyFrames();
-                scaleAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.3, KeyTime.FromPercent(0)));
-                scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.2, KeyTime.FromPercent(0.35),
-                    new CubicEase { EasingMode = EasingMode.EaseOut }));
-                scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(1.0),
-                    new CubicEase { EasingMode = EasingMode.EaseIn }));
-                scaleAnim.Duration = TimeSpan.FromMilliseconds(dur);
-
-                var fade = new DoubleAnimation(1, 0,
-                    TimeSpan.FromMilliseconds(dur * 0.4))
-                    { BeginTime = TimeSpan.FromMilliseconds(dur * 0.6) };
-                fade.Completed += (_, _) => GameCanvas.Children.Remove(star);
-
-                translate.BeginAnimation(TranslateTransform.XProperty, moveX);
-                translate.BeginAnimation(TranslateTransform.YProperty, moveY);
-                rotate.BeginAnimation(RotateTransform.AngleProperty, spin);
-                scale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
-                scale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim.Clone());
-                star.BeginAnimation(UIElement.OpacityProperty, fade);
-            }
-        };
-
-        _starTimer.Start();
-    }
-
-    private void CheckGameEvents()
-    {
-        if (_gameOverTriggered) return;
-        int totalPlayed = _hitNotes + _missCount;
-
-        if (!_halfwayTriggered && _totalNotes > 0 && totalPlayed >= _totalNotes / 2)
-        {
-            _halfwayTriggered = true;
-            SpawnMilestoneAnnounce("ПОЛПУТИ!", NetFix.Services.ThemeService.Rgb(0x06, 0xb6, 0xd4));
-            FlashScreenOnce(NetFix.Services.ThemeService.Argb(30, 0x06, 0xb6, 0xd4), 800);
-        }
-
-        int livesLeft = 10 - _missCount;
-        bool danger = livesLeft <= 3 && livesLeft > 0 && !_gameOverTriggered;
-        if (danger && !_dangerModeActive)
-        {
-            _dangerModeActive = true;
-            StartDangerMode();
-        }
-        else if (!danger && _dangerModeActive)
-        {
-            _dangerModeActive = false;
-            StopDangerMode();
-        }
-    }
-
-    private void SpawnMilestoneAnnounce(string text, Color color)
-    {
-        var tb = new TextBlock
-        {
-            Text = text,
-            FontFamily = (FontFamily)FindResource("FontAccent"),
-            FontSize = 18,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(AnnounceInk(color)),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-            Opacity = 0,
-            Margin = new Thickness(0, 120, 0, 0),
-            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
-            RenderTransform = new ScaleTransform(0.7, 0.7),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect
-                { Color = AnnounceHalo(color), BlurRadius = 16, ShadowDepth = 0, Opacity = 1 }
-        };
-        GamePlayView.Children.Add(tb);
-
-        var st = (ScaleTransform)tb.RenderTransform;
-        tb.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(250)));
-        st.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(0.7, 1.05, TimeSpan.FromMilliseconds(300))
-            { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.3 } });
-        st.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(0.7, 1.05, TimeSpan.FromMilliseconds(300))
-            { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.3 } });
-
-        var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(600))
-            { BeginTime = TimeSpan.FromMilliseconds(2000) };
-        fadeOut.Completed += (_, _) => GamePlayView.Children.Remove(tb);
-        tb.BeginAnimation(UIElement.OpacityProperty, fadeOut);
-    }
-
-    private void FlashScreenOnce(Color color, int durationMs)
-    {
-        var flash = new System.Windows.Shapes.Rectangle
-        {
-            Fill = new SolidColorBrush(color),
-            IsHitTestVisible = false,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Opacity = 0
-        };
-        GamePlayView.Children.Add(flash);
-
-        var up = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(durationMs * 0.3));
-        var down = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(durationMs * 0.7))
-            { BeginTime = TimeSpan.FromMilliseconds(durationMs * 0.3) };
-        down.Completed += (_, _) => GamePlayView.Children.Remove(flash);
-        flash.BeginAnimation(UIElement.OpacityProperty, up);
-        flash.BeginAnimation(UIElement.OpacityProperty, down);
-    }
-
-    private void StartDangerMode()
-    {
-        SpawnMilestoneAnnounce("ОСТОРОЖНО!", NetFix.Services.ThemeService.Rgb(0xef, 0x44, 0x44));
-
-        var danger = new System.Windows.Shapes.Rectangle
-        {
-            Tag = "danger_vignette",
-            IsHitTestVisible = false,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Opacity = 0
-        };
-
-        danger.Fill = new RadialGradientBrush(new GradientStopCollection
-        {
-            new GradientStop(NetFix.Services.ThemeService.Argb(0, 0xef, 0x44, 0x44), 0.00),
-            new GradientStop(NetFix.Services.ThemeService.Argb(0, 0xef, 0x44, 0x44), 0.45),
-            new GradientStop(NetFix.Services.ThemeService.Argb(15, 0xef, 0x44, 0x44), 0.60),
-            new GradientStop(NetFix.Services.ThemeService.Argb(35, 0xef, 0x44, 0x44), 0.75),
-            new GradientStop(NetFix.Services.ThemeService.Argb(60, 0xef, 0x44, 0x44), 0.88),
-            new GradientStop(NetFix.Services.ThemeService.Argb(80, 0xef, 0x44, 0x44), 1.00),
-        })
-        {
-            ColorInterpolationMode = ColorInterpolationMode.ScRgbLinearInterpolation,
-            Center = new System.Windows.Point(0.5, 0.5),
-            GradientOrigin = new System.Windows.Point(0.5, 0.5),
-            RadiusX = 0.85, RadiusY = 0.85
-        };
-
-        GamePlayView.Children.Add(danger);
-
-        _dangerPulseTimer?.Stop();
-        double dp = 0;
-        _dangerPulseTimer = new DispatcherTimer(DispatcherPriority.Background)
-            { Interval = TimeSpan.FromMilliseconds(50) };
-        _dangerPulseTimer.Tick += (_, _) =>
-        {
-            dp += 0.08;
-            danger.Opacity = 0.5 + Math.Sin(dp) * 0.5;
-        };
-        _dangerPulseTimer.Start();
-    }
-
-    private void StopDangerMode()
-    {
-        _dangerPulseTimer?.Stop();
-        _dangerPulseTimer = null;
-
-        var vigsToRemove = GamePlayView.Children.OfType<System.Windows.Shapes.Rectangle>()
-            .Where(r => r.Tag?.ToString() == "danger_vignette").ToList();
-        foreach (var v in vigsToRemove)
-        {
-            var fo = new DoubleAnimation(v.Opacity, 0, TimeSpan.FromMilliseconds(500));
-            fo.Completed += (_, _) => GamePlayView.Children.Remove(v);
-            v.BeginAnimation(UIElement.OpacityProperty, fo);
-        }
-    }
-
-    private void SpawnComboAnnounce(int level, Color color, string text)
-    {
-        double fontSize = Math.Min(14 + level * 1.2, 32);
-
-        var announce = new TextBlock
-        {
-            Text = text,
-            FontFamily = (FontFamily)FindResource("FontAccent"),
-            FontSize = fontSize,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(AnnounceInk(color)),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-            Opacity = 0,
-            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
-            RenderTransform = new ScaleTransform(0.5, 0.5),
-            Margin = new Thickness(0, level >= 8 ? 55 : 75, 0, 0),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect
-            {
-                Color = AnnounceHalo(color),
-                BlurRadius = 8 + level * 2,
-                ShadowDepth = 0,
-                Opacity = 0.9
-            }
-        };
-        GamePlayView.Children.Add(announce);
-
-        double amplitude = 0.25 + Math.Min(level * 0.05, 0.4);
-        double peakScale = 1.0 + amplitude;
-        var st = (ScaleTransform)announce.RenderTransform;
-
-        announce.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
-        st.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(0.5, peakScale, TimeSpan.FromMilliseconds(300))
-            { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = amplitude } });
-        st.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(0.5, peakScale, TimeSpan.FromMilliseconds(300))
-            { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = amplitude } });
-
-        var scaleBack = new DoubleAnimation(peakScale, 1.0, TimeSpan.FromMilliseconds(200))
-            { BeginTime = TimeSpan.FromMilliseconds(300) };
-        st.BeginAnimation(ScaleTransform.ScaleXProperty, scaleBack);
-        st.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(peakScale, 1.0, TimeSpan.FromMilliseconds(200))
-            { BeginTime = TimeSpan.FromMilliseconds(300) });
-
-        int holdMs = 1400 + Math.Min(level * 60, 600);
-        var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(350))
-            { BeginTime = TimeSpan.FromMilliseconds(holdMs) };
-        fadeOut.Completed += (_, _) => GamePlayView.Children.Remove(announce);
-        announce.BeginAnimation(UIElement.OpacityProperty, fadeOut);
-    }
-
-    private void ShowJudge(string text, Color color)
-    {
-        if (text == "MISS")
-        {
-            JudgeText.Text = "MISS";
-            JudgeText.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Argb(200, 0xA1, 0xA1, 0xAA));
-            JudgeText.Opacity = 1;
-            _judgeVisibleUntil = _gameClock.Elapsed.TotalSeconds + 0.35;
-        }
-    }
-
-    private void FlashHitZone(int lane)
-    {
-        SetHitZoneOpacity(lane, 0.45);
-        _hitZoneFlashUntil[lane] = _gameClock.Elapsed.TotalSeconds + 0.08;
-    }
-
-    private static readonly Random HitRandom = new();
-    private static readonly Brush[] LaneSolidBrushes = BuildLaneBrushes(c => new SolidColorBrush(c));
-    private static readonly Brush[] LaneGlowBrushes = BuildLaneBrushes(c => new RadialGradientBrush(
-        new GradientStopCollection
-        {
-            new GradientStop(Color.FromArgb(150, c.R, c.G, c.B), 0),
-            new GradientStop(Color.FromArgb(60, c.R, c.G, c.B), 0.45),
-            new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 1)
-        }));
-    private static readonly Brush[] LaneRingBrushes = BuildLaneBrushes(c => new SolidColorBrush(Color.FromArgb(200, c.R, c.G, c.B)));
-    private static readonly Brush[] LaneBeamBrushes = BuildLaneBrushes(c => new LinearGradientBrush(
-        new GradientStopCollection
-        {
-            new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 0),
-            new GradientStop(Color.FromArgb(70, c.R, c.G, c.B), 0.75),
-            new GradientStop(Color.FromArgb(120, c.R, c.G, c.B), 1)
-        }, new System.Windows.Point(0, 0), new System.Windows.Point(0, 1)));
-
-    private static Brush[] BuildLaneBrushes(Func<Color, Brush> factory)
-    {
-        var result = new Brush[LaneColors.Length];
-        for (int i = 0; i < LaneColors.Length; i++)
-        {
-            result[i] = factory(LaneColors[i]);
-            result[i].Freeze();
-        }
-        return result;
-    }
-
-    private void SpawnHitEffect(int lane, string judge)
-    {
-        double canvasH = GameCanvas.ActualHeight > 0 ? GameCanvas.ActualHeight : 500;
-        double hitY = canvasH - 70;
-        double centerX = GetLaneCenterX(lane);
-        double centerY = hitY + (NOTE_SIZE / 2);
-        bool perfect = judge == "PERFECT";
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-
-        var beam = new System.Windows.Shapes.Rectangle
-        {
-            Width = LANE_WIDTH, Height = perfect ? 190 : 130, Fill = LaneBeamBrushes[lane], IsHitTestVisible = false,
-            RadiusX = 8, RadiusY = 8
-        };
-        Canvas.SetLeft(beam, GetLaneLeft(lane));
-        Canvas.SetTop(beam, hitY + NOTE_SIZE - beam.Height);
-        GameCanvas.Children.Insert(Math.Min(GameCanvas.Children.Count, 8), beam);
-        var fadeBeam = new DoubleAnimation(perfect ? 1 : 0.7, 0, TimeSpan.FromMilliseconds(perfect ? 320 : 240));
-        fadeBeam.Completed += (_, _) => GameCanvas.Children.Remove(beam);
-        beam.BeginAnimation(UIElement.OpacityProperty, fadeBeam);
-
-        var glow = new Ellipse
-        {
-            Width = 72, Height = 72, Fill = LaneGlowBrushes[lane], IsHitTestVisible = false,
-            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5), RenderTransform = new ScaleTransform(0.4, 0.4)
-        };
-        Canvas.SetLeft(glow, centerX - 36);
-        Canvas.SetTop(glow, centerY - 36);
-        GameCanvas.Children.Add(glow);
-        var grow = new DoubleAnimation(0.4, perfect ? 2.1 : 1.6, TimeSpan.FromMilliseconds(380)) { EasingFunction = ease };
-        var fadeGlow = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(380));
-        fadeGlow.Completed += (_, _) => GameCanvas.Children.Remove(glow);
-        ((ScaleTransform)glow.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-        ((ScaleTransform)glow.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-        glow.BeginAnimation(UIElement.OpacityProperty, fadeGlow);
-
-        var ring = new System.Windows.Shapes.Rectangle
-        {
-            Width = NOTE_SIZE, Height = NOTE_SIZE, RadiusX = 8, RadiusY = 8,
-            Stroke = LaneRingBrushes[lane], StrokeThickness = 2, IsHitTestVisible = false,
-            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1)
-        };
-        Canvas.SetLeft(ring, centerX - NOTE_SIZE / 2);
-        Canvas.SetTop(ring, centerY - NOTE_SIZE / 2);
-        GameCanvas.Children.Add(ring);
-        var ringGrow = new DoubleAnimation(1, (perfect ? 1.9 : 1.5) + (_settings.ExtremeMode ? 0.9 : 0), TimeSpan.FromMilliseconds(420)) { EasingFunction = ease };
-        var fadeRing = new DoubleAnimation(0.9, 0, TimeSpan.FromMilliseconds(420));
-        fadeRing.Completed += (_, _) => GameCanvas.Children.Remove(ring);
-        ((ScaleTransform)ring.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, ringGrow);
-        ((ScaleTransform)ring.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, ringGrow);
-        ring.BeginAnimation(UIElement.OpacityProperty, fadeRing);
-
-        int particleCount = (perfect ? 10 : 6) + (_settings.ExtremeMode ? 9 : 0);
-        for (int p = 0; p < particleCount; p++)
-        {
-            double angle = -90 + (p - (particleCount - 1) / 2.0) * (150.0 / particleCount) + HitRandom.Next(-10, 10);
-            double rad = angle * Math.PI / 180.0;
-            double dist = 40 + HitRandom.Next(10, perfect ? 70 : 45) + (_settings.ExtremeMode ? 25 : 0);
-            double size = perfect ? HitRandom.Next(4, 8) : HitRandom.Next(3, 6);
-            var particle = new System.Windows.Shapes.Rectangle
-            {
-                Width = size, Height = size, RadiusX = size / 2, RadiusY = size / 2,
-                Fill = LaneSolidBrushes[lane], IsHitTestVisible = false, RenderTransform = new TranslateTransform()
-            };
-            Canvas.SetLeft(particle, centerX - size / 2);
-            Canvas.SetTop(particle, centerY - size / 2);
-            GameCanvas.Children.Add(particle);
-            var duration = TimeSpan.FromMilliseconds(380 + HitRandom.Next(0, 160));
-            var tx = new DoubleAnimation(0, Math.Cos(rad) * dist, duration) { EasingFunction = ease };
-            var ty = new DoubleAnimation(0, Math.Sin(rad) * dist, duration) { EasingFunction = ease };
-            var fadeP = new DoubleAnimation(1, 0, duration);
-            fadeP.Completed += (_, _) => GameCanvas.Children.Remove(particle);
-            ((TranslateTransform)particle.RenderTransform).BeginAnimation(TranslateTransform.XProperty, tx);
-            ((TranslateTransform)particle.RenderTransform).BeginAnimation(TranslateTransform.YProperty, ty);
-            particle.BeginAnimation(UIElement.OpacityProperty, fadeP);
-        }
-
-        if (perfect || judge == "GOOD")
-        {
-            var floatText = new TextBlock
-            {
-                Text = perfect ? "PERFECT" : "GOOD",
-                FontFamily = (FontFamily)FindResource("FontAccent"),
-                FontSize = perfect ? 15 : 13,
-                FontWeight = FontWeights.Bold,
-                Foreground = perfect ? LaneSolidBrushes[lane] : (Brush)FindResource("BrushTextSecondary"),
-                IsHitTestVisible = false
-            };
-            floatText.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(floatText, centerX - floatText.DesiredSize.Width / 2);
-            Canvas.SetTop(floatText, hitY - 18);
-            GameCanvas.Children.Add(floatText);
-            var moveUp = new DoubleAnimation(hitY - 18, hitY - 62, TimeSpan.FromMilliseconds(620)) { EasingFunction = ease };
-            var fadeText = new DoubleAnimationUsingKeyFrames();
-            fadeText.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380))));
-            fadeText.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(620))));
-            fadeText.Completed += (_, _) => GameCanvas.Children.Remove(floatText);
-            floatText.BeginAnimation(Canvas.TopProperty, moveUp);
-            floatText.BeginAnimation(UIElement.OpacityProperty, fadeText);
-        }
-    }
-
-    private void SetHitZoneOpacity(int lane, double opacity)
-    {
-        foreach (var child in GameCanvas.Children.OfType<Border>())
-        {
-            if (Math.Abs(Canvas.GetLeft(child) - GetLaneLeft(lane)) < 1 && child.Tag == null)
-            {
-                child.Opacity = opacity;
-                break;
-            }
-        }
-    }
-
-    private void GameOver(bool failed = false)
-    {
-        CompositionTarget.Rendering -= GameTick;
-        PreviewKeyDown -= Game_KeyDown;
-        PreviewKeyUp -= Game_KeyUp;
-        _activeLanes.Clear();
-        _hitLanesThisFrame.Clear();
-        _editorPlayer.Stop();
-        _gameClock.Stop();
-        _auroraGameTimer?.Stop();
-
-        int acc = _totalNotes > 0 ? (int)((double)_hitNotes / _totalNotes * 100) : 100;
-        string rank = failed ? "F" : acc >= 95 ? "S" : acc >= 85 ? "A" : acc >= 70 ? "B" : acc >= 50 ? "C" : "D";
-
-        _discordGameTimer?.Stop();
-        _discordGameTimer = null;
-        _discord.SetGameResults(_currentTrackTitle, rank, _gameScore, acc, _maxCombo);
-
-        var existing = _settings.TrackHistory
-            .FirstOrDefault(x => x.TrackTitle == _currentTrackTitle);
-        if (existing is null)
-        {
-            existing = new GameTrackStats
-            {
-                TrackTitle = _currentTrackTitle ?? "Unknown",
-                FirstPlayed = DateTime.Now
-            };
-            _settings.TrackHistory.Add(existing);
-        }
-
-        existing.TimesPlayed++;
-        existing.LastPlayed = DateTime.Now;
-        existing.TotalHits += _hitNotes;
-        existing.TotalMisses += _missCount;
-        existing.TotalNotes += _totalNotes;
-        existing.TotalKeyPresses += _hitNotes + _missCount;
-        if (_gameScore > existing.BestScore) existing.BestScore = _gameScore;
-        if (_gameScore < existing.MinScore) existing.MinScore = _gameScore;
-        if (acc > existing.BestAccuracy) existing.BestAccuracy = Math.Round((double)acc, 1);
-        if (acc < existing.WorstAccuracy) existing.WorstAccuracy = Math.Round((double)acc, 1);
-        if (_maxCombo > existing.BestCombo) existing.BestCombo = _maxCombo;
-        string[] rankOrder = ["S", "A", "B", "C", "D", "F"];
-        if (Array.IndexOf(rankOrder, rank) < Array.IndexOf(rankOrder, existing.BestRank))
-            existing.BestRank = rank;
-
-        SettingsService.Save(_settings);
-
-
-        Color rankColor = rank switch
-        {
-            "S" => NetFix.Services.ThemeService.Rgb(0xff, 0xd7, 0x00),
-            "A" => NetFix.Services.ThemeService.Rgb(0x22, 0xc5, 0x5e),
-            "B" => NetFix.Services.ThemeService.Rgb(0x3b, 0x82, 0xf6),
-            "C" => NetFix.Services.ThemeService.Rgb(0xf5, 0x9e, 0x0b),
-            "D" => NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88),
-            "F" => NetFix.Services.ThemeService.Rgb(0xef, 0x44, 0x44),
-            _ => NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88)
-        };
-
-        var overlay = new Border
-        {
-            Tag = "game_results_overlay",
-            Background = new SolidColorBrush(ModalShade()),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Opacity = 0
-        };
-
-        var content = new StackPanel
-        {
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Opacity = 0,
-            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
-            RenderTransform = new TranslateTransform(0, 30)
-        };
-
-        var rankBrush = rank switch
-        {
-            "S" => new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0xEA, 0xB3, 0x08)),
-            "F" => new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0xEF, 0x44, 0x44)),
-            _ => new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0xF4, 0xF4, 0xF5))
-        };
-        var rankBorder = new Border
-        {
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
-            RenderTransform = new ScaleTransform(0, 0),
-            Child = new TextBlock
-            {
-                Text = rank,
-                FontFamily = (FontFamily)FindResource("FontAccent"),
-                FontSize = 64,
-                FontWeight = FontWeights.Bold,
-                Foreground = rankBrush,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Center
-            }
-        };
-        content.Children.Add(rankBorder);
-
-        content.Children.Add(new TextBlock
-        {
-            Text = failed ? "Провал" : "Результаты",
-            FontFamily = (FontFamily)FindResource("FontAccent"),
-            FontSize = 22,
-            FontWeight = FontWeights.Bold,
-            Foreground = (Brush)FindResource("BrushTextPrimary"),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 20)
-        });
-
-        var statsGrid = new Grid { Margin = new Thickness(0, 0, 0, 18) };
-        int column = 0;
-        void AddStat(string label, string value, Brush? accent = null)
-        {
-            if (column > 0)
-            {
-                statsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
-                var divider = new Border { Width = 1, Background = (Brush)FindResource("BrushBorder"), Margin = new Thickness(0, 6, 0, 6) };
-                Grid.SetColumn(divider, statsGrid.ColumnDefinitions.Count - 1);
-                statsGrid.Children.Add(divider);
-            }
-            statsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var sp = new StackPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Center, Margin = new Thickness(20, 0, 20, 0) };
-            sp.Children.Add(FaqText(label, 12.5, primary: false));
-            var number = FaqText(value, 20, primary: true, top: 4);
-            number.FontWeight = FontWeights.Bold;
-            number.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
-            if (accent is not null) number.Foreground = accent;
-            ((TextBlock)sp.Children[0]).HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
-            sp.Children.Add(number);
-            Grid.SetColumn(sp, statsGrid.ColumnDefinitions.Count - 1);
-            statsGrid.Children.Add(sp);
-            column++;
-        }
-
-        int misses = _missCount;
-        AddStat("Очки", NetFix.Services.GameStatsQueries.FormatScore(_gameScore));
-        AddStat("Точность", $"{acc}%");
-        AddStat("Комбо", $"×{_maxCombo}");
-        AddStat("Промахи", misses.ToString(), misses > 0 ? new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0xEF, 0x44, 0x44)) : null);
-        content.Children.Add(statsGrid);
-
-        string motivation = rank switch
-        {
-            "S" => "Абсолютное мастерство.",
-            "A" => "Отличная игра.",
-            "B" => "Хороший результат.",
-            "C" => "Неплохо, но можно лучше.",
-            "D" => "Попробуйте ещё раз.",
-            _ => failed ? "Слишком много промахов." : "Попробуйте ещё раз."
-        };
-        var motivationText = FaqText(motivation, 14, primary: false);
-        motivationText.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
-        motivationText.Margin = new Thickness(0, 0, 0, 22);
-        content.Children.Add(motivationText);
-
-        var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
-
-        var retryBtn = new Button
-        {
-            Content = new TextBlock { Text = "Ещё раз" },
-            Style = (Style)FindResource("PillButton"),
-            MinWidth = 120,
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        bool resultsClosed = false;
-        retryBtn.Click += (_, _) =>
-        {
-            if (resultsClosed) return;
-            resultsClosed = true;
-            RemoveLayerAnimated(GamePlayView, overlay);
-
-            _isInGame = false;
-            _discord.IsPriorityMode = false;
-
-            if (_lastGameNotes != null && _lastGameTitle != null)
-            {
-                StartGame(_lastGameNotes, _lastGameMp3Path, _lastGameTitle, _lastGameBpm);
-            }
-            else
-            {
-                ShowGameView(GameTrackSelectView);
-                StopGame();
-            }
-        };
-
-        var menuBtn = new Button
-        {
-            Content = new TextBlock { Text = "В меню" },
-            Style = (Style)FindResource("OutlinePillButton"),
-            MinWidth = 120
-        };
-        menuBtn.Click += (_, _) =>
-        {
-            if (resultsClosed) return;
-            resultsClosed = true;
-            RemoveLayerAnimated(GamePlayView, overlay);
-
-            _isInGame = false;
-            _discord.IsPriorityMode = false;
-
-            StopGame();
-            ShowGameView(GameMenuView);
-        };
-
-        btnPanel.Children.Add(retryBtn);
-        btnPanel.Children.Add(menuBtn);
-        content.Children.Add(btnPanel);
-
-        var card = new Border
-        {
-            Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x1E, 0x1E, 0x1E)),
-            BorderBrush = (Brush)FindResource("BrushBorder"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(20),
-            Padding = new Thickness(36, 26, 36, 28),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = content
-        };
-        AddCardGlow(card, TileGlow(Controls.CardGlow.Gray, PanelGlowPeak));
-        overlay.Child = card;
-        GamePlayView.Children.Add(overlay);
-
-        overlay.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(400)));
-        content.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(500)))
-            { BeginTime = TimeSpan.FromMilliseconds(200) });
-        ((TranslateTransform)content.RenderTransform).BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(30, 0, TimeSpan.FromMilliseconds(500))
-            {
-                BeginTime = TimeSpan.FromMilliseconds(200),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
-
-        var rankScale = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(600))
-        {
-            BeginTime = TimeSpan.FromMilliseconds(400),
-            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 }
-        };
-        ((ScaleTransform)rankBorder.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, rankScale);
-        ((ScaleTransform)rankBorder.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(600))
-            {
-                BeginTime = TimeSpan.FromMilliseconds(400),
-                EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 }
-            });
-    }
-
-    private void StopGameSessionsForTray()
-    {
-        try
-        {
-            if (_editorRecording) StopEditorRecording();
-            if (!_isInGame && !(GamePlayView.IsVisible && CountdownOverlay.IsVisible)) return;
-            StopGame();
-            if (!_gameOverlayActive && GamePage.Visibility == Visibility.Visible)
-                ShowGameView(_gameReturnView ?? GameTrackSelectView);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Игра не остановилась при сворачивании в трей: {ex.Message}", "warn");
-        }
-    }
-
-    private void StopGame()
-    {
-        CompositionTarget.Rendering -= GameTick;
-        _gameTimer?.Stop();
-        _gameTimer = null;
-        PreviewKeyDown -= Game_KeyDown;
-        PreviewKeyUp -= Game_KeyUp;
-        _activeLanes.Clear();
-        _hitLanesThisFrame.Clear();
-        _editorPlayer.Stop();
-        _editorPlayer.SpeedRatio = 1.0;
-        _gameClock.Stop();
-        GameCanvas.Children.Clear();
-
-        _countdownTimer?.Stop();
-        _countdownTimer = null;
-        CountdownOverlay.Visibility = Visibility.Collapsed;
-
-        _auroraGameTimer?.Stop();
-        _auroraGameTimer = null;
-        _lastComboAuraLevel = 0;
-
-        _effectTimer?.Stop();
-        _effectTimer = null;
-        while (_effectQueue.TryDequeue(out _)) { }
-
-        _starTimer?.Stop();
-        _starTimer = null;
-
-        _dangerPulseTimer?.Stop();
-        _dangerPulseTimer = null;
-        _halfwayTriggered = false;
-        _dangerModeActive = false;
-        _perfectStreak = 0;
-
-        _discordGameTimer?.Stop();
-        _discordGameTimer = null;
-        _isInGame = false;
-        _discord.IsPriorityMode = false;
-        _discord.SetMainMenu();
-
-        var vigs = GamePlayView.Children.OfType<System.Windows.Shapes.Rectangle>()
-            .Where(r => r.Tag?.ToString() == "danger_vignette").ToList();
-        foreach (var v in vigs) GamePlayView.Children.Remove(v);
-
-        var auras = GamePlayView.Children.OfType<System.Windows.Shapes.Rectangle>()
-            .Where(r => r.Tag?.ToString() == "combo_aura").ToList();
-        foreach (var aura in auras)
-        {
-            var fadeOut = new DoubleAnimation(aura.Opacity, 0, TimeSpan.FromMilliseconds(600));
-            fadeOut.Completed += (_, _) => GamePlayView.Children.Remove(aura);
-            aura.BeginAnimation(UIElement.OpacityProperty, fadeOut);
-        }
-
-        var resultsOverlays = GamePlayView.Children.OfType<Border>()
-            .Where(b => b.Tag?.ToString() == "game_results_overlay").ToList();
-        foreach (var overlay in resultsOverlays)
-        {
-            GamePlayView.Children.Remove(overlay);
-        }
-
-        if (!_gameOverlayActive)
-        {
-            ServicesBtn.IsEnabled = true;
-            FaqNavBtn.IsEnabled = true;
-            DiagNavBtn.IsEnabled = true;
-            SettingsBtn.IsEnabled = true;
-            ModsNavBtn.IsEnabled = true;
-        }
-
-        RefreshGameHeaderTitle();
-        GameHUDPanel.Visibility = Visibility.Collapsed;
-    }
-
-    private void UserLevelCard_Click(object s, MouseButtonEventArgs e)
-    {
-        if ((s as Border)?.Tag is not NoteMap map) return;
-        var dir = map.LevelDir ?? System.IO.Path.Combine(LevelsDir, map.Title ?? "level");
-        var mp3 = System.IO.Path.Combine(dir, map.TrackFile ?? "track.mp3");
-        var bpm = map.Bpm > 0 ? map.Bpm : REFERENCE_BPM;
-        ShowGameView(GamePlayView);
-        StartGame(map.Notes, File.Exists(mp3) ? mp3 : null, map.Title ?? "Custom Level", bpm);
-    }
-
-    private void PlayUserLevel_Click(object s, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if ((s as Button)?.Tag is not NoteMap map) return;
-        var dir = System.IO.Path.Combine(LevelsDir, map.Title ?? "level");
-        var mp3 = System.IO.Path.Combine(dir, map.TrackFile ?? "track.mp3");
-        var bpm = map.Bpm > 0 ? map.Bpm : REFERENCE_BPM;
-        ShowGameView(GamePlayView);
-        StartGame(map.Notes, File.Exists(mp3) ? mp3 : null, map.Title ?? "Custom Level", bpm);
-    }
-
-    private void ExportUserLevel_Click(object s, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if ((s as Button)?.Tag is not NoteMap map) return;
-        var dir = map.LevelDir ?? System.IO.Path.Combine(LevelsDir, map.Title ?? "level");
-        var dlg = new Microsoft.Win32.SaveFileDialog
-        {
-            FileName = map.Title + "_export",
-            DefaultExt = ".zip",
-            Filter = "ZIP-архив|*.zip"
-        };
-        if (dlg.ShowDialog() != true) return;
-        ExportLevelFolder(dir, dlg.FileName, map.Title);
-    }
-
-    private void ExportLevelFolder(string dir, string zipPath, string? title)
-    {
-        try
-        {
-            if (!Directory.Exists(dir))
-            {
-                ShowNotification("Экспорт", $"Папка уровня «{title}» не найдена", isError: true);
-                return;
-            }
-            if (File.Exists(zipPath)) File.Delete(zipPath);
-            ZipFile.CreateFromDirectory(dir, zipPath);
-            ShowNotification("Экспорт", $"Трек «{title}» экспортирован", isError: false);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Экспорт уровня «{title}» не удался: {ex.Message}", "error");
-            ShowNotification("Экспорт", $"Не получилось: {ex.Message}", isError: true);
-        }
-    }
-
-    private void ImportLevel_Click(object s, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog
-        {
-            Title = "Выбрать уровень",
-            Filter = "Уровни|*.zip;*.osz|ZIP архив NetFix|*.zip|osu!mania архив|*.osz",
-            DefaultExt = ".zip"
-        };
-        if (dlg.ShowDialog() != true) return;
-
-        var ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
-        if (ext == ".osz")
-        {
-            ShowNotification("Карта osu!", "Чтобы импортировать .osz, откройте раздел «osu! режим» и нажмите «Импорт .osz».", isError: false, isWarning: true);
-            return;
-        }
-
-        var tempDir = Path.Combine(Path.GetTempPath(), "NetFix_level_" + Guid.NewGuid());
-        try
-        {
-            Directory.CreateDirectory(tempDir);
-            ZipFile.ExtractToDirectory(dlg.FileName, tempDir);
-
-            var notesJsonPath = Path.Combine(tempDir, "notes.json");
-            if (!File.Exists(notesJsonPath))
-            {
-                ShowNotification("Ошибка импорта", "Архив не содержит файл notes.json", isError: true);
-                Directory.Delete(tempDir, true);
-                return;
-            }
-            var json = File.ReadAllText(notesJsonPath);
-            var map = JsonSerializer.Deserialize<NoteMap>(json);
-            if (map is null || string.IsNullOrEmpty(map.Title))
-            {
-                ShowNotification("Ошибка импорта", "Некорректный формат notes.json", isError: true);
-                Directory.Delete(tempDir, true);
-                return;
-            }
-            FinishLevelImport(map, tempDir);
-        }
-        catch (Exception ex)
-        {
-            DeleteImportTemp(tempDir);
-            ShowNotification("Ошибка импорта", $"Не удалось импортировать трек: {ex.Message}", isError: true);
-        }
-    }
-
-    private void StartOszImport(string oszPath, bool isOsuMode = false)
-    {
-        try
-        {
-            var difficulties = new List<(string Name, string FileName, int KeyCount)>();
-            int otherModeMaps = 0;
-
-            using (var archive = ZipFile.OpenRead(oszPath))
-            {
-                foreach (var entry in archive.Entries
-                    .Where(e => e.Name.EndsWith(".osu", StringComparison.OrdinalIgnoreCase)))
-                {
-                    string diffName = entry.Name;
-                    int keyCount = 4;
-                    int mode = -1;
-
-                    using var reader = new StreamReader(entry.Open(), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-                    string? line;
-                    string section = "";
-                    while ((line = reader.ReadLine()) is not null)
-                    {
-                        line = line.Trim().TrimStart('﻿');
-                        if (line.StartsWith('[')) { section = line.ToLowerInvariant(); continue; }
-                        int colon = line.IndexOf(':');
-                        if (colon <= 0) continue;
-                        string key = line[..colon].Trim().ToLowerInvariant();
-                        string value = line[(colon + 1)..].Trim();
-                        if (section == "[general]" && key == "mode")
-                            int.TryParse(value, out mode);
-                        if (section == "[difficulty]" && key == "circlesize"
-                            && double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double circle))
-                            keyCount = (int)Math.Round(circle);
-                        if (section == "[metadata]" && key == "version")
-                            diffName = value;
-                    }
-
-                    if (mode == 3)
-                        difficulties.Add((diffName, entry.Name, keyCount));
-                    else
-                        otherModeMaps++;
-                }
-            }
-
-            if (difficulties.Count == 0)
-            {
-                ShowNotification("Не та карта",
-                    otherModeMaps > 0
-                        ? "В архиве карты другого режима osu! (обычный osu!, taiko или catch). NetFix играет только osu!mania 4K, на сайте osu.ppy.sh в поиске выберите режим «mania»."
-                        : "В архиве нет карт osu!mania.",
-                    isError: true);
-                return;
-            }
-            int otherKeyCounts = difficulties.Count(d => d.KeyCount != 4);
-            difficulties.RemoveAll(d => d.KeyCount != 4);
-            if (difficulties.Count == 0)
-            {
-                ShowNotification("Не подходит", "В архиве только карты 5K-7K. NetFix играет карты osu!mania 4K.", isError: true);
-                return;
-            }
-            if (otherKeyCounts > 0)
-                AppendLog($"Из архива пропущено сложностей не 4K: {otherKeyCounts}", "info");
-
-            if (difficulties.Count == 1)
-            {
-                ExecuteOszImport(oszPath, difficulties[0].FileName, difficulties[0].KeyCount, isOsuMode);
-                return;
-            }
-
-            _pendingOszPath = oszPath;
-            _oszReturnView = OsuModeView.Visibility == Visibility.Visible
-                ? OsuModeView
-                : (UIElement)GameTrackSelectView;
-            ShowGameView(OszDifficultyView);
-            ShowOszDifficultyPicker(difficulties, isOsuMode);
-        }
-        catch (Exception ex)
-        {
-            ShowNotification("Ошибка импорта", ex.Message, isError: true);
-        }
-    }
-
-    private void ShowOszDifficultyPicker(List<(string Name, string FileName, int KeyCount)> difficulties, bool isOsuMode = false)
-    {
-        OszDifficultyPanel.Children.Clear();
-        OszDifficultySubtext.Text = $"В архиве {difficulties.Count} сложностей, выберите одну для импорта";
-
-        var rows = new StackPanel();
-        for (int i = 0; i < difficulties.Count; i++)
-        {
-            var captured = difficulties[i];
-            if (i > 0) rows.Children.Add(FaqSeparator());
-            rows.Children.Add(FaqLinkRow("LucideTarget", captured.Name, $"osu!mania · {captured.KeyCount}K", () =>
-            {
-                string? path = _pendingOszPath;
-                _pendingOszPath = null;
-                ShowGameView(_oszReturnView ?? GameTrackSelectView);
-                if (path is not null)
-                    ExecuteOszImport(path, captured.FileName, captured.KeyCount, isOsuMode);
-            }));
-        }
-        OszDifficultyPanel.Children.Add(GlowGroup(rows));
-    }
-
-    private async void ExecuteOszImport(string oszPath, string osuFileName, int keyCount, bool isOsuMode = false)
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), "NetFix_osu_" + Guid.NewGuid());
-
-        NoteMap? map = null;
-
-        try
-        {
-            Directory.CreateDirectory(tempDir);
-            string audioFilename = "audio.mp3";
-            string title = "Unknown", artist = "", version = "";
-            var notes = new List<NoteEntry>();
-
-            using (var archive = ZipFile.OpenRead(oszPath))
-            {
-                var osuEntry = archive.Entries.First(e =>
-                    e.Name.Equals(osuFileName, StringComparison.OrdinalIgnoreCase));
-
-                using (var reader = new StreamReader(osuEntry.Open()))
-                {
-                    string? line;
-                    string section = "";
-                    while ((line = reader.ReadLine()) is not null)
-                    {
-                        line = line.Trim();
-                        if (line.StartsWith('[')) { section = line; continue; }
-
-                        if (section == "[General]" && line.StartsWith("AudioFilename:"))
-                            audioFilename = line["AudioFilename:".Length..].Trim();
-                        else if (section == "[Metadata]")
-                        {
-                            if (line.StartsWith("Title:"))
-                                title = line["Title:".Length..].Trim();
-                            else if (line.StartsWith("Artist:"))
-                                artist = line["Artist:".Length..].Trim();
-                            else if (line.StartsWith("Version:"))
-                                version = line["Version:".Length..].Trim();
-                        }
-                        else if (section == "[HitObjects]" &&
-                                 line.Length > 0 && !line.StartsWith("//"))
-                        {
-                            var parts = line.Split(',');
-                            if (parts.Length < 3) continue;
-                            if (!int.TryParse(parts[0], out int x)) continue;
-                            if (!int.TryParse(parts[2], out int timeMs)) continue;
-
-                            int sourceLane = (int)Math.Floor((double)x * keyCount / 512.0);
-                            sourceLane = Math.Clamp(sourceLane, 0, keyCount - 1);
-
-                            int targetLane = keyCount > 1
-                                ? (int)Math.Round((double)sourceLane * 3.0 / (keyCount - 1))
-                                : 0;
-                            targetLane = Math.Clamp(targetLane, 0, 3);
-
-                            notes.Add(new NoteEntry { Time = timeMs / 1000.0, Lane = targetLane });
-                        }
-                    }
-                }
-
-                var audioEntry = archive.Entries.FirstOrDefault(e =>
-                    e.Name.Equals(audioFilename, StringComparison.OrdinalIgnoreCase));
-                if (audioEntry is null)
-                {
-                    Directory.Delete(tempDir, true);
-                    ShowNotification("Ошибка", $"Аудио '{audioFilename}' не найдено в архиве", isError: true);
-                    return;
-                }
-
-                var audioExt = Path.GetExtension(audioFilename).ToLowerInvariant();
-                var audioDestPath = Path.Combine(tempDir, "track" + audioExt);
-                audioEntry.ExtractToFile(audioDestPath);
-
-                if (audioExt == ".ogg")
-                {
-                    var ffmpegPath = ResolveFfmpegPath();
-                    if (ffmpegPath is null)
-                    {
-                        Directory.Delete(tempDir, true);
-                        ShowNotification("Нужен ffmpeg",
-                            "Звук этой карты в формате .ogg. Скачайте ffmpeg в разделе «osu! режим» и импортируйте карту снова.",
-                            isError: true);
-                        return;
-                    }
-
-                    var mp3DestPath = Path.Combine(tempDir, "track.mp3");
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = ffmpegPath,
-                        Arguments = $"-y -loglevel error -i \"{audioDestPath}\" -q:a 2 \"{mp3DestPath}\"",
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-
-                    using var proc = Process.Start(psi) ?? throw new InvalidOperationException("ffmpeg не запустился");
-                    using var convertTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-                    try
-                    {
-                        await proc.WaitForExitAsync(convertTimeout.Token);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        try { proc.Kill(true); } catch (Exception killEx) { AppendLog($"ffmpeg не остановлен: {killEx.Message}", "warn"); }
-                    }
-
-                    if (!proc.HasExited || proc.ExitCode != 0 || !File.Exists(mp3DestPath) || new FileInfo(mp3DestPath).Length == 0)
-                    {
-                        Directory.Delete(tempDir, true);
-                        ShowNotification("Ошибка конвертации",
-                            "FFmpeg не смог конвертировать аудио", isError: true);
-                        return;
-                    }
-
-                    File.Delete(audioDestPath);
-                    audioDestPath = mp3DestPath;
-                    audioExt = ".mp3";
-                }
-
-                var trackTitle = string.IsNullOrWhiteSpace(artist) ? title : $"{artist} - {title}";
-                if (!string.IsNullOrWhiteSpace(version))
-                    trackTitle += $" [{version}]";
-                trackTitle = string.Concat(trackTitle.Split(Path.GetInvalidFileNameChars()));
-
-                map = new NoteMap
-                {
-                    Title = trackTitle,
-                    Author = "osu!",
-                    TrackFile = Path.GetFileName(audioDestPath),
-                    Bpm = 160,
-                    Notes = RemoveLaneDuplicates(notes.OrderBy(n => n.Time).ToList())
-                };
-
-                File.WriteAllText(Path.Combine(tempDir, "notes.json"),
-                    JsonSerializer.Serialize(map, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-
-                if (isOsuMode)
-                    File.WriteAllText(Path.Combine(tempDir, "source.osz.path"), oszPath);
-
-            }
-
-            if (isOsuMode && map is not null && map.NoteCount > 1100)
-            {
-                var m = map;
-                var tmp = tempDir;
-                ShowHighNoteCountDialog(ok =>
-                {
-                    if (ok)
-                        FinishLevelImport(m, tmp, isOsuMode);
-                    else
-                        try { Directory.Delete(tmp, true); } catch { }
-                });
-                return;
-            }
-
-            FinishLevelImport(map, tempDir, isOsuMode);
-        }
-        catch (Exception ex)
-        {
-            if (Directory.Exists(tempDir))
-                try { Directory.Delete(tempDir, true); } catch { }
-            ShowNotification("Ошибка импорта", ex.Message, isError: true);
-        }
-    }
-
-    private static List<NoteEntry> RemoveLaneDuplicates(List<NoteEntry> sorted)
-    {
-        const double minGap = 0.030;
-        double[] lastTime = [-999, -999, -999, -999];
-        var result = new List<NoteEntry>(sorted.Count);
-
-        foreach (var note in sorted)
-        {
-            if (note.Time - lastTime[note.Lane] >= minGap)
-            {
-                result.Add(note);
-                lastTime[note.Lane] = note.Time;
-            }
-        }
-        return result;
-    }
-
-    private void FinishLevelImport(NoteMap map, string tempDir, bool isOsuMode = false)
-    {
-        var baseDir = isOsuMode ? OsuLevelsDir : LevelsDir;
-        string folderName = string.Concat((map.Title ?? "").Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
-        if (folderName.Length == 0 || folderName is "." or "..")
-        {
-            DeleteImportTemp(tempDir);
-            ShowNotification("Ошибка импорта", "У уровня некорректное название.", isError: true);
-            return;
-        }
-        var targetDir = Path.Combine(baseDir, folderName);
-        void Done()
-        {
-            try
-            {
-                if (isOsuMode) LoadOsuLevelsList(); else LoadUserLevels();
-                if (GameTrackSelectView.IsVisible) RenderTrackSelect();
-            }
-            catch (Exception ex)
-            {
-                AppendLog($"Трек импортирован, но список не обновился: {ex.Message}", "warn");
-            }
-            ShowNotification("Успешно", $"Трек «{map.Title}» импортирован", isError: false);
-        }
-        if (Directory.Exists(targetDir))
-        {
-            ShowConfirmDialog("Уровень уже существует",
-                $"Уровень «{map.Title}» уже существует. Заменить его?",
-                confirmed =>
-                {
-                    if (!confirmed) { DeleteImportTemp(tempDir); return; }
-                    string backupDir = targetDir + ".old_" + Guid.NewGuid().ToString("N")[..8];
-                    try
-                    {
-                        Directory.Move(targetDir, backupDir);
-                    }
-                    catch (Exception ex)
-                    {
-                        DeleteImportTemp(tempDir);
-                        ShowNotification("Ошибка импорта", $"Старый уровень занят или недоступен, замена отменена: {ex.Message}", isError: true);
-                        return;
-                    }
-                    try
-                    {
-                        Directory.Move(tempDir, targetDir);
-                    }
-                    catch (Exception moveEx)
-                    {
-                        DeleteImportTemp(tempDir);
-                        try
-                        {
-                            Directory.Move(backupDir, targetDir);
-                            ShowNotification("Ошибка импорта", $"Не удалось заменить уровень, прежний оставлен: {moveEx.Message}", isError: true);
-                        }
-                        catch (Exception restoreEx)
-                        {
-                            AppendLog($"Уровень не восстановлен: {restoreEx.Message}", "error");
-                            ShowNotification("Ошибка импорта", $"Не удалось заменить уровень. Прежняя версия сохранена в папке {backupDir}", isError: true);
-                        }
-                        return;
-                    }
-                    try { Directory.Delete(backupDir, true); }
-                    catch (Exception cleanupEx) { AppendLog($"Старая копия уровня не удалена: {cleanupEx.Message}", "warn"); }
-                    ForgetCoverKey(targetDir);
-                    Done();
-                },
-                confirmText: "Заменить",
-            confirmIsDestructive: true);
-        }
-        else
-        {
-            try
-            {
-                Directory.CreateDirectory(baseDir);
-                Directory.Move(tempDir, targetDir);
-            }
-            catch (Exception ex)
-            {
-                DeleteImportTemp(tempDir);
-                ShowNotification("Ошибка импорта", $"Не удалось сохранить уровень: {ex.Message}", isError: true);
-                return;
-            }
-            Done();
-        }
-    }
-
-    private void DeleteImportTemp(string tempDir)
-    {
-        try
-        {
-            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Временная папка импорта не удалена: {ex.Message}", "warn");
-        }
-    }
-
-    private void OsuModeBtn_Click(object s, RoutedEventArgs e)
-    {
-        ShowGameView(OsuModeView);
-        CheckFfmpegStatus();
-        LoadOsuLevelsList();
-    }
-
-    private void OsuModeBtn_Loaded(object s, RoutedEventArgs e)
-    {
-        if (s is not Button btn) return;
-        if (btn.Template.FindName("GlowBorder", btn) is not Border border) return;
-
-        var brush = new LinearGradientBrush
-        {
-            StartPoint = new System.Windows.Point(0, 0.5),
-            EndPoint = new System.Windows.Point(1, 0.5)
-        };
-        brush.GradientStops.Add(new GradientStop(NetFix.Services.ThemeService.Rgb(0xe8, 0x4d, 0x8a), 0.0));
-        brush.GradientStops.Add(new GradientStop(NetFix.Services.ThemeService.Rgb(0xff, 0x9a, 0x5c), 0.5));
-        brush.GradientStops.Add(new GradientStop(NetFix.Services.ThemeService.Rgb(0xe8, 0x4d, 0x8a), 1.0));
-
-        var transform = new RotateTransform(0);
-        brush.RelativeTransform = transform;
-        border.Background = brush;
-
-        var anim = new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(4)))
-        {
-            RepeatBehavior = RepeatBehavior.Forever, SpeedRatio = 1
-        };
-        transform.BeginAnimation(RotateTransform.AngleProperty, anim);
-    }
-
-    private void OsuModeBackBtn_Click(object s, RoutedEventArgs e)
-    {
-        ShowGameView(GameTrackSelectView);
-    }
-
-    private void ImportOszBtn_Click(object s, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog
-        {
-            Title = "Выбрать osu!mania карту",
-            Filter = "osu! архив|*.osz",
-            DefaultExt = ".osz"
-        };
-        if (dlg.ShowDialog() != true) return;
-        StartOszImport(dlg.FileName, isOsuMode: true);
-    }
-
-    private void LoadOsuLevelsList()
-    {
-        if (!Directory.Exists(OsuLevelsDir))
-        {
-            OsuLevelsEmpty.Visibility = Visibility.Visible;
-            OsuLevelsList.Visibility = Visibility.Collapsed;
-            RenderTrackSelect();
-            return;
-        }
-
-        var maps = new List<NoteMap>();
-        string[] osuDirs;
-        try
-        {
-            osuDirs = Directory.GetDirectories(OsuLevelsDir);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Не удалось прочитать папку карт osu!: {ex.Message}", "error");
-            osuDirs = [];
-        }
-        foreach (var dir in osuDirs)
-        {
-            var json = Path.Combine(dir, "notes.json");
-            if (!File.Exists(json)) continue;
-            try
-            {
-                var map = JsonSerializer.Deserialize<NoteMap>(File.ReadAllText(json));
-                if (map != null)
-                {
-                    map.LevelDir = dir;
-                    if (map.DateAdded == default)
-                        map.DateAdded = Directory.GetCreationTime(dir);
-                    var sourcePath = Path.Combine(dir, "source.osz.path");
-                    if (File.Exists(sourcePath))
-                        map.SourceOszPath = File.ReadAllText(sourcePath).Trim();
-                    maps.Add(map);
-                }
-            }
-            catch { }
-        }
-
-        if (maps.Count == 0)
-        {
-            OsuLevelsEmpty.Visibility = Visibility.Visible;
-            OsuLevelsList.Visibility = Visibility.Collapsed;
-            OsuLevelsList.ItemsSource = null;
-            _osuTracksView = null;
-        }
-        else
-        {
-            OsuLevelsEmpty.Visibility = Visibility.Collapsed;
-            OsuLevelsList.Visibility = Visibility.Visible;
-            OsuLevelsList.ItemsSource = maps;
-            _osuTracksView = CollectionViewSource.GetDefaultView(OsuLevelsList.ItemsSource);
-            _osuTracksView.Filter = OsuTrackFilterPredicate;
-            ApplyOsuSorting();
-        }
-        RenderTrackSelect();
-    }
-
-    private void OsuLevelCard_Click(object s, MouseButtonEventArgs e)
-    {
-        if ((s as FrameworkElement)?.Tag is not NoteMap map) return;
-        string? mp3 = null;
-        try
-        {
-            if (map.LevelDir is not null && Directory.Exists(map.LevelDir))
-            {
-                string declared = Path.Combine(map.LevelDir, Path.GetFileName(map.TrackFile ?? ""));
-                mp3 = !string.IsNullOrEmpty(map.TrackFile) && File.Exists(declared)
-                    ? declared
-                    : Directory.GetFiles(map.LevelDir, "*.mp3").FirstOrDefault();
-            }
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Не удалось открыть папку карты «{map.Title}»: {ex.Message}", "error");
-        }
-        if (mp3 is null)
-        {
-            ShowNotification("Ошибка", "Файл звука карты не найден, возможно, папку удалили. Список карт обновлён.", isError: true);
-            LoadOsuLevelsList();
-            return;
-        }
-        ShowGameView(GamePlayView);
-        StartGame(map.Notes, mp3, map.Title ?? "Osu! трек", map.Bpm);
-    }
-
-    private void DeleteOsuLevel_Click(object s, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if ((s as Button)?.Tag is not NoteMap map) return;
-
-        ShowConfirmDialog(
-            "Удалить osu! уровень?",
-            $"Уровень «{map.Title}» будет удалён безвозвратно.",
-            confirmed =>
-            {
-                if (!confirmed) return;
-                try
-                {
-                    if (map.LevelDir != null && Directory.Exists(map.LevelDir))
-                        Directory.Delete(map.LevelDir, recursive: true);
-                }
-                catch (Exception ex)
-                {
-                    ShowNotification("Удаление", $"Не получилось: {ex.Message}", isError: true);
-                }
-                LoadOsuLevelsList();
-            });
-    }
-
-    private void ExportOsuLevel_Click(object s, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if ((s as Button)?.Tag is not NoteMap map) return;
-
-        if (!string.IsNullOrEmpty(map.SourceOszPath) && File.Exists(map.SourceOszPath))
-        {
-            var dlg = new Microsoft.Win32.SaveFileDialog
-            {
-                FileName = map.Title,
-                DefaultExt = ".osz",
-                Filter = "osu! архив|*.osz"
-            };
-            if (dlg.ShowDialog() != true) return;
-            try
-            {
-                File.Copy(map.SourceOszPath, dlg.FileName!, overwrite: true);
-                ShowNotification("Экспорт", $"Трек «{map.Title}» экспортирован", isError: false);
-            }
-            catch (Exception ex)
-            {
-                ShowNotification("Экспорт", $"Не получилось: {ex.Message}", isError: true);
-            }
-            return;
-        }
-
-        var dir = map.LevelDir ?? Path.Combine(OsuLevelsDir, map.Title ?? "level");
-        var dlg2 = new Microsoft.Win32.SaveFileDialog
-        {
-            FileName = map.Title + "_export",
-            DefaultExt = ".zip",
-            Filter = "ZIP-архив|*.zip"
-        };
-        if (dlg2.ShowDialog() != true) return;
-        ExportLevelFolder(dir, dlg2.FileName, map.Title);
-    }
-
-    private bool _ffmpegDownloading;
-
-    private string? ResolveFfmpegPath()
-    {
-        if (!string.IsNullOrEmpty(_settings.FfmpegPath) && File.Exists(_settings.FfmpegPath)) return _settings.FfmpegPath;
-        var nearApp = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
-        return File.Exists(nearApp) ? nearApp : null;
-    }
-
-    private async void DownloadFfmpegBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (_ffmpegDownloading) return;
-        _ffmpegDownloading = true;
-        try
-        {
-            if (GameTrackSelectView.IsVisible && _trackTab == TrackTab.Osu) RenderTrackBody();
-            DownloadFfmpegBtn.IsEnabled = false;
-            FfmpegBtnText.Text = "Скачиваем...";
-            var ffmpegDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "NetFix", "ffmpeg");
-            Directory.CreateDirectory(ffmpegDir);
-
-            var zipPath = Path.Combine(ffmpegDir, "ffmpeg.zip");
-            var ffmpegExe = Path.Combine(ffmpegDir, "ffmpeg.exe");
-
-            const string url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
-
-            using var http = new System.Net.Http.HttpClient();
-            http.Timeout = TimeSpan.FromMinutes(5);
-            FfmpegBtnText.Text = "Скачиваем... (это может занять минуту)";
-
-            var bytes = await http.GetByteArrayAsync(url);
-            await File.WriteAllBytesAsync(zipPath, bytes);
-
-            FfmpegBtnText.Text = "Распаковываем...";
-            await Task.Run(() =>
-            {
-                var extractDir = Path.Combine(ffmpegDir, "extracted");
-                if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true);
-                ZipFile.ExtractToDirectory(zipPath, extractDir);
-
-                var found = Directory.GetFiles(extractDir, "ffmpeg.exe", SearchOption.AllDirectories)
-                    .FirstOrDefault();
-                if (found != null)
-                    File.Copy(found, ffmpegExe, overwrite: true);
-
-                Directory.Delete(extractDir, true);
-                File.Delete(zipPath);
-            });
-
-            if (File.Exists(ffmpegExe))
-            {
-                _settings.FfmpegPath = ffmpegExe;
-                SettingsService.Save(_settings);
-                CheckFfmpegStatus();
-                ShowNotification("ffmpeg", "ffmpeg успешно установлен!", isError: false);
-            }
-            else
-            {
-                throw new Exception("ffmpeg.exe не найден в архиве");
-            }
-        }
-        catch (Exception ex)
-        {
-            FfmpegBtnText.Text = "Скачать ffmpeg";
-            DownloadFfmpegBtn.IsEnabled = true;
-            ShowNotification("Ошибка", $"Не удалось скачать ffmpeg: {ex.Message}", isError: true);
-        }
-        finally
-        {
-            _ffmpegDownloading = false;
-            if (GameTrackSelectView.IsVisible && _trackTab == TrackTab.Osu) RenderTrackSelect();
-        }
-    }
-
-    private void CheckFfmpegStatus()
-    {
-        bool ok = ResolveFfmpegPath() is not null;
-        FfmpegOkBadge.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
-        DownloadFfmpegBtn.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private void ManualFfmpegLink_Click(object sender, RoutedEventArgs e)
-    {
-        ManualInstallPanel.Visibility = ManualInstallPanel.Visibility == Visibility.Collapsed
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    private void CheckFfmpegStatus_Click(object sender, RoutedEventArgs e)
-    {
-        CheckFfmpegStatus();
-        var btn = (Button)sender;
-        var original = btn.Content.ToString();
-        bool ok = !string.IsNullOrEmpty(_settings.FfmpegPath) && File.Exists(_settings.FfmpegPath);
-        btn.Content = ok ? "✓ Файл найден!" : "✗ Файл не найден";
-        Task.Delay(2000).ContinueWith(_ =>
-            Dispatcher.Invoke(() => btn.Content = original));
-    }
-
-
     private void ShowNotification(string title, string message, bool isError, bool isWarning = false)
     {
         var tone = isError ? DialogTone.Error : isWarning ? DialogTone.Warning : DialogTone.Success;
         ShowDialogCard(title, message, isError || isWarning ? "LucideCircleAlert" : "LucideCircleCheck", tone, "Понятно", null, secondaryText: null);
-    }
-
-    private void DeleteUserLevel_Click(object s, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if ((s as Button)?.Tag is not NoteMap map) return;
-
-        ShowConfirmDialog(
-            "Удалить уровень?",
-            $"Уровень «{map.Title}» будет удалён безвозвратно.",
-            confirmed =>
-            {
-                if (!confirmed) return;
-                var dir = map.LevelDir ?? System.IO.Path.Combine(LevelsDir, map.Title ?? "level");
-                try
-                {
-                    if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-                }
-                catch (Exception ex)
-                {
-                    ShowNotification("Удаление", $"Не получилось: {ex.Message}", isError: true);
-                }
-                LoadUserLevels();
-            });
     }
 
     private void ShowHostsWarningDialog(Action onClose)
@@ -8720,11 +5664,6 @@ public partial class MainWindow : Window
     private void ShowConfirmDialog(string title, string message, Action<bool> callback,
         string confirmText = "Удалить", bool confirmIsDestructive = true) =>
         ShowChoiceDialog(title, message, confirmText, confirmIsDestructive, callback);
-
-    private void ShowHighNoteCountDialog(Action<bool> callback) =>
-        ShowChoiceDialog("Слишком много нот",
-            "В этой карте больше 1100 нот. Скорее всего, в NetFix в неё будет неудобно играть из-за плотного потока нот. Всё равно добавить?",
-            "Добавить", false, callback);
 
     private void ShowChoiceDialog(string title, string message, string actionText, bool destructive, Action<bool> callback, string cancelText = "Отмена")
     {
@@ -8785,485 +5724,39 @@ public partial class MainWindow : Window
         cancel.Focus();
     }
 
-    private void EditorBrowseTrack_Click(object s, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog { Filter = "MP3 файлы|*.mp3|Все файлы|*.*" };
-        if (dlg.ShowDialog() != true) return;
-        bool musicChanged = !string.Equals(_editorMp3Path, dlg.FileName, StringComparison.OrdinalIgnoreCase);
-        _editorMp3Path = dlg.FileName;
-        if (musicChanged && !_editorRecording && _recordedNotes.Count > 0)
-        {
-            _recordedNotes = [];
-            EditorResultBox.Visibility = Visibility.Collapsed;
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Музыка изменена, ноты записаны под прежний файл, запишите их заново.";
-        }
-        EditorTrackPath.Text = System.IO.Path.GetFileName(_editorMp3Path);
-        EditorTrackPath.ToolTip = _editorMp3Path;
-    }
-
-    private void BpmAnalyzerLink_Click(object s, RoutedEventArgs e)
-    {
-        OpenUrl("https://tunebat.com/Analyzer");
-    }
-
-    private bool TryGetEditorBpm(out double bpm)
-    {
-        var text = EditorBpmBox.Text.Trim().Replace(',', '.');
-        if (double.TryParse(
-                text,
-                System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out bpm) &&
-            bpm >= 40 &&
-            bpm <= 240)
-        {
-            return true;
-        }
-
-        bpm = REFERENCE_BPM;
-        return false;
-    }
-
-    private async void EditorStartBtn_Click(object s, RoutedEventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(_editorMp3Path) || !File.Exists(_editorMp3Path))
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Выберите MP3-файл.";
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(EditorTrackTitle.Text))
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Введите название трека.";
-            return;
-        }
-
-        if (!TryGetEditorBpm(out _))
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Введите BPM числом от 40 до 240.";
-            return;
-        }
-
-        EditorStartBtn.IsEnabled = false;
-        EditorStatusBox.Visibility = Visibility.Visible;
-        EditorCountdownBar.Visibility = Visibility.Visible;
-        EditorResultBox.Visibility = Visibility.Collapsed;
-        EditorRecordingBox.Visibility = Visibility.Collapsed;
-
-        int countdownRun = ++_editorCountdownRun;
-        for (int i = 3; i > 0; i--)
-        {
-            EditorStatusText.Text = $"Запись начнётся через {i}…";
-            EditorCountdownBar.Value = 3 - i + 1;
-            await Task.Delay(1000);
-            if (countdownRun != _editorCountdownRun || !GameEditorView.IsVisible)
-            {
-                EditorStatusBox.Visibility = Visibility.Collapsed;
-                EditorCountdownBar.Visibility = Visibility.Collapsed;
-                EditorStartBtn.IsEnabled = true;
-                return;
-            }
-        }
-
-        EditorCountdownBar.Visibility = Visibility.Collapsed;
-        EditorStatusBox.Visibility = Visibility.Collapsed;
-        EditorRecordingBox.Visibility = Visibility.Visible;
-        EditorNoteCount.Text = "0";
-
-        _recordedNotes = new();
-        _randomRecorder.Reset();
-        _editorLevelSaved = false;
-        _editorSavedDir = null;
-        _editorRecording = true;
-        _gameClock.Restart();
-
-        _editorSession++;
-        _editorPlayer.MediaEnded -= EditorPlayer_Ended;
-        _editorPlayer.MediaFailed -= EditorPlayer_Failed;
-        _editorPlayer.MediaEnded += EditorPlayer_Ended;
-        _editorPlayer.MediaFailed += EditorPlayer_Failed;
-        try
-        {
-            _editorPlayer.Volume = Math.Pow(_settings.GameVolume, 3);
-            _editorPlayer.Open(new Uri(_editorMp3Path));
-            _editorPlayer.Play();
-        }
-        catch (Exception ex)
-        {
-            _editorPlayer.MediaEnded -= EditorPlayer_Ended;
-            _editorPlayer.MediaFailed -= EditorPlayer_Failed;
-            _editorRecording = false;
-            _gameClock.Stop();
-            EditorRecordingBox.Visibility = Visibility.Collapsed;
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = $"Не удалось открыть MP3: {ex.Message}";
-            EditorStartBtn.IsEnabled = true;
-            return;
-        }
-
-        var editorStartTime = DateTime.Now;
-        var trackTitle = EditorTrackTitle.Text.Trim();
-        _discordEditorTimer?.Stop();
-        _discordEditorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _discordEditorTimer.Tick += (_, _) => {
-            _discord.SetLevelEditor(trackTitle, _recordedNotes.Count, editorStartTime);
-        };
-        _discordEditorTimer.Start();
-
-        _discord.SetLevelEditor(trackTitle, 0, editorStartTime);
-
-        EditorStartBtn.Visibility = Visibility.Collapsed;
-        EditorStopBtn.Visibility = Visibility.Visible;
-        PreviewKeyDown += Editor_KeyDown;
-    }
-
-    private void Editor_KeyDown(object s, System.Windows.Input.KeyEventArgs e)
-    {
-        if (!_editorRecording) return;
-        if (_settings.EditorRandomMode)
-        {
-            RecordRandomKey(e);
-            return;
-        }
-
-        int lane = GetGameLane(e.Key);
-        if (lane < 0) return;
-        e.Handled = true;
-
-        _recordedNotes.Add(new NoteEntry
-        {
-            Time = _gameClock.Elapsed.TotalSeconds,
-            Lane = lane,
-        });
-
-        EditorNoteCount.Text = _recordedNotes.Count.ToString();
-        FlashEditorLane(lane);
-    }
-
-    private void RecordRandomKey(System.Windows.Input.KeyEventArgs e)
-    {
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key == Key.Escape) return;
-        e.Handled = true;
-        if (e.IsRepeat) return;
-
-        var lanes = _randomRecorder.Add(_recordedNotes, _gameClock.Elapsed.TotalSeconds, (int)key);
-        EditorNoteCount.Text = _recordedNotes.Count.ToString();
-        foreach (int lane in lanes) FlashEditorLane(lane);
-    }
-
-    private void FlashEditorLane(int lane)
-    {
-        Border? keyBorder = lane switch
-        {
-            0 => EditorKeyA,
-            1 => EditorKeyS,
-            2 => EditorKeyK,
-            3 => EditorKeyL,
-            _ => null
-        };
-
-        if (keyBorder == null) return;
-        var originalBg = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x26, 0x26, 0x26));
-        var flashColor = LaneColors[lane];
-        keyBorder.Background = new SolidColorBrush(Color.FromArgb(80, flashColor.R, flashColor.G, flashColor.B));
-
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        timer.Tick += (_, _) =>
-        {
-            keyBorder.Background = originalBg;
-            timer.Stop();
-        };
-        timer.Start();
-    }
-
-    private readonly NetFix.Services.RandomLaneRecorder _randomRecorder = new();
-
-    private void EditorModeKeys_Click(object sender, RoutedEventArgs e) => SetEditorRandomMode(false);
-
-    private void EditorModeRandom_Click(object sender, RoutedEventArgs e) => SetEditorRandomMode(true);
-
-    private void SetEditorRandomMode(bool random)
-    {
-        if (_editorRecording || _settings.EditorRandomMode == random) return;
-        _settings.EditorRandomMode = random;
-        SettingsService.Save(_settings);
-        UpdateEditorModeVisual();
-    }
-
-    private void UpdateEditorModeVisual()
-    {
-        bool random = _settings.EditorRandomMode;
-        EditorModeKeysBtn.Style = (Style)FindResource(random ? "OutlinePillButton" : "PillButton");
-        EditorModeRandomBtn.Style = (Style)FindResource(random ? "PillButton" : "OutlinePillButton");
-        EditorModeHint.Text = random
-            ? "Любая клавиша ставит ноту в случайную дорожку. Две клавиши разом дают пару по краям."
-            : "Каждая дорожка записывается своей клавишей.";
-        EditorKeysHint.Text = random
-            ? "Нажимайте любые клавиши в такт. Две сразу дадут пару по краям"
-            : "Нажимайте клавиши в такт музыке";
-    }
-
-    private int GetGameLane(Key key)
-    {
-        string keyStr = key.ToString();
-        if (keyStr.StartsWith("D") && keyStr.Length == 2)
-            keyStr = keyStr[1..];
-
-        if (keyStr.Equals(_settings.KeyLane0, StringComparison.OrdinalIgnoreCase)) return 0;
-        if (keyStr.Equals(_settings.KeyLane1, StringComparison.OrdinalIgnoreCase)) return 1;
-        if (keyStr.Equals(_settings.KeyLane2, StringComparison.OrdinalIgnoreCase)) return 2;
-        if (keyStr.Equals(_settings.KeyLane3, StringComparison.OrdinalIgnoreCase)) return 3;
-
-        return key switch
-        {
-            Key.Left => 0,
-            Key.Down => 1,
-            Key.Up => 2,
-            Key.Right => 3,
-            _ => -1
-        };
-    }
-
-    private int _editorSession;
-
-    private void EditorPlayer_Ended(object? s, EventArgs e)
-    {
-        int session = _editorSession;
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (session == _editorSession && _editorRecording) StopEditorRecording();
-        }));
-    }
-
-    private void EditorPlayer_Failed(object? s, ExceptionEventArgs e)
-    {
-        int session = _editorSession;
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (session != _editorSession || !_editorRecording) return;
-            StopEditorRecording();
-            EditorResultBox.Visibility = Visibility.Collapsed;
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorCountdownBar.Visibility = Visibility.Collapsed;
-            EditorStatusText.Text = $"Не удалось воспроизвести MP3: {e.ErrorException?.Message ?? "файл не читается"}";
-            EditorStartBtn.IsEnabled = true;
-            AppendLog($"Редактор: MP3 не воспроизвёлся: {e.ErrorException?.Message}", "error");
-        }));
-    }
-
-    private void AudioFaqToggleBtn_Click(object sender, RoutedEventArgs e)
-    {
-        AudioFaqPanel.Visibility = AudioFaqPanel.Visibility == Visibility.Collapsed
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    private void OpenPowerShellCmd_Click(object sender, RoutedEventArgs e)
-    {
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = "powershell.exe",
-            Arguments = "-NoExit -Command \"Enable-WindowsOptionalFeature -Online -FeatureName 'WindowsMediaPlayer'\"",
-            UseShellExecute = true,
-            Verb = "runas"
-        });
-    }
-
-    private void EditorStopBtn_Click(object s, RoutedEventArgs e) => StopEditorRecording();
-
-    private int _editorCountdownRun;
-
-    private void StopEditorRecording()
-    {
-        _editorCountdownRun++;
-        if (!_editorRecording && _editorPlayer.Source == null) return;
-
-        _discordEditorTimer?.Stop();
-        _discordEditorTimer = null;
-        _discord.SetMainMenu();
-
-        _editorRecording = false;
-        _editorPlayer.Stop();
-        _editorPlayer.MediaEnded -= EditorPlayer_Ended;
-        _editorPlayer.MediaFailed -= EditorPlayer_Failed;
-        PreviewKeyDown -= Editor_KeyDown;
-        _gameClock.Stop();
-
-        EditorStopBtn.Visibility = Visibility.Collapsed;
-        EditorStartBtn.Visibility = Visibility.Visible;
-        EditorRecordingBox.Visibility = Visibility.Collapsed;
-
-        if (_recordedNotes.Count == 0)
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Ни одной ноты не записано. Попробуйте ещё раз.";
-            EditorStartBtn.IsEnabled = true;
-            return;
-        }
-
-        EditorResultBox.Visibility = Visibility.Visible;
-        EditorResultText.Text = $"Записано нот: {_recordedNotes.Count}. Можно сохранять.";
-        EditorStartBtn.IsEnabled = true;
-    }
-
-    private void EditorSaveBtn_Click(object s, RoutedEventArgs e)
-    {
-        var title = EditorTrackTitle.Text.Trim();
-        if (!TryGetEditorBpm(out var bpm))
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Введите BPM числом от 40 до 240.";
-            return;
-        }
-
-        if (_recordedNotes.Count == 0)
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Сначала запишите ноты, сохранять пока нечего.";
-            return;
-        }
-
-        string safeTitle = string.Concat(title.Split(System.IO.Path.GetInvalidFileNameChars())).Trim();
-        string existing = System.IO.Path.Combine(LevelsDir, safeTitle);
-        if (safeTitle.Length > 0 && Directory.Exists(existing) && !string.Equals(existing, _editorSavedDir, StringComparison.OrdinalIgnoreCase))
-        {
-            ShowConfirmDialog(
-                "Заменить существующий уровень?",
-                $"Уровень «{title}» уже есть в «Моих треках». Если продолжить, его музыка и ноты будут заменены новыми.",
-                ok => { if (ok) TrySaveEditorLevel(title, bpm); },
-                confirmText: "Заменить",
-                confirmIsDestructive: true);
-            return;
-        }
-
-        TrySaveEditorLevel(title, bpm);
-    }
-
-    private bool _editorLevelSaved;
-    private string? _editorSavedDir;
-
-    private bool TrySaveEditorLevel(string title, double bpm)
-    {
-        string safeTitle = string.Concat(title.Split(System.IO.Path.GetInvalidFileNameChars())).Trim();
-        if (safeTitle.Length == 0)
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Введите название уровня.";
-            return false;
-        }
-        try
-        {
-            if (string.IsNullOrEmpty(_editorMp3Path) || !File.Exists(_editorMp3Path))
-                throw new FileNotFoundException("MP3-файл больше не найден, выберите его заново.");
-            var dir = System.IO.Path.Combine(LevelsDir, safeTitle);
-            Directory.CreateDirectory(dir);
-            var map = new NoteMap
-            {
-                Title = title,
-                TrackFile = "track.mp3",
-                Bpm = bpm,
-                Notes = _recordedNotes,
-            };
-            string mp3Target = System.IO.Path.Combine(dir, "track.mp3");
-            string notesTarget = System.IO.Path.Combine(dir, "notes.json");
-            string mp3Temp = mp3Target + ".tmp", notesTemp = notesTarget + ".tmp";
-            try
-            {
-                File.Copy(_editorMp3Path, mp3Temp, overwrite: true);
-                File.WriteAllText(notesTemp,
-                    JsonSerializer.Serialize(map, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-                File.Move(mp3Temp, mp3Target, overwrite: true);
-                File.Move(notesTemp, notesTarget, overwrite: true);
-            }
-            finally
-            {
-                foreach (var leftover in new[] { mp3Temp, notesTemp })
-                    try { if (File.Exists(leftover)) File.Delete(leftover); } catch (Exception cleanupEx) { AppendLog($"Временный файл уровня не удалён: {cleanupEx.Message}", "warn"); }
-            }
-            _editorLevelSaved = true;
-            _editorSavedDir = dir;
-            bool coverSaved = SaveEditorCover(dir);
-            EditorResultText.Text = coverSaved
-                ? $"Уровень «{title}» сохранён, он во вкладке «Мои треки»."
-                : $"Уровень «{title}» сохранён, но свою обложку записать не удалось, будет автоматическая.";
-            EditorResultBox.Visibility = Visibility.Visible;
-            LoadUserLevels();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorCountdownBar.Visibility = Visibility.Collapsed;
-            EditorStatusText.Text = $"Не удалось сохранить уровень: {ex.Message}";
-            AppendLog($"Сохранение уровня «{title}» не удалось: {ex.Message}", "error");
-            return false;
-        }
-    }
-
-    private void EditorExportBtn_Click(object s, RoutedEventArgs e)
-    {
-        var title = EditorTrackTitle.Text.Trim();
-        if (!TryGetEditorBpm(out var bpm)) return;
-        string safeTitle = string.Concat(title.Split(System.IO.Path.GetInvalidFileNameChars())).Trim();
-        if (safeTitle.Length == 0)
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Введите название уровня.";
-            return;
-        }
-        if (_recordedNotes.Count == 0)
-        {
-            EditorStatusBox.Visibility = Visibility.Visible;
-            EditorStatusText.Text = "Сначала запишите ноты, экспортировать пока нечего.";
-            return;
-        }
-        var dir = System.IO.Path.Combine(LevelsDir, safeTitle);
-
-        var dlg = new Microsoft.Win32.SaveFileDialog
-        {
-            FileName = safeTitle + "_export",
-            DefaultExt = ".zip",
-            Filter = "ZIP-архив|*.zip"
-        };
-        if (dlg.ShowDialog() != true) return;
-        if (!TrySaveEditorLevel(title, bpm)) return;
-        ExportLevelFolder(dir, dlg.FileName, title);
-    }
-
     private async void CheckForUpdatesBackgroundAsync()
     {
         bool updateActivityFinished = false;
         AppendLog(UpdateSearchText, activityOnly: true, updateSearch: true);
         try
         {
-            var (hasUpdate, newVersion, downloadUrl, error) = await NetFix.Services.UpdateService.CheckAsync();
-            if (!string.IsNullOrEmpty(error))
-                AppendLog("Не удалось проверить обновления NetFix", "warn", activityOnly: true, updateSearch: false);
-            else if (hasUpdate && !string.IsNullOrEmpty(newVersion))
-                AppendLog($"Найдено обновление NetFix {newVersion}", "update", activityOnly: true, updateSearch: false);
-            else
-                AppendLog("NetFix обновлён", "ok", activityOnly: true, updateSearch: false);
-            updateActivityFinished = true;
-            ShowStartupUpdateResultInSettings(hasUpdate, newVersion, downloadUrl, error);
-            if (hasUpdate && !string.IsNullOrEmpty(newVersion))
+            int id = ++_appCheckId;
+            var result = await UpdateService.CheckLatestAsync();
+            if (id != _appCheckId || _appUpdateBusy || _exitInProgress)
             {
-                var window = new NetFix.Views.UpdateWindow();
-                window.Owner = this;
-                window.ReduceMotion = _settings.MaxPerformance;
-                window.InitWithUpdate(newVersion, downloadUrl);
-                window.ShowDialog();
+                AppendLog("Проверка Nespamfix завершена", activityOnly: true, updateSearch: false);
+                return;
+            }
+            if (result.Error.Length > 0)
+                AppendLog("Не удалось проверить обновления Nespamfix", "warn", activityOnly: true, updateSearch: false);
+            else if (result.HasUpdate)
+                AppendLog($"Найдено обновление Nespamfix {result.Version}", "update", activityOnly: true, updateSearch: false);
+            else
+                AppendLog("Установлена актуальная версия Nespamfix", "ok", activityOnly: true, updateSearch: false);
+            updateActivityFinished = true;
+            ApplyAppRelease(result);
+            if (_settings.AutoUpdates && result.HasUpdate)
+            {
+                SetAppBusy(true);
+                try { ShowAppOffer(result, verifyOnOpen: false); }
+                finally { SetAppBusy(false); }
             }
         }
         catch (Exception ex)
         {
-            UiLog($"Проверка обновлений NetFix: {ex.Message}");
+            UiLog($"Проверка обновлений Nespamfix: {ex.Message}");
             if (!updateActivityFinished)
-                AppendLog("Не удалось проверить обновления NetFix", "warn", activityOnly: true, updateSearch: false);
+                AppendLog("Не удалось проверить обновления Nespamfix", "warn", activityOnly: true, updateSearch: false);
         }
     }
 
@@ -9312,7 +5805,7 @@ public partial class MainWindow : Window
                     return;
                 }
                 AppendLog("Запускаю TgWsProxy…", activityOnly: true);
-                UserLauncher.Open(_settings.TgWsProxyPath);
+                using var proxy = ForkIdentity.LaunchPortableProxy(_settings.TgWsProxyPath);
 
                 await ActivateTgWsProxyAsync();
                 ReportTgWsProxyLaunchActivity();
@@ -9366,25 +5859,25 @@ public partial class MainWindow : Window
     {
         try
         {
-            Directory.CreateDirectory(@"C:\Zapret");
-            Process.Start("explorer.exe", @"C:\Zapret");
+            Directory.CreateDirectory(@"C:\Nespamfix\Zapret");
+            Process.Start("explorer.exe", @"C:\Nespamfix\Zapret");
         }
         catch (Exception)
         {
         }
 
         AddOnboardTitle(p, "Распаковка файлов");
-        AddOnboardSub(p, "Мы открыли папку C:\\Zapret. Распакуйте всё содержимое скачанного архива прямо в неё.");
+        AddOnboardSub(p, "Мы открыли папку C:\\Nespamfix\\Zapret. Распакуйте всё содержимое скачанного архива прямо в неё.");
         AddOnboardBtn(p, "Файлы на месте", "#3b82f6", () => ShowOnboardScreen(8));
     }
 
     private void BuildOnboardZapretSelectBat(StackPanel p)
     {
         AddOnboardTitle(p, "Привязка компонента");
-        AddOnboardSub(p, "Выберите файл service.bat внутри папки C:\\Zapret.");
+        AddOnboardSub(p, "Выберите файл service.bat внутри папки C:\\Nespamfix\\Zapret.");
         AddOnboardBtn(p, "Выбрать service.bat", "#22c55e", () =>
         {
-            var dlg = new OpenFileDialog { Title = "Выберите service.bat", Filter = "service.bat|service.bat|Все файлы|*.*", InitialDirectory = @"C:\Zapret" };
+            var dlg = new OpenFileDialog { Title = "Выберите service.bat", Filter = "service.bat|service.bat|Все файлы|*.*", InitialDirectory = @"C:\Nespamfix\Zapret" };
             if (dlg.ShowDialog() == true)
             {
                 _settings.ZapretPath = dlg.FileName;
@@ -9451,20 +5944,20 @@ public partial class MainWindow : Window
 
     private void BuildOnboardTgWsMove(StackPanel p)
     {
-        try { Process.Start("explorer.exe", @"C:\Zapret"); } catch {}
+        try { Process.Start("explorer.exe", @"C:\Nespamfix\Zapret"); } catch {}
 
         AddOnboardTitle(p, "Размещение файла");
-        AddOnboardSub(p, "Переместите скачанный TgWsProxy.exe в открытую папку C:\\Zapret.");
+        AddOnboardSub(p, "Переместите скачанный TgWsProxy.exe в открытую папку C:\\Nespamfix\\Zapret.");
         AddOnboardBtn(p, "Файл перемещен", "#3b82f6", () => ShowOnboardScreen(13));
     }
 
     private void BuildOnboardTgWsSelectExe(StackPanel p)
     {
         AddOnboardTitle(p, "Привязка TgWsProxy");
-        AddOnboardSub(p, "Укажите путь к TgWsProxy.exe в папке C:\\Zapret.");
+        AddOnboardSub(p, "Укажите путь к TgWsProxy.exe в папке C:\\Nespamfix\\Zapret.");
         AddOnboardBtn(p, "Выбрать TgWsProxy.exe", "#22c55e", () =>
         {
-            var dlg = new OpenFileDialog { Title = "Выберите TgWsProxy.exe", Filter = "TgWsProxy.exe|*TgWsProxy*.exe|Исполняемые файлы (*.exe)|*.exe|Все файлы|*.*", InitialDirectory = @"C:\Zapret" };
+            var dlg = new OpenFileDialog { Title = "Выберите TgWsProxy.exe", Filter = "TgWsProxy.exe|*TgWsProxy*.exe|Исполняемые файлы (*.exe)|*.exe|Все файлы|*.*", InitialDirectory = @"C:\Nespamfix\Zapret" };
             if (dlg.ShowDialog() == true)
             {
                 _settings.TgWsProxyPath = dlg.FileName;
@@ -9606,7 +6099,7 @@ public partial class MainWindow : Window
             LogBoxWrapper.RenderTransform = new TranslateTransform(0, 14);
         }
 
-        UIElement?[] navButtons = [ServicesBtn, ModsNavBtn, FaqNavBtn, DiagNavBtn, GameNavBtn, SettingsBtn, MinBtn, CloseBtn];
+        UIElement?[] navButtons = [ServicesBtn, ModsNavBtn, FaqNavBtn, DiagNavBtn, SettingsBtn, MinBtn, CloseBtn];
         foreach (var btn in navButtons)
         {
             if (btn == null) continue;
@@ -9704,7 +6197,7 @@ public partial class MainWindow : Window
             AuroraLayer, AppLogoTitle, AppAuthorTitle, MainTitleBlock, MainCoreBlock,
             SetupProgContainer, LogHeaderContainer, AppBottomContent, LogBoxWrapper,
             NetDot, NetLbl, VpnStatusPanel, ZapretDot, ZapretLbl, TgWsDot, TgWsLbl,
-            ServicesBtn, ModsNavBtn, FaqNavBtn, DiagNavBtn, GameNavBtn, SettingsBtn, MinBtn, CloseBtn,
+            ServicesBtn, ModsNavBtn, FaqNavBtn, DiagNavBtn, SettingsBtn, MinBtn, CloseBtn,
             DownloadLbl, UploadLbl, PingLbl, RescanBtn
         ];
         foreach (var element in shownElements)
@@ -9839,7 +6332,7 @@ public partial class MainWindow : Window
             statusDelay += 45;
         }
 
-        UIElement?[] navButtons = [ServicesBtn, ModsNavBtn, FaqNavBtn, DiagNavBtn, GameNavBtn, SettingsBtn, MinBtn, CloseBtn];
+        UIElement?[] navButtons = [ServicesBtn, ModsNavBtn, FaqNavBtn, DiagNavBtn, SettingsBtn, MinBtn, CloseBtn];
         int navDelay = baseDelayMs + 140;
         foreach (var btn in navButtons)
         {
@@ -10149,22 +6642,66 @@ public partial class MainWindow : Window
         return tmpl;
     }
 
+    private bool WantsAutostart => _settings.AutostartApp || _settings.EnableVpn && _settings.AutostartVpn;
+
     private async void UpgradeAutostartTask()
     {
         try
         {
-            if (!_settings.AutostartApp || _settings.AutostartTaskUpgraded) return;
-            string? exePath = await Task.Run(() => ReadAutostartTaskCommand("NetFix"));
-            if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return;
-            bool ok = await Task.Run(() => CreateAutostartTaskFromXml("NetFix", exePath));
-            if (!ok) return;
-            _settings.AutostartTaskUpgraded = true;
+            if (!WantsAutostart) return;
+            string? currentPath = Environment.ProcessPath;
+            if (!App.TryReadPackagedVersion(currentPath, out var currentVersion)) return;
+            string? exePath = await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName));
+            if (!WantsAutostart || exePath == "") return;
+            if (!string.Equals(exePath, currentPath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (exePath is not null && File.Exists(exePath))
+                {
+                    if (!App.TryReadPackagedVersion(exePath, out var registered) ||
+                        !currentVersion.CanReplaceAutostart(registered, exePath))
+                    {
+                        UiLog($"Автозапуск: сохранена задача для «{exePath}».");
+                        return;
+                    }
+                    UiLog($"Автозапуск: перенос с {registered} на {currentVersion}.");
+                }
+                bool verified = await Task.Run(() =>
+                    CreateAutostartTaskFromXml(ForkIdentity.AppName, currentPath, overwrite: exePath is not null) &&
+                    string.Equals(ReadAutostartTaskCommand(ForkIdentity.AppName), currentPath, StringComparison.OrdinalIgnoreCase));
+                if (!verified)
+                {
+                    UiLog($"Автозапуск: Windows не подтвердила путь «{currentPath}».");
+                    return;
+                }
+                if (!WantsAutostart)
+                {
+                    SetAutostart(false);
+                    return;
+                }
+                UiLog($"Автозапуск: подтверждена версия {currentVersion} из «{currentPath}».");
+            }
+            RemoveLegacyAutostart();
+            if (_settings.AutostartTaskVersion == AppVersion.Current) return;
+            _settings.AutostartTaskVersion = AppVersion.Current;
             SettingsService.Save(_settings);
         }
         catch (Exception ex)
         {
             UiLog($"Автозапуск: обновление задачи не удалось: {ex.Message}");
         }
+    }
+
+    private static bool HasLegacyAutostart(RegistryKey? key) =>
+        key?.GetValue(ForkIdentity.AppName) is string command &&
+        ExternalZapretRepair.ReadExecutable(command) is { } path &&
+        string.Equals(Path.GetFileName(path), "Nespamfix.exe", StringComparison.OrdinalIgnoreCase) &&
+        (!File.Exists(path) || App.TryReadPackagedVersion(path, out _));
+
+    private static void RemoveLegacyAutostart()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", writable: true);
+        if (key != null && HasLegacyAutostart(key))
+            key.DeleteValue(ForkIdentity.AppName, throwOnMissingValue: false);
     }
 
     private static string? ReadAutostartTaskCommand(string taskName)
@@ -10180,8 +6717,23 @@ public partial class MainWindow : Window
             if (proc is null) return null;
             string output = proc.StandardOutput.ReadToEnd();
             if (!proc.WaitForExit(15000) || proc.ExitCode != 0) return null;
-            var match = System.Text.RegularExpressions.Regex.Match(output, @"<Command>\s*""?([^<""]+?)""?\s*</Command>");
-            return match.Success ? System.Net.WebUtility.HtmlDecode(match.Groups[1].Value.Trim()) : null;
+            var root = System.Xml.Linq.XDocument.Parse(output).Root;
+            if (root is null) return "";
+            var ns = root.Name.Namespace;
+            var actions = root.Element(ns + "Actions")?.Elements().ToArray() ?? [];
+            var triggers = root.Element(ns + "Triggers")?.Elements().ToArray() ?? [];
+            var principals = root.Element(ns + "Principals")?.Elements().ToArray() ?? [];
+            if (actions is not [var action] || action.Name != ns + "Exec" ||
+                triggers is not [var trigger] || trigger.Name != ns + "LogonTrigger" ||
+                principals is not [var principal] || !ExternalZapretRepair.IsCurrentUser(principal.Element(ns + "UserId")?.Value) ||
+                trigger.Element(ns + "UserId") is { } user && !ExternalZapretRepair.IsCurrentUser(user.Value) ||
+                action.Element(ns + "Arguments")?.Value.Trim() != "--autostart" ||
+                root.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value == "false" ||
+                trigger.Element(ns + "Enabled")?.Value == "false")
+                return "";
+            var path = action.Element(ns + "Command")?.Value.Trim().Trim('"');
+            return Path.IsPathFullyQualified(path ?? "") && string.Equals(Path.GetFileName(path), "Nespamfix.exe",
+                StringComparison.OrdinalIgnoreCase) ? path : "";
         }
         catch (Exception ex)
         {
@@ -10190,7 +6742,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static bool CreateAutostartTaskFromXml(string taskName, string? exePath)
+    private static bool CreateAutostartTaskFromXml(string taskName, string? exePath, bool overwrite = true)
     {
         if (string.IsNullOrEmpty(exePath)) return false;
         string xmlPath = Path.Combine(Path.GetTempPath(), $"NetFix_autostart_{Guid.NewGuid():N}.xml");
@@ -10233,7 +6785,8 @@ public partial class MainWindow : Window
                 </Task>
                 """;
             File.WriteAllText(xmlPath, xml, System.Text.Encoding.Unicode);
-            using var proc = Process.Start(new ProcessStartInfo("schtasks.exe", $"/create /tn \"{taskName}\" /xml \"{xmlPath}\" /f")
+            using var proc = Process.Start(new ProcessStartInfo("schtasks.exe",
+                $"/create /tn \"{taskName}\" /xml \"{xmlPath}\"{(overwrite ? " /f" : "")}")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -10263,7 +6816,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            string taskName = "NetFix";
+            string taskName = ForkIdentity.AppName;
             string path = Environment.ProcessPath;
 
             if (enable)
@@ -10280,7 +6833,7 @@ public partial class MainWindow : Window
                     if (proc is not null && !proc.WaitForExit(15000))
                         proc.Kill();
                     else if (proc is { ExitCode: not 0 })
-                        AppendLog("Не удалось включить автозапуск NetFix с Windows: Планировщик заданий вернул ошибку.", "error");
+                        AppendLog("Не удалось включить автозапуск Nespamfix с Windows: Планировщик заданий вернул ошибку.", "error");
                 }
             }
             else
@@ -10296,13 +6849,8 @@ public partial class MainWindow : Window
                     proc.Kill();
             }
 
-            try
-            {
-                using var regKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
-                regKey?.DeleteValue("NetFix", false);
-            }
-            catch { }
+            if (!enable || string.Equals(ReadAutostartTaskCommand(taskName), path, StringComparison.OrdinalIgnoreCase))
+                RemoveLegacyAutostart();
         }
         catch (Exception ex)
         {
@@ -10356,17 +6904,9 @@ public partial class MainWindow : Window
 
     private void InitNetworkMonitor()
     {
-        var (rx, tx) = GetNetworkBytes();
-        _lastBytesReceived = rx;
-        _lastBytesSent = tx;
-
         DownloadLbl.Text = "-";
         UploadLbl.Text   = "-";
         PingLbl.Text     = "-";
-
-        _netTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _netTimer.Tick += NetTimer_Tick;
-        _netTimer.Start();
 
         _pingTimer = new DispatcherTimer { Interval = PingInterval };
         _pingTimer.Tick += async (s, e) => await UpdatePingAsync();
@@ -10378,13 +6918,11 @@ public partial class MainWindow : Window
             {
                 StopConnectionAnalysis();
                 _monitorTimer?.Stop();
-                _netTimer?.Stop();
                 _pingTimer?.Stop();
             }
             else
             {
                 _monitorTimer?.Start();
-                _netTimer?.Start();
                 _pingTimer?.Start();
                 if (DiagPage.Visibility == Visibility.Visible && DiagConnectionScreen.Visibility == Visibility.Visible)
                 {
@@ -10395,216 +6933,6 @@ public partial class MainWindow : Window
 
         RunStartupSpeedTest();
         Task.Run(async () => await UpdatePingAsync());
-    }
-
-    private static readonly HttpClient _speedHttp = new()
-    {
-        Timeout = TimeSpan.FromSeconds(16)
-    };
-
-    private async Task RunSpeedTestAsync()
-    {
-        _speedTestDone = false;
-        _dlSamples.Clear();
-        _ulSamples.Clear();
-
-        Dispatcher.Invoke(() =>
-        {
-            DownloadLbl.Text = "-";
-            UploadLbl.Text   = "-";
-        });
-
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-
-        try
-        {
-            var urls = Enumerable.Repeat("https://speedtest.selectel.ru/100MB", 4).ToArray();
-            long totalDlBytes = 0;
-            var dlCancel = new CancellationTokenSource(TimeSpan.FromSeconds(14));
-
-            var sampleCts = new CancellationTokenSource();
-            long prevBytes = 0;
-            var sampleTask = Task.Run(async () =>
-            {
-                while (!sampleCts.Token.IsCancellationRequested)
-                {
-                    try { await Task.Delay(1000, sampleCts.Token); }
-                    catch { break; }
-                    long now = Interlocked.Read(ref totalDlBytes);
-                    double instantMbps = (now - prevBytes) * 8.0 / 1_000_000.0;
-                    prevBytes = now;
-                    if (instantMbps > 0.1)
-                    {
-                        lock (_dlSamples) _dlSamples.Add(instantMbps);
-                        double speed = CalcFinalSpeed(_dlSamples);
-                        Dispatcher.Invoke(() => DownloadLbl.Text = $"{speed:0.0}");
-                    }
-                }
-            });
-
-            var dlTasks = urls.Select(async url =>
-            {
-                try
-                {
-                    _speedHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
-                    using var resp = await _speedHttp.GetAsync(
-                        url + "?nocache=" + Guid.NewGuid(),
-                        HttpCompletionOption.ResponseHeadersRead,
-                        dlCancel.Token);
-                    using var stream = await resp.Content.ReadAsStreamAsync(dlCancel.Token);
-                    var pool = System.Buffers.ArrayPool<byte>.Shared;
-                    var buf = pool.Rent(131072);
-                    try
-                    {
-                        int read;
-                        while ((read = await stream.ReadAsync(buf, 0, 131072, dlCancel.Token)) > 0)
-                            Interlocked.Add(ref totalDlBytes, read);
-                    }
-                    finally { pool.Return(buf); }
-                }
-                catch (OperationCanceledException) { }
-                catch { }
-            }).ToArray();
-
-            await Task.WhenAll(dlTasks);
-            sampleCts.Cancel();
-            try { await sampleTask; } catch { }
-
-            sw.Stop();
-            double dlSec = sw.Elapsed.TotalSeconds;
-            _finalDownloadMbps = dlSec > 0
-                ? totalDlBytes * 8.0 / dlSec / 1_000_000.0
-                : CalcFinalSpeed(_dlSamples);
-            Dispatcher.Invoke(() => DownloadLbl.Text = _finalDownloadMbps > 0
-                ? $"{_finalDownloadMbps:0.0}" : "-");
-        }
-        catch { }
-
-        try
-        {
-            sw.Restart();
-            long totalUlBytes = 0;
-            var ulCancel = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-            var ulSampleCts = new CancellationTokenSource();
-            long prevUlBytes = 0;
-            var ulSampleTask = Task.Run(async () =>
-            {
-                while (!ulSampleCts.Token.IsCancellationRequested)
-                {
-                    try { await Task.Delay(1000, ulSampleCts.Token); }
-                    catch { break; }
-                    long now = Interlocked.Read(ref totalUlBytes);
-                    double instantMbps = (now - prevUlBytes) * 8.0 / 1_000_000.0;
-                    prevUlBytes = now;
-                    if (instantMbps > 0.1)
-                    {
-                        lock (_ulSamples) _ulSamples.Add(instantMbps);
-                        double speed = CalcFinalSpeed(_ulSamples);
-                        Dispatcher.Invoke(() => UploadLbl.Text = $"{speed:0.0}");
-                    }
-                }
-            });
-
-            var ulTasks = Enumerable.Range(0, 4).Select(async _ =>
-            {
-                try
-                {
-                    var pool = System.Buffers.ArrayPool<byte>.Shared;
-                    int size = 4 * 1024 * 1024;
-                    var data = pool.Rent(size);
-                    try
-                    {
-                        Random.Shared.NextBytes(data);
-                        while (!ulCancel.Token.IsCancellationRequested)
-                        {
-                            try
-                            {
-                                var content = new ByteArrayContent(data, 0, size);
-                                var req = new HttpRequestMessage(HttpMethod.Post, "https://httpbin.org/post") { Content = content };
-                                using var resp = await _speedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ulCancel.Token);
-                                Interlocked.Add(ref totalUlBytes, size);
-                            }
-                            catch (OperationCanceledException) { break; }
-                            catch { break; }
-                        }
-                    }
-                    finally { pool.Return(data); }
-                }
-                catch { }
-            }).ToArray();
-
-            await Task.WhenAll(ulTasks);
-            ulSampleCts.Cancel();
-            try { await ulSampleTask; } catch { }
-
-            sw.Stop();
-            double ulSec = sw.Elapsed.TotalSeconds;
-            _finalUploadMbps = ulSec > 0
-                ? totalUlBytes * 8.0 / ulSec / 1_000_000.0
-                : CalcFinalSpeed(_ulSamples);
-        }
-        catch { }
-
-        _speedTestDone = true;
-        Dispatcher.Invoke(() =>
-        {
-            DownloadLbl.Text = _finalDownloadMbps > 0 ? $"{_finalDownloadMbps:0.0}" : "-";
-            UploadLbl.Text   = _finalUploadMbps > 0   ? $"{_finalUploadMbps:0.0}"   : "-";
-        });
-
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-    }
-
-    private async void NetTimer_Tick(object? sender, EventArgs e)
-    {
-        if (_settings.MaxPerformance)
-        {
-            _netTimer?.Stop();
-            return;
-        }
-
-        long rx, tx;
-        try
-        {
-            (rx, tx) = await Task.Run(GetNetworkBytes);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Замер сети пропущен: {ex.Message}");
-            return;
-        }
-        _lastBytesReceived = rx;
-        _lastBytesSent = tx;
-
-        if (_speedTestDone)
-            _netTimer.Stop();
-    }
-
-    private static (long rx, long tx) GetNetworkBytes()
-    {
-        long rx = 0, tx = 0;
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (ni.OperationalStatus != OperationalStatus.Up) continue;
-            if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-            if (ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-            if (ni.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)) continue;
-            if (ni.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)) continue;
-            if (ni.Description.Contains("VPN", StringComparison.OrdinalIgnoreCase)) continue;
-
-            var stats = ni.GetIPv4Statistics();
-            rx += stats.BytesReceived;
-            tx += stats.BytesSent;
-        }
-        return (rx, tx);
-    }
-
-    private static string FormatSpeed(double bytesPerSec)
-    {
-        double mbps = (bytesPerSec * 8.0) / 1_000_000.0;
-        return mbps >= 1 ? $"{mbps:0.0} Мбит/с" : $"{mbps * 1000:0} Кбит/с";
     }
 
     internal static long? LastLatencyMs { get; private set; }
@@ -10684,631 +7012,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private static double CalcFinalSpeed(List<double> samples)
-    {
-        if (samples.Count == 0) return 0;
-
-        var stable = samples.Count > 2 ? samples.Skip(2).ToList() : samples;
-        if (stable.Count == 0) return 0;
-
-        var sorted = stable.OrderByDescending(x => x).ToList();
-        int takeCount = Math.Max(1, (int)(sorted.Count * 0.2));
-
-        return sorted.Take(takeCount).Average();
-    }
-
     private async void RescanBtn_Click(object sender, RoutedEventArgs e)
     {
-        RescanBtn.IsEnabled = false;
-
-        var rotateAnim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
-        {
-            RepeatBehavior = RepeatBehavior.Forever, SpeedRatio = 1
-        };
-        var transform = new RotateTransform();
-        RescanBtn.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
-        RescanBtn.RenderTransform = transform;
-        transform.BeginAnimation(RotateTransform.AngleProperty, rotateAnim);
-
-        PingLbl.Text = "…";
-        DownloadLbl.Text = "…";
-        UploadLbl.Text = "…";
-
-        await RunSpeedTestOnceAsync();
-        await Task.Run(async () => await UpdatePingAsync());
-
-        transform.BeginAnimation(RotateTransform.AngleProperty, null);
-        RescanBtn.RenderTransform = null;
-        RescanBtn.IsEnabled = true;
-    }
-
-    private int _listeningLane = -1;
-
-    private void GameSettingsMenuBtn_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        GameMenuView.Visibility = Visibility.Collapsed;
-        GameSettingsView.Visibility = Visibility.Visible;
-        LoadKeyLabels();
-        var wasLoaded = _settingsLoaded;
-        _settingsLoaded = false;
-        ComboEffectCB.IsChecked = _settings.DisableComboEffect;
-        _settingsLoaded = wasLoaded;
-    }
-
-    private void LoadKeyLabels()
-    {
-        KeyLabelLane0.Text = _settings.KeyLane0;
-        KeyLabelLane1.Text = _settings.KeyLane1;
-        KeyLabelLane2.Text = _settings.KeyLane2;
-        KeyLabelLane3.Text = _settings.KeyLane3;
-        UpdateKeyHints();
-    }
-
-    private void UpdateKeyHints()
-    {
-        KeyHint0.Text = $"{_settings.KeyLane0} / ←";
-        KeyHint1.Text = $"{_settings.KeyLane1} / ↓";
-        KeyHint2.Text = $"{_settings.KeyLane2} / ↑";
-        KeyHint3.Text = $"{_settings.KeyLane3} / →";
-    }
-
-    private void KeyBtn_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        _listeningLane = int.Parse((string)((Border)sender).Tag);
-
-        TextBlock[] labels = [KeyLabelLane0, KeyLabelLane1, KeyLabelLane2, KeyLabelLane3];
-        Border[] btns = [KeyBtnLane0, KeyBtnLane1, KeyBtnLane2, KeyBtnLane3];
-
-        for (int i = 0; i < btns.Length; i++)
-        {
-            btns[i].BorderThickness = new Thickness(0);
-            labels[i].Text = i switch
-            {
-                0 => _settings.KeyLane0,
-                1 => _settings.KeyLane1,
-                2 => _settings.KeyLane2,
-                3 => _settings.KeyLane3,
-                _ => ""
-            };
-        }
-
-        btns[_listeningLane].BorderThickness = new Thickness(1);
-        btns[_listeningLane].BorderBrush = new SolidColorBrush(NetFix.Services.ThemeService.White);
-        labels[_listeningLane].Text = "...";
-
-        var blinkTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        bool visible = true;
-        blinkTimer.Tick += (_, _) =>
-        {
-            if (_listeningLane < 0) { blinkTimer.Stop(); return; }
-            visible = !visible;
-            labels[_listeningLane].Opacity = visible ? 1.0 : 0.2;
-        };
-        blinkTimer.Start();
-
-        GameSettingsView.Focus();
-    }
-
-    private void GameSettingsView_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (_listeningLane < 0) return;
-        if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            _listeningLane = -1;
-            foreach (var b in new[] { KeyBtnLane0, KeyBtnLane1, KeyBtnLane2, KeyBtnLane3 }) b.BorderThickness = new Thickness(0);
-            foreach (var l in new[] { KeyLabelLane0, KeyLabelLane1, KeyLabelLane2, KeyLabelLane3 }) l.Opacity = 1.0;
-            return;
-        }
-
-        string keyStr = e.Key.ToString();
-        if (keyStr.Length > 1 && !keyStr.StartsWith("D") && keyStr != "Space") return;
-        if (keyStr.StartsWith("D") && keyStr.Length == 2) keyStr = keyStr[1..];
-
-        string[] currentKeys = [_settings.KeyLane0, _settings.KeyLane1, _settings.KeyLane2, _settings.KeyLane3];
-        int taken = Array.FindIndex(currentKeys, k => string.Equals(k, keyStr, StringComparison.OrdinalIgnoreCase));
-        if (taken >= 0 && taken != _listeningLane)
-        {
-            string displaced = currentKeys[_listeningLane];
-            switch (taken)
-            {
-                case 0: _settings.KeyLane0 = displaced; break;
-                case 1: _settings.KeyLane1 = displaced; break;
-                case 2: _settings.KeyLane2 = displaced; break;
-                case 3: _settings.KeyLane3 = displaced; break;
-            }
-        }
-        switch (_listeningLane)
-        {
-            case 0: _settings.KeyLane0 = keyStr; KeyLabelLane0.Text = keyStr; break;
-            case 1: _settings.KeyLane1 = keyStr; KeyLabelLane1.Text = keyStr; break;
-            case 2: _settings.KeyLane2 = keyStr; KeyLabelLane2.Text = keyStr; break;
-            case 3: _settings.KeyLane3 = keyStr; KeyLabelLane3.Text = keyStr; break;
-        }
-
-        _listeningLane = -1;
-        Border[] btns = [KeyBtnLane0, KeyBtnLane1, KeyBtnLane2, KeyBtnLane3];
-        foreach (var b in btns) b.BorderThickness = new Thickness(0);
-
-        SettingsService.Save(_settings);
-
-        TextBlock[] labels = [KeyLabelLane0, KeyLabelLane1, KeyLabelLane2, KeyLabelLane3];
-        foreach (var l in labels) l.Opacity = 1.0;
-
-        UpdateKeyHints();
-        e.Handled = true;
-    }
-
-    private void ResetKeysBtn_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.KeyLane0 = "S";
-        _settings.KeyLane1 = "D";
-        _settings.KeyLane2 = "K";
-        _settings.KeyLane3 = "L";
-        SettingsService.Save(_settings);
-        LoadKeyLabels();
-    }
-
-    private void GameStatsMenuBtn_Click(object sender, MouseButtonEventArgs e)
-    {
-        GameMenuView.Visibility = Visibility.Collapsed;
-        GameStatsView.Visibility = Visibility.Visible;
-        GameStatsView.Focus();
-        PopulateStatsList();
-    }
-
-    private void StatsBackToMenuBtn_Click(object sender, RoutedEventArgs e)
-    {
-        GameStatsView.Visibility = Visibility.Collapsed;
-        GameMenuView.Visibility = Visibility.Visible;
-    }
-
-    private void StatsDetailBackBtn_Click(object sender, RoutedEventArgs e)
-    {
-        GameStatsDetailView.Visibility = Visibility.Collapsed;
-        GameStatsView.Visibility = Visibility.Visible;
-        GameStatsView.Focus();
-    }
-
-    private void GameStatsView_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) StatsBackToMenuBtn_Click(sender, e);
-    }
-
-    private void GameStatsDetailView_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) StatsDetailBackBtn_Click(sender, e);
-    }
-
-    private void PopulateStatsList()
-    {
-        StatsListPanel.Children.Clear();
-        var history = _settings.TrackHistory;
-
-        var query = history.AsEnumerable();
-        if (!string.IsNullOrWhiteSpace(_statsSearchText))
-            query = query.Where(t =>
-                t.TrackTitle.Contains(_statsSearchText, StringComparison.OrdinalIgnoreCase));
-
-        query = _settings.StatsSortMode switch
-        {
-            "TitleAsc"        => query.OrderBy(t => t.TrackTitle),
-            "LastPlayedDesc"  => query.OrderByDescending(t => t.LastPlayed),
-            "LastPlayedAsc"   => query.OrderBy(t => t.LastPlayed),
-            "TimesPlayedDesc" => query.OrderByDescending(t => t.TimesPlayed),
-            "TimesPlayedAsc"  => query.OrderBy(t => t.TimesPlayed),
-            "BestScoreDesc"   => query.OrderByDescending(t => t.BestScore),
-            "BestAccuracyDesc"=> query.OrderByDescending(t => t.BestAccuracy),
-            _                 => query.OrderByDescending(t => t.LastPlayed)
-        };
-
-        var filtered = query.ToList();
-
-        if (filtered.Count == 0)
-        {
-            StatsEmptyState.Visibility = Visibility.Visible;
-            return;
-        }
-        StatsEmptyState.Visibility = Visibility.Collapsed;
-
-        foreach (var t in filtered)
-        {
-            var rankColor = GetRankColor(t.BestRank);
-
-            var card = new Border
-            {
-                CornerRadius = new CornerRadius(10),
-                Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x1e, 0x1e, 0x1e)),
-                BorderBrush = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x33, 0x33, 0x33)),
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(0, 0, 0, 8),
-                Cursor = Cursors.Hand,
-                Padding = new Thickness(16, 14, 16, 14)
-            };
-
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var rankTb = new TextBlock
-            {
-                Text = t.BestRank,
-                FontSize = 28,
-                FontWeight = FontWeights.Bold,
-                FontFamily = new FontFamily("Segoe UI"),
-                Foreground = new SolidColorBrush(rankColor),
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                LineHeight = 28
-            };
-            Grid.SetColumn(rankTb, 0);
-
-            var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-
-            var titleTb = new TextBlock
-            {
-                Text = t.TrackTitle,
-                FontSize = 14,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = NetFix.Services.ThemeService.WhiteBrush,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 0, 0, 4)
-            };
-
-            var subStack = new StackPanel { Orientation = Orientation.Horizontal };
-            subStack.Children.Add(CreateMiniStat($"{t.BestAccuracy:F1}%", "#a855f7"));
-            subStack.Children.Add(CreateSeparator());
-            subStack.Children.Add(CreateMiniStat($"×{t.BestCombo}", "#3b82f6"));
-            subStack.Children.Add(CreateSeparator());
-            subStack.Children.Add(CreateMiniStat($"{t.TimesPlayed} игр", "#666"));
-
-            infoStack.Children.Add(titleTb);
-            infoStack.Children.Add(subStack);
-            Grid.SetColumn(infoStack, 1);
-
-            var rightStack = new StackPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right
-            };
-
-            rightStack.Children.Add(new TextBlock
-            {
-                Text = t.BestScore.ToString("N0"),
-                FontSize = 16,
-                FontWeight = FontWeights.Bold,
-                Foreground = NetFix.Services.ThemeService.WhiteBrush,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right
-            });
-
-            rightStack.Children.Add(new TextBlock
-            {
-                Text = t.LastPlayed.ToString("dd.MM.yy"),
-                FontSize = 11,
-                Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x66, 0x66, 0x66)),
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-                Margin = new Thickness(0, 2, 0, 0)
-            });
-            Grid.SetColumn(rightStack, 2);
-
-            grid.Children.Add(rankTb);
-            grid.Children.Add(infoStack);
-            grid.Children.Add(rightStack);
-            card.Child = grid;
-
-            card.MouseEnter += (s, _) =>
-            {
-                card.Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x27, 0x27, 0x27));
-                card.BorderBrush = new SolidColorBrush(rankColor);
-            };
-            card.MouseLeave += (s, _) =>
-            {
-                card.Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x1e, 0x1e, 0x1e));
-                card.BorderBrush = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x33, 0x33, 0x33));
-            };
-
-            var captured = t;
-            NetFix.Services.SoundService.Wire(card, UIElement.MouseLeftButtonUpEvent);
-            card.MouseLeftButtonUp += (_, _) => OpenStatsDetail(captured);
-
-            StatsListPanel.Children.Add(card);
-        }
-    }
-
-    private static TextBlock CreateMiniStat(string text, string colorHex)
-    {
-        return new TextBlock
-        {
-            Text = text,
-            FontSize = 11,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = NetFix.Services.ThemeService.Brush(colorHex)
-        };
-    }
-
-    private static Border CreateSeparator()
-    {
-        return new Border
-        {
-            Width = 3, Height = 3, CornerRadius = new CornerRadius(2),
-            Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x44, 0x44, 0x44)),
-            Margin = new Thickness(6, 0, 6, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-    }
-
-    private static Color GetRankColor(string rank) => rank switch
-    {
-        "S" => NetFix.Services.ThemeService.Rgb(0xFF, 0xD7, 0x00),
-        "A" => NetFix.Services.ThemeService.Rgb(0x7C, 0xFC, 0x00),
-        "B" => NetFix.Services.ThemeService.Rgb(0x00, 0xBF, 0xFF),
-        "C" => NetFix.Services.ThemeService.Rgb(0xCC, 0xCC, 0xCC),
-        "D" => NetFix.Services.ThemeService.Rgb(0xFF, 0xA5, 0x00),
-        _   => NetFix.Services.ThemeService.Rgb(0xFF, 0x44, 0x44)
-    };
-
-    private void OpenStatsDetail(GameTrackStats t)
-    {
-        GameStatsView.Visibility = Visibility.Collapsed;
-        GameStatsDetailView.Visibility = Visibility.Visible;
-        GameStatsDetailView.Focus();
-
-        RenderGameStatsDetail(t);
-        StatsDetailTitle.Text = t.TrackTitle;
-        StatsDetailPlays.Text = $"{t.TimesPlayed} ЗАПУСКОВ";
-        StatsDetailDates.Text = $"Первая: {t.FirstPlayed:dd.MM.yyyy} · Последняя: {t.LastPlayed:dd.MM.yyyy}";
-
-        StatsDetailPanel.Children.Clear();
-
-        double lifeAcc = t.TotalNotes > 0 ? t.TotalHits * 100.0 / t.TotalNotes : 0;
-        double hitRate = (t.TotalHits + t.TotalMisses) > 0
-            ? t.TotalHits * 100.0 / (t.TotalHits + t.TotalMisses) : 0;
-
-        AddSectionHeader("ЛИЧНЫЕ РЕКОРДЫ");
-
-        var recordsGrid = new Grid { Margin = new Thickness(0, 0, 0, 16) };
-        recordsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        recordsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        recordsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        recordsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        AddRecordCard(recordsGrid, 0, 0, "ЛУЧШИЙ РАНГ", t.BestRank, GetRankColor(t.BestRank));
-        AddRecordCard(recordsGrid, 0, 1, "МАКС. ТОЧНОСТЬ", $"{t.BestAccuracy:F2}%", NetFix.Services.ThemeService.Rgb(0xa8, 0x55, 0xf7));
-        AddRecordCard(recordsGrid, 1, 0, "ЛУЧШЕЕ КОМБО", $"×{t.BestCombo}", NetFix.Services.ThemeService.Rgb(0x3b, 0x82, 0xf6));
-        AddRecordCard(recordsGrid, 1, 1, "РЕКОРД ОЧКОВ", t.BestScore.ToString("N0"), NetFix.Services.ThemeService.Rgb(0xff, 0xff, 0xff));
-
-        StatsDetailPanel.Children.Add(recordsGrid);
-
-        AddSectionHeader("ЗА ВСЕ ВРЕМЯ");
-
-        AddDetailRow("Всего нажатий", t.TotalKeyPresses.ToString("N0"));
-        AddDetailRow("Попаданий", $"{t.TotalHits:N0}", $"{hitRate:F1}% эффективность");
-        AddDetailRow("Промахов", $"{t.TotalMisses:N0}", t.TotalMisses > 0 ? "#ef4444" : "#666");
-        AddDetailRow("Lifetime Accuracy", $"{lifeAcc:F2}%", "отношение попаданий к нотам");
-
-        AddSectionHeader("ПРОЧЕЕ");
-        AddDetailRow("Худшая точность", $"{t.WorstAccuracy:F1}%", "#666");
-        AddDetailRow("Мин. очки", t.MinScore == int.MaxValue ? "-" : t.MinScore.ToString("N0"), "#666");
-    }
-
-    private void AddSectionHeader(string text)
-    {
-        StatsDetailPanel.Children.Add(new TextBlock
-        {
-            Text = text,
-            FontSize = 12,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x66, 0x66, 0x66)),
-            Margin = new Thickness(2, 8, 0, 8)
-        });
-    }
-
-    private void AddRecordCard(Grid parent, int row, int col, string label, string value, Color accent)
-    {
-        var card = new Border
-        {
-            Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x1e, 0x1e, 0x1e)),
-            BorderBrush = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x33, 0x33, 0x33)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(14, 12, 14, 12),
-            Margin = new Thickness(col == 0 ? 0 : 4, row == 0 ? 0 : 4, col == 1 ? 0 : 4, row == 1 ? 0 : 4)
-        };
-
-        var stack = new StackPanel();
-        stack.Children.Add(new TextBlock
-        {
-            Text = label,
-            FontSize = 10,
-            Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88)),
-            Margin = new Thickness(0, 0, 0, 4)
-        });
-        stack.Children.Add(new TextBlock
-        {
-            Text = value,
-            FontSize = 18,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(accent)
-        });
-
-        card.Child = stack;
-        Grid.SetRow(card, row);
-        Grid.SetColumn(card, col);
-        parent.Children.Add(card);
-    }
-
-    private void AddDetailRow(string label, string value, string? subOrColor = null)
-    {
-        bool isColor = subOrColor?.StartsWith("#") == true;
-
-        var row = new Border
-        {
-            Background = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x1a, 0x1a, 0x1a)),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 10, 14, 10),
-            Margin = new Thickness(0, 0, 0, 4)
-        };
-
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var leftStack = new StackPanel();
-        leftStack.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0xaa, 0xaa, 0xaa)) });
-
-        if (!isColor && subOrColor != null)
-        {
-            leftStack.Children.Add(new TextBlock
-            {
-                Text = subOrColor,
-                FontSize = 10,
-                Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x55, 0x55, 0x55))
-            });
-        }
-
-        var valTb = new TextBlock
-        {
-            Text = value,
-            FontSize = 14,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = isColor
-                ? NetFix.Services.ThemeService.Brush(subOrColor!)
-                : NetFix.Services.ThemeService.WhiteBrush
-        };
-
-        Grid.SetColumn(leftStack, 0);
-        Grid.SetColumn(valTb, 1);
-        grid.Children.Add(leftStack);
-        grid.Children.Add(valTb);
-        row.Child = grid;
-
-        StatsDetailPanel.Children.Add(row);
-    }
-
-    private void SpawnDoubleStrikeEffect(Color comboColor)
-    {
-        double canvasW = GamePlayView.ActualWidth > 0 ? GamePlayView.ActualWidth : 800;
-        double canvasH = GamePlayView.ActualHeight > 0 ? GamePlayView.ActualHeight : 500;
-        double hitY = canvasH - 70;
-        var rng = new Random();
-
-        Color brightColor = Color.FromRgb(
-            (byte)Math.Min(255, comboColor.R + 80),
-            (byte)Math.Min(255, comboColor.G + 80),
-            (byte)Math.Min(255, comboColor.B + 80));
-
-        Color[] palette = [comboColor, brightColor, NetFix.Services.ThemeService.IsLight ? brightColor : NetFix.Services.ThemeService.Rgb(0xff, 0xff, 0xff)];
-
-        var overlay = new Canvas
-        {
-            Width = canvasW, Height = canvasH,
-            IsHitTestVisible = false,
-            ClipToBounds = true,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 0, 0, 52)
-        };
-        overlay.Height = Math.Max(0, canvasH - 52);
-        GamePlayView.Children.Add(overlay);
-
-        var flash = new System.Windows.Shapes.Rectangle
-        {
-            Width = canvasW, Height = canvasH,
-            IsHitTestVisible = false,
-            Fill = new LinearGradientBrush(
-                Color.FromArgb(90, comboColor.R, comboColor.G, comboColor.B),
-                Color.FromArgb(0, comboColor.R, comboColor.G, comboColor.B),
-                90)
-        };
-        overlay.Children.Add(flash);
-        var flashIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120));
-        var flashOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(2000))
-            { BeginTime = TimeSpan.FromMilliseconds(120) };
-        flashOut.Completed += (_, _) => overlay.Children.Remove(flash);
-        flash.BeginAnimation(UIElement.OpacityProperty, flashIn);
-        flash.BeginAnimation(UIElement.OpacityProperty, flashOut);
-
-        foreach (bool fromLeft in new[] { true, false })
-        {
-            var wave = new Ellipse
-            {
-                Width = 200, Height = 200,
-                Stroke = new SolidColorBrush(Color.FromArgb(200, comboColor.R, comboColor.G, comboColor.B)),
-                StrokeThickness = 3,
-                Fill = Brushes.Transparent,
-                IsHitTestVisible = false,
-                RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
-                RenderTransform = new ScaleTransform(0.3, 0.3)
-            };
-            double startX = fromLeft ? 0 : canvasW - 200;
-            Canvas.SetLeft(wave, startX);
-            Canvas.SetTop(wave, hitY - 100);
-            overlay.Children.Add(wave);
-
-            var sc = (ScaleTransform)wave.RenderTransform;
-            sc.BeginAnimation(ScaleTransform.ScaleXProperty,
-                new DoubleAnimation(0.3, 3.0, TimeSpan.FromMilliseconds(900))
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            sc.BeginAnimation(ScaleTransform.ScaleYProperty,
-                new DoubleAnimation(0.3, 3.0, TimeSpan.FromMilliseconds(900))
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            var waveAnim = new DoubleAnimationUsingKeyFrames();
-            waveAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            waveAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.85, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(150))));
-            waveAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(1000))));
-            waveAnim.Completed += (_, _) => overlay.Children.Remove(wave);
-            wave.BeginAnimation(UIElement.OpacityProperty, waveAnim);
-        }
-
-        for (int p = 0; p < 10; p++)
-            SpawnDoubleStrikeParticle(overlay, canvasW, hitY, rng, palette);
-
-        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-        t.Tick += (_, _) =>
-        {
-            t.Stop();
-            for (int p = 0; p < 10; p++)
-                SpawnDoubleStrikeParticle(overlay, canvasW, hitY, rng, palette);
-        };
-        t.Start();
-
-        var cleanup = new DoubleAnimation(1, 1, TimeSpan.FromMilliseconds(2800));
-        cleanup.Completed += (_, _) => GamePlayView.Children.Remove(overlay);
-        overlay.BeginAnimation(UIElement.OpacityProperty, cleanup);
-    }
-
-    private void SpawnDoubleStrikeParticle(System.Windows.Controls.Canvas overlay, double canvasW, double hitY, Random rng, Color[] palette)
-    {
-        double angle = rng.NextDouble() * 360;
-        double rad = angle * Math.PI / 180.0;
-        double dist = 60 + rng.Next(30, 120);
-        double size = rng.Next(4, 11);
-        double startX = canvasW * 0.2 + rng.NextDouble() * canvasW * 0.6;
-
-        var particle = new System.Windows.Shapes.Ellipse
-        {
-            Width = size, Height = size,
-            Fill = new System.Windows.Media.SolidColorBrush(palette[rng.Next(palette.Length)]),
-            IsHitTestVisible = false,
-            RenderTransform = new TranslateTransform()
-        };
-        System.Windows.Controls.Canvas.SetLeft(particle, startX);
-        System.Windows.Controls.Canvas.SetTop(particle, hitY);
-        overlay.Children.Add(particle);
-
-        int dur = 900 + rng.Next(0, 400);
-        var tt = (TranslateTransform)particle.RenderTransform;
-        tt.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(0, Math.Cos(rad) * dist, TimeSpan.FromMilliseconds(dur))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        tt.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(0, Math.Sin(rad) * dist - 40, TimeSpan.FromMilliseconds(dur))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        var fadeAnim = new DoubleAnimationUsingKeyFrames();
-        fadeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        fadeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(dur))));
-        fadeAnim.Completed += (_, _) => overlay.Children.Remove(particle);
-        particle.BeginAnimation(UIElement.OpacityProperty, fadeAnim);
+        await Task.WhenAll(RunSpeedTestOnceAsync(), UpdatePingAsync());
     }
 
     private void DnsMenuBtn_Click(object s, RoutedEventArgs e)
@@ -11316,14 +7022,9 @@ public partial class MainWindow : Window
         HeaderMainView.Visibility = Visibility.Collapsed;
         HeaderDnsView.Visibility = Visibility.Visible;
 
-        LoadDnsServers();
+        SlideServiceView(DnsServicesView, DnsViewTrans, true);
         OnDnsViewOpened();
-
-        var slideOut = CreateServicesViewSlide(0, -ServicesPanelWidth);
-        var slideIn = CreateServicesViewSlide(ServicesPanelWidth, 0);
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
-        DnsViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
+        LoadDnsServers();
     }
 
     private string? _cachedRemoteHostsContent;
@@ -11385,15 +7086,18 @@ public partial class MainWindow : Window
     {
         if (sender is not Border thumb || thumb.RenderTransform is not TranslateTransform shift) return;
 
-        Grid labels = thumb == GfSegmentThumb ? GfSegmentLabels
+        Grid? labels = thumb == SteamSegmentThumb ? SteamSegmentLabels
+            : thumb == GfSegmentThumb ? GfSegmentLabels
             : thumb == ConnModeThumb ? ConnModeLabels
+            : thumb == HomeLayoutThumb ? HomeLayoutLabels
             : thumb == FixModeSegmentThumb ? FixModeSegmentLabels
-            : thumb == JournalSegmentThumb ? JournalSegmentLabels
+            : thumb == JournalSegmentThumb ? null
             : thumb == YoutubeWsThumb ? YoutubeWsLabels
             : thumb == BackgroundSegmentThumb ? BackgroundSegmentLabels
             : IpsetSegmentLabels;
-        labels.Clip = new RectangleGeometry(new Rect(0, 0, thumb.ActualWidth, thumb.ActualHeight),
-            thumb.CornerRadius.TopLeft, thumb.CornerRadius.TopLeft) { Transform = shift };
+        if (labels is not null)
+            labels.Clip = new RectangleGeometry(new Rect(0, 0, thumb.ActualWidth, thumb.ActualHeight),
+                thumb.CornerRadius.TopLeft, thumb.CornerRadius.TopLeft) { Transform = shift };
 
         if (thumb.Tag is not int index) return;
         shift.BeginAnimation(TranslateTransform.XProperty, null);
@@ -11453,6 +7157,8 @@ public partial class MainWindow : Window
         var zapretDir = GetZapretDirectoryPath();
 
         LoadYoutubeWsState(zapretDir);
+        SteamSection.Visibility = ZapretPaths.IsInsideV2(zapretDir) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSteamUi(SteamRules.GetMode(zapretDir));
 
         var gfMode = ZapretOptionsService.GetGameFilterMode(zapretDir);
         UpdateGameFilterUi(gfMode);
@@ -11460,12 +7166,9 @@ public partial class MainWindow : Window
         var ipsetMode = ZapretOptionsService.GetIPSetMode(zapretDir, out int lineCount);
         UpdateIPSetUi(ipsetMode, lineCount);
 
-        if (ExtraRestartNoticeBorder.Visibility != Visibility.Visible || ExtraRestartNoticeBorder.Tag is "closing")
-        {
-            _savedGameFilterMode = null;
-            _savedIPSetMode = null;
-            _savedYoutubeWsMode = null;
-        }
+        if (ExtraRestartNoticeBorder.Visibility != Visibility.Visible || ExtraRestartNoticeBorder.Tag is "closing"
+            || ExtraRestartStrategy() is null)
+            ClearAppliedZapretChanges();
 
         var ipsetFile = System.IO.Path.Combine(zapretDir, "lists", "ipset-all.txt");
         if (File.Exists(ipsetFile))
@@ -11500,13 +7203,8 @@ public partial class MainWindow : Window
         HeaderMainView.Visibility = Visibility.Collapsed;
         HeaderExtraFeaturesView.Visibility = Visibility.Visible;
 
+        SlideServiceView(ExtraFeaturesServicesView, ExtraFeaturesViewTrans, true);
         _ = LoadExtraFeaturesStateAsync();
-
-        var slideOut = CreateServicesViewSlide(0, -ServicesPanelWidth);
-        var slideIn = CreateServicesViewSlide(ServicesPanelWidth, 0);
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
-        ExtraFeaturesViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
     }
 
     private void GfMode_Click(object sender, RoutedEventArgs e)
@@ -11601,11 +7299,7 @@ public partial class MainWindow : Window
                 }
                 SetUpdatePillFilled(UpdateIPSetBtn, !File.Exists(ipsetFile));
 
-                var st = DiagnosticsEngine.CheckAppStatus();
-                if (st.ZapretRunning)
-                {
-                    SmoothToggle(ExtraRestartNoticeBorder, true);
-                }
+                RefreshExtraRestartNotice(zapretDir, ipSetUpdated: true);
             }
             else
             {
@@ -11656,25 +7350,32 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ClearAppliedZapretChanges()
+    {
+        _savedGameFilterMode = null;
+        _savedIPSetMode = null;
+        _savedYoutubeWsMode = null;
+        _savedSteam = null;
+        SmoothToggle(ExtraRestartNoticeBorder, false);
+    }
+
     private async void ExtraRestartServiceBtn_Click(object sender, RoutedEventArgs e)
     {
         if (RefuseWhileServiceSwitching() || RefuseWhileBypassBusy()) return;
-        ExtraRestartServiceBtn.IsEnabled = false;
+        ExtraFeaturesContainer.IsEnabled = false;
         ExtraRestartServiceBtn.Content = "Перезапускаю…";
 
         try
         {
-            await ZapretServiceController.StopAsync();
-            await Task.Delay(500);
-
-            var cache = ZapretConfigService.LoadCache();
-            if (cache is null || string.IsNullOrEmpty(cache.CurrentConfig) || string.IsNullOrEmpty(_settings.ZapretPath))
+            // The service may have stopped while the notice was visible.
+            var strategy = ExtraRestartStrategy();
+            if (strategy is null)
             {
-                AppendLog("Стратегия Zapret не выбрана. Выберите её: «Сервисы» → «Стратегия».", "warn");
+                ClearAppliedZapretChanges();
                 return;
             }
 
-            bool started = await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig);
+            bool started = await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, strategy);
             await Task.Delay(1500);
             UpdateActiveApps();
             if (!started)
@@ -11683,10 +7384,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            _savedGameFilterMode = null;
-            _savedIPSetMode = null;
-            _savedYoutubeWsMode = null;
-            SmoothToggle(ExtraRestartNoticeBorder, false);
+            ClearAppliedZapretChanges();
         }
         catch (Exception ex)
         {
@@ -11694,8 +7392,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            ExtraRestartServiceBtn.IsEnabled = true;
-            ExtraRestartServiceBtn.Content = "Перезапустить";
+            ExtraFeaturesContainer.IsEnabled = true;
+            ExtraRestartServiceBtn.Content = "Применить";
         }
     }
 
@@ -11705,6 +7403,16 @@ public partial class MainWindow : Window
         try
         {
             var zapretDir = GetZapretDirectoryPath();
+
+            if (_savedSteam is SteamMode previous)
+            {
+                if (!SteamRules.SetMode(zapretDir, previous))
+                {
+                    AppendLog("Не удалось вернуть настройку Steam. Проверьте права на папку Zapret 2.", "error");
+                    return;
+                }
+                UpdateSteamUi(previous);
+            }
 
             if (_savedYoutubeWsMode is not null)
             {
@@ -11733,10 +7441,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            _savedGameFilterMode = null;
-            _savedIPSetMode = null;
-            _savedYoutubeWsMode = null;
-            SmoothToggle(ExtraRestartNoticeBorder, false);
+            ClearAppliedZapretChanges();
         }
         finally
         {
@@ -11749,11 +7454,7 @@ public partial class MainWindow : Window
         HeaderExtraFeaturesView.Visibility = Visibility.Collapsed;
         HeaderMainView.Visibility = Visibility.Visible;
 
-        var slideIn = CreateServicesViewSlide(-ServicesPanelWidth, 0);
-        var slideOut = CreateServicesViewSlide(0, ServicesPanelWidth);
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
-        ExtraFeaturesViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
+        SlideServiceView(ExtraFeaturesServicesView, ExtraFeaturesViewTrans, false);
     }
 
     private void DnsBackBtn_Click(object s, RoutedEventArgs e)
@@ -11762,11 +7463,7 @@ public partial class MainWindow : Window
         HeaderDnsView.Visibility = Visibility.Collapsed;
         HeaderMainView.Visibility = Visibility.Visible;
 
-        var slideIn = CreateServicesViewSlide(-ServicesPanelWidth, 0);
-        var slideOut = CreateServicesViewSlide(0, ServicesPanelWidth);
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
-        DnsViewTrans.BeginAnimation(TranslateTransform.XProperty, slideOut);
+        SlideServiceView(DnsServicesView, DnsViewTrans, false);
     }
 
     private static NetworkInterface? GetActivePhysicalInterface() => DnsManagerService.GetActivePhysicalInterface();

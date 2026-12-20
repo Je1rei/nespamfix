@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -15,7 +15,7 @@ public static class ZapretVersionService
     private static readonly TimeSpan ReleaseCacheTtl = TimeSpan.FromHours(6);
 
     private static string ReleaseCachePath(int generation) => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetFix",
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nespamfix",
         generation == ZapretPaths.GenerationV2 ? "zapret_releases_v2.json" : "zapret_releases.json");
 
     private static readonly string[] PreservedRelativePaths =
@@ -25,6 +25,7 @@ public static class ZapretVersionService
         @"lists\list-general-user.txt",
         @"lists\ipset-all.txt",
         @"utils\game_filter.enabled",
+        @"utils\steam.enabled",
         @"utils\youtube_ws.enabled"
     ];
 
@@ -290,6 +291,8 @@ public static class ZapretVersionService
                 }
                 ReplaceZapretFiles(extracted, root, generation);
                 RestorePreserved(preserved, root);
+                if (generation == ZapretPaths.GenerationV2)
+                    ZapretPaths.EnsureUserLists(root);
                 WriteReleaseManifest(root, extracted);
             }
             catch (Exception ex)

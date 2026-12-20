@@ -7,13 +7,13 @@ public static class CleanupService
 {
     public const string BasicArgument = "--cleanup";
     public const string FullArgument = "--cleanup-all";
-    private const string TaskName = "NetFix";
+    private const string TaskName = ForkIdentity.AppName;
     private const string LogCategory = "cleanup";
 
     private static readonly (string Start, string End)[] HostsBlocks =
     [
-        ("# --- NETFIX HOSTS MODS START ---", "# --- NETFIX HOSTS MODS END ---"),
-        ("# --- NETFIX / ZAPRET HOSTS BLOCK START ---", "# --- NETFIX / ZAPRET HOSTS BLOCK END ---"),
+        ("# --- NESPAMFIX HOSTS MODS START ---", "# --- NESPAMFIX HOSTS MODS END ---"),
+        ("# --- NESPAMFIX / ZAPRET HOSTS BLOCK START ---", "# --- NESPAMFIX / ZAPRET HOSTS BLOCK END ---"),
     ];
 
     public static async Task RunAsync(bool full, CancellationToken cancel = default)
@@ -26,7 +26,6 @@ public static class CleanupService
             await ZapretServiceController.RemoveServiceAsync(cancel);
             await ZapretServiceController.UnloadDriversAsync(delete: true, cancel);
         });
-        await TryStepAsync("DNS", ResetDnsFromListAsync);
         await TryStepAsync("hosts", () => RemoveHostsBlocksAsync(cancel));
         await TryStepAsync("автозапуск TgWsProxy", () => Task.FromResult(TgWsProxySettingsService.RemoveOwnAutostart()));
         DeleteUserData();
@@ -37,7 +36,7 @@ public static class CleanupService
     {
         foreach (string name in (string[])["winws", "winws2", "TgWsProxy"])
         {
-            foreach (var process in Process.GetProcessesByName(name))
+            foreach (var process in ForkIdentity.OwnedProcesses(name))
             {
                 using (process)
                 {
@@ -110,7 +109,7 @@ public static class CleanupService
 
     private static void DeleteUserData()
     {
-        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetFix");
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nespamfix");
         try
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);

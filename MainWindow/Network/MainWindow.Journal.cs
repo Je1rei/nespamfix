@@ -32,7 +32,7 @@ public partial class MainWindow
     private void DiagCardJournal_Click(object sender, RoutedEventArgs e)
     {
         ShowDiagScreen(DiagJournalScreen);
-        MoveSegmentThumb(JournalSegmentThumb, JournalSegmentThumbShift, _journalTab);
+        UpdateJournalSegment();
         JournalText.Text = "";
         _journalSeenTab = -1;
         _journalTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, async (_, _) => await LoadJournalAsync(), Dispatcher);
@@ -48,10 +48,18 @@ public partial class MainWindow
         HideSegmentHover(btn);
         if (tab == _journalTab) return;
         _journalTab = tab;
-        MoveSegmentThumb(JournalSegmentThumb, JournalSegmentThumbShift, tab);
+        UpdateJournalSegment();
         JournalText.Text = "";
         _journalSeenTab = -1;
         _ = LoadJournalAsync();
+    }
+
+    private void UpdateJournalSegment()
+    {
+        MoveSegmentThumb(JournalSegmentThumb, JournalSegmentThumbShift, _journalTab);
+        Button[] tabs = [JournalTabNetFix, JournalTabZapret, JournalTabTgWs, JournalTabVpn];
+        for (int i = 0; i < tabs.Length; i++)
+            tabs[i].SetResourceReference(Button.ForegroundProperty, i == _journalTab ? "BrushOnPrimary" : "Nb_FFA1A1AA");
     }
 
     private async Task LoadJournalAsync()
@@ -73,6 +81,7 @@ public partial class MainWindow
             {
                 1 => await BuildZapretJournalAsync(JournalTailLines),
                 2 => await Task.Run(() => BuildTgWsJournal(JournalTailLines)),
+                3 => await Task.Run(() => BuildVpnJournal(JournalTailLines)),
                 _ => await Task.Run(() => BuildNetFixJournal(JournalTailLines))
             };
             if (tab != _journalTab) return;
@@ -136,6 +145,13 @@ public partial class MainWindow
         return lines.Count == 0 ? "В журнале TgWsProxy нет событий, только пустая статистика без подключений." : string.Join(Environment.NewLine, lines);
     }
 
+    private static string BuildVpnJournal(int maxLines)
+    {
+        var lines = ReadTail(ServiceDebugLog.LogPath, maxLines * 6)
+            .Where(line => line.Contains("[vpn     ]", StringComparison.OrdinalIgnoreCase)).TakeLast(maxLines).ToArray();
+        return lines.Length == 0 ? "В журнале VPN пока нет событий." : string.Join(Environment.NewLine, lines);
+    }
+
     private async Task<string> BuildZapretJournalAsync(int maxLines)
     {
         var sb = new StringBuilder();
@@ -152,6 +168,7 @@ public partial class MainWindow
         sb.AppendLine($"Версия Zapret: {GetInstalledZapretVersion(_settings.ZapretPath) ?? "не установлен"}");
         var cache = ZapretConfigService.LoadCache();
         sb.AppendLine($"Стратегия: {(string.IsNullOrEmpty(cache?.CurrentConfig) ? "не выбрана" : cache!.CurrentConfig)}");
+        if (ZapretPaths.IsInsideV2(zapretDir)) sb.AppendLine($"Steam: {SteamRules.Label(SteamRules.GetMode(zapretDir))}");
         sb.AppendLine($"Игровой фильтр: {ZapretOptionsService.GetGameFilterMode(zapretDir)}");
         sb.AppendLine($"IPSet: {ZapretOptionsService.GetIPSetMode(zapretDir, out int ipsetLines)} ({ipsetLines} записей)");
         sb.Append($"Запуск вместе с Windows: {(_settings.SkipZapretOnBoot ? "выключен" : "включён")}");
@@ -191,34 +208,38 @@ public partial class MainWindow
 
     private async void JournalSaveReport_Click(object sender, RoutedEventArgs e)
     {
+        if (_reportRunning) return;
+        SetReportBusy(true);
         try
         {
             JournalSaveText.Text = "Сохраняю…";
             var sb = new StringBuilder();
-            sb.AppendLine($"Отчёт NetFix {AppVersion.Current} · {DateTime.Now:dd.MM.yyyy HH:mm:ss}");
+            sb.AppendLine($"Журнал Nespamfix {AppVersion.Current} · {DateTime.Now:dd.MM.yyyy HH:mm:ss}");
             sb.AppendLine($"Windows: {Environment.OSVersion}, {(Environment.Is64BitOperatingSystem ? "x64" : "x86")}");
             sb.AppendLine();
             sb.AppendLine("════════ ZAPRET ════════");
             sb.AppendLine(await BuildZapretJournalAsync(ReportTailLines));
             sb.AppendLine();
+            await AppendSteamReportAsync(sb, Path.GetDirectoryName(_settings.ZapretPath) ?? "", ZapretConfigService.LoadCache());
             sb.AppendLine("════════ TGWSPROXY ════════");
             sb.AppendLine(await Task.Run(() => BuildTgWsJournal(ReportTailLines)));
             sb.AppendLine();
-            sb.AppendLine("════════ NETFIX ════════");
+            sb.AppendLine("════════ NESPAMFIX ════════");
             sb.AppendLine(await Task.Run(() => BuildNetFixJournal(ReportTailLines)));
 
             string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                $"NetFix_отчёт_{DateTime.Now:yyyy-MM-dd_HH-mm}.txt");
-            await File.WriteAllTextAsync(file, sb.ToString(), Encoding.UTF8);
+                $"Nespamfix_журнал_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.txt");
+            await File.WriteAllTextAsync(file, Anonymize(sb.ToString()), Encoding.UTF8);
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true });
-            JournalInfoText.Text = $"Отчёт сохранён на рабочий стол: {Path.GetFileName(file)}";
-            FlashButtonText(JournalSaveText, "Сохранено", "Сохранить отчёт");
+            JournalInfoText.Text = $"Журнал сохранён на рабочий стол: {Path.GetFileName(file)}";
+            FlashButtonText(JournalSaveText, "Сохранено", "Сохранить журнал");
         }
         catch (Exception ex)
         {
-            JournalSaveText.Text = "Сохранить отчёт";
-            JournalInfoText.Text = $"Не удалось сохранить отчёт: {ex.Message}";
+            JournalSaveText.Text = "Сохранить журнал";
+            JournalInfoText.Text = $"Не удалось сохранить журнал: {ex.Message}";
         }
+        finally { SetReportBusy(false); }
     }
 
     private void FlashButtonText(TextBlock label, string flash, string normal)

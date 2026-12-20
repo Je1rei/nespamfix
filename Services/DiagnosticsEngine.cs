@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
@@ -42,7 +43,7 @@ public static class DiagnosticsEngine
         ["tgwsproxy"]  = ["tg-ws-proxy", "tgwsproxy", "tg_ws_proxy", "flowseal"],
     };
 
-    private static readonly HashSet<string> ZapretWorkerNames = ["winws", "winws2"];
+    private static readonly HashSet<string> ZapretWorkerNames = new(StringComparer.OrdinalIgnoreCase) { "winws.exe", "winws2.exe" };
 
 
     public static async Task<(bool ok, double latencyMs, string error)> TcpConnectAsync(
@@ -258,6 +259,11 @@ public static class DiagnosticsEngine
         adapterName = "";
         try
         {
+            if (Vpn.VpnRuntime.FindExternalVpn() is { } externalVpn)
+            {
+                adapterName = externalVpn;
+                return true;
+            }
             uint destination = BitConverter.ToUInt32(IPAddress.Parse("8.8.8.8").GetAddressBytes(), 0);
             if (GetBestInterface(destination, out uint bestIndex) != 0) return false;
 
@@ -286,25 +292,36 @@ public static class DiagnosticsEngine
         return false;
     }
 
-    public static AppStatus CheckAppStatus()
+    public static AppStatus CheckAppStatus() => ReadAppStatus(false);
+
+    internal static AppStatus ReadAppStatus(bool allowRecent)
     {
         var status = new AppStatus();
         try
         {
-            var names = Process.GetProcesses()
-                .Select(p => { try { return p.ProcessName.ToLower(); } catch { return ""; } })
-                .Where(n => n.Length > 0).ToList();
+            var names = Vpn.VpnProcessTree.StatusNames(allowRecent);
 
-            string Match(string key) =>
-                names.FirstOrDefault(n => AppSignatures[key].Any(s => n.Contains(s))) ?? "";
+            string Match(string key)
+            {
+                foreach (var name in names)
+                    foreach (var signature in AppSignatures[key])
+                        if (name.Contains(signature, StringComparison.OrdinalIgnoreCase))
+                            return Path.GetFileNameWithoutExtension(name).ToLowerInvariant();
+                return "";
+            }
 
             var tg = Match("telegram"); if (tg != "") { status.TelegramRunning = true; status.TelegramProcName = tg; }
             var dc = Match("discord");  if (dc != "") { status.DiscordRunning = true;  status.DiscordProcName = dc; }
-            var zp = names.FirstOrDefault(n => ZapretWorkerNames.Contains(n)) ?? "";
+            var zp = Path.GetFileNameWithoutExtension(names.FirstOrDefault(ZapretWorkerNames.Contains))?.ToLowerInvariant() ?? "";
             if (zp != "") { status.ZapretRunning = true; status.ZapretProcName = zp; }
             var gd = Match("goodbyedpi"); if (gd != "") { status.GoodbyeDpiRunning = true; status.GoodbyeDpiProcName = gd; }
             var wp = Match("warp");     if (wp != "") { status.WarpRunning = true;     status.WarpProcName = wp; }
-            var tw = Match("tgwsproxy"); if (tw != "") { status.TgWsProxyRunning = true; status.TgWsProxyProcName = tw; }
+            if (names.Contains(Path.GetFileName(TgProxyConflicts.Expected), StringComparer.OrdinalIgnoreCase) &&
+                ForkIdentity.IsOwnedRunning("TgWsProxy"))
+            {
+                status.TgWsProxyRunning = true;
+                status.TgWsProxyProcName = Path.GetFileNameWithoutExtension(TgProxyConflicts.Expected);
+            }
         }
         catch { }
         return status;

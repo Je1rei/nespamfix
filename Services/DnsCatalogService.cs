@@ -23,15 +23,15 @@ public static class DnsCatalogService
 
     private static readonly string[] Sources =
     [
-        "https://cdn.jsdelivr.net/gh/rupleide/NetFix@main/dns-presets.json",
-        "https://raw.githubusercontent.com/rupleide/NetFix/main/dns-presets.json"
+        "https://cdn.jsdelivr.net/gh/" + ForkIdentity.SourceRepositorySlug + "@main/dns-presets.json",
+        "https://raw.githubusercontent.com/" + ForkIdentity.SourceRepositorySlug + "/main/dns-presets.json"
     ];
 
     private static readonly Regex DohTemplatePattern = new(@"^https://[A-Za-z0-9.-]{3,200}(:\d{2,5})?(/[A-Za-z0-9._~/-]{0,100})?$", RegexOptions.Compiled);
     private static readonly string[] AllowedTags = ["ai", "family", "adblock", "fast", "private", "doh", "unstable"];
 
     private static readonly string CachePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetFix", "dns_catalog.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nespamfix", "dns_catalog.json");
 
     private static readonly SemaphoreSlim RefreshGate = new(1, 1);
     private static DnsCatalogContent? _remote;
@@ -101,7 +101,7 @@ public static class DnsCatalogService
             (string Envelope, DnsCatalogContent Content)? best = null;
 
             using var http = new HttpClient { Timeout = RequestTimeout };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("NetFix");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd(ForkIdentity.AppName);
             foreach (var source in Sources)
             {
                 var envelope = await DownloadAsync(http, source, ct);

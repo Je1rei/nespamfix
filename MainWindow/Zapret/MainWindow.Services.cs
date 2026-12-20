@@ -17,11 +17,36 @@ public partial class MainWindow
 
     private bool _servicesOpen;
 
-    private static AnimationTimeline CreateServicesViewSlide(double from, double to)
+    private static DoubleAnimation SlideTo(double target, TimeSpan duration) =>
+        new(target, SystemParameters.ClientAreaAnimation ? duration : TimeSpan.Zero)
+        {
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+
+    private static DoubleAnimation CreateServicesViewSlide(double target) =>
+        SlideTo(target, TimeSpan.FromMilliseconds(240));
+
+    private void SlideServiceView(FrameworkElement view, TranslateTransform transform, bool open, Action? ready = null)
     {
-        var slide = new DoubleAnimationUsingKeyFrames();
-        slide.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.42)), PanelOpenSpline));
-        return slide;
+        if (open)
+        {
+            HideServiceSubViews();
+            view.Visibility = Visibility.Visible;
+        }
+        else MainServicesView.Visibility = Visibility.Visible;
+
+        var slide = CreateServicesViewSlide(open ? 0 : ServicesPanelWidth);
+        slide.Completed += (_, _) =>
+        {
+            if (open && MainViewTrans.X == -ServicesPanelWidth && view.Visibility == Visibility.Visible)
+            {
+                MainServicesView.Visibility = Visibility.Collapsed;
+                if (_servicesOpen) ready?.Invoke();
+            }
+            if (!open && transform.X == ServicesPanelWidth) view.Visibility = Visibility.Collapsed;
+        };
+        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(open ? -ServicesPanelWidth : 0));
+        transform.BeginAnimation(TranslateTransform.XProperty, slide);
     }
 
     private static AnimationTimeline CreatePanelDim(bool open) =>
@@ -30,9 +55,13 @@ public partial class MainWindow
             EasingFunction = new SineEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn }
         };
 
+    private bool HomeCovered => _logDrawerOpen || ServicesLayer?.Visibility == Visibility.Visible ||
+        SettingsLayer?.Visibility == Visibility.Visible;
+
     private void UpdateHomeBackgroundPause()
     {
-        bool covered = _logDrawerOpen || IsWindowIdle;
+        UpdateMapActivity();
+        bool covered = HomeCovered || IsWindowIdle || TrafficHome.Visibility == Visibility.Visible;
         HomeShape.Paused = covered;
         if (covered)
         {
@@ -47,59 +76,64 @@ public partial class MainWindow
         UpdateAuraRendering();
     }
 
-    private bool _servicesOpening;
-    private bool _servicesCloseQueued;
-
-    private void AnimateServicesPanel(bool open)
+    private void SlideSidePanel(FrameworkElement panel, TranslateTransform transform, UIElement backdrop,
+        bool open, string name, Action completed)
     {
-        if (!open && _servicesOpening)
-        {
-            _servicesCloseQueued = true;
-            return;
-        }
+        double target = open ? 0 : panel.Width;
+        double fraction = Math.Clamp(Math.Abs(target - transform.X) / panel.Width, 0, 1);
+        var duration = TimeSpan.FromMilliseconds((open ? 300 : 230) * Math.Max(0.25, fraction));
         if (open)
-            _servicesCloseQueued = false;
+        {
+            PreparePanel(panel);
+            UpdateHomeBackgroundPause();
+        }
+        panel.CacheMode ??= new BitmapCache { RenderAtScale = 1 };
+        var slide = SlideTo(target, duration);
+        slide.Completed += (_, _) =>
+        {
+            panel.CacheMode = null;
+            completed();
+        };
+        StartSlideProbe(name + (open ? ": открытие" : ": закрытие"), () => transform.X, duration);
+        transform.BeginAnimation(TranslateTransform.XProperty, slide);
+        backdrop.BeginAnimation(OpacityProperty, SlideTo(open ? 1 : 0, duration));
+    }
 
+    private void AnimateServicesPanel(bool open, bool immediately = false, bool refresh = false)
+    {
+        if (open && SettingsLayer.Visibility == Visibility.Visible)
+            AnimateSettings(false, immediately: true);
         if (_servicesOpen == open && (open ? ServicesLayer.Visibility == Visibility.Visible : ServicesLayer.Visibility != Visibility.Visible))
             return;
         _servicesOpen = open;
         QueueHeaderTabsUpdate();
         SoundService.Play(open ? UiSound.PanelOpen : UiSound.PanelClose);
 
-        if (open)
+        if (!open && immediately)
         {
-            ServicesLayer.Visibility = Visibility.Visible;
-            ApplyGlowToCards(ServicesPanel, PanelGlowPeak);
+            FinishServicesClose();
+            return;
         }
 
-        double target = open ? 0 : ServicesPanelWidth;
-        double remaining = Math.Clamp(Math.Abs(target - ServicesTrans.X) / ServicesPanelWidth, 0, 1);
-        var duration = PanelSlideDuration(open, remaining);
-
-        ServicesPanel.CacheMode ??= new BitmapCache { RenderAtScale = 1, SnapsToDevicePixels = true };
-        var slide = new DoubleAnimationUsingKeyFrames();
-        slide.KeyFrames.Add(new SplineDoubleKeyFrame(target, KeyTime.FromTimeSpan(duration), open ? PanelOpenSpline : PanelCloseSpline));
-        _servicesOpening = open;
-        slide.Completed += (_, _) =>
+        if (open) ServicesLayer.Visibility = Visibility.Visible;
+        SlideSidePanel(ServicesPanel, ServicesTrans, ServicesBackdrop, open, "Сервисы", () =>
         {
-            ServicesPanel.CacheMode = null;
-            if (_servicesOpen)
-            {
-                _servicesOpening = false;
-                if (_servicesCloseQueued)
-                {
-                    _servicesCloseQueued = false;
-                    AnimateServicesPanel(false);
-                }
-                return;
-            }
-            ServicesLayer.Visibility = Visibility.Collapsed;
-            ResetServicesPanelViews();
-        };
-        StartSlideProbe(open ? "Сервисы: открытие" : "Сервисы: закрытие", () => ServicesTrans.X, duration);
-        ServicesTrans.BeginAnimation(TranslateTransform.XProperty, slide);
+            if (_servicesOpen != open) return;
+            if (!open) FinishServicesClose();
+            else if (refresh) _ = RefreshOpenServicesAsync();
+        });
+    }
 
-        ServicesBackdrop.BeginAnimation(OpacityProperty, CreatePanelDim(open));
+    private void FinishServicesClose()
+    {
+        ServicesLayer.Visibility = Visibility.Collapsed;
+        UpdateHomeBackgroundPause();
+        ServicesPanel.CacheMode = null;
+        ResetServicesPanelViews();
+        ServicesTrans.BeginAnimation(TranslateTransform.XProperty, null);
+        ServicesTrans.X = ServicesPanelWidth;
+        ServicesBackdrop.BeginAnimation(OpacityProperty, null);
+        ServicesBackdrop.Opacity = 0;
     }
 
     private bool _zapretGlowRunning, _tgWsGlowRunning, _zapretGlowUpdate, _tgWsGlowUpdate;
@@ -116,57 +150,65 @@ public partial class MainWindow
         glow.SetActive(running || needsUpdate);
     }
 
-    private void ApplyServicesVersionInfo(bool checkFailed, string zapretCurrent, bool zapretNeedsUpdate, string zapretLatest,
-        string tgWsProxyCurrent, bool tgWsProxyNeedsUpdate, string tgWsProxyLatest)
-    {
-        if (!checkFailed)
-        {
-            ServicesZapretVersion.Text = FormatInstalledVersion(zapretCurrent);
-            ServicesTgWsVersion.Text = FormatInstalledVersion(tgWsProxyCurrent);
-        }
+    private bool _componentsChecked, _componentCheckFailed, _servicesChecking;
 
-        _zapretGlowUpdate = !checkFailed && zapretNeedsUpdate;
-        _tgWsGlowUpdate = !checkFailed && tgWsProxyNeedsUpdate;
+    private void ApplyServicesVersionInfo(bool checkFailed, string zapretCurrent, bool zapretNeedsUpdate,
+        string tgWsProxyCurrent, bool tgWsProxyNeedsUpdate)
+    {
+        _componentsChecked = true;
+        _componentCheckFailed = checkFailed;
+        if (!checkFailed || zapretCurrent.Length > 0) ServicesZapretVersion.Text = FormatInstalledVersion(zapretCurrent);
+        if (!checkFailed || tgWsProxyCurrent.Length > 0) ServicesTgWsVersion.Text = FormatInstalledVersion(tgWsProxyCurrent);
+        _zapretGlowUpdate = zapretNeedsUpdate;
+        _tgWsGlowUpdate = tgWsProxyNeedsUpdate;
         RefreshServiceGlows();
 
-        string zapretNew = TrimVersionPrefix(zapretLatest);
-        string tgWsNew = TrimVersionPrefix(tgWsProxyLatest);
+        ComponentsUpdateLabel.Text = zapretNeedsUpdate && tgWsProxyNeedsUpdate
+            ? "Zapret и TgWsProxy" : zapretNeedsUpdate ? "Zapret" : "TgWsProxy";
+        ComponentUpdateRow.Visibility = zapretNeedsUpdate || tgWsProxyNeedsUpdate ? Visibility.Visible : Visibility.Collapsed;
+        RenderServicesUpdate();
+    }
 
-        (string iconKey, string title, string note, bool canUpdate) = (checkFailed, zapretNeedsUpdate, tgWsProxyNeedsUpdate) switch
+    private void RenderServicesUpdate()
+    {
+        bool appAvailable = _appRelease?.HasUpdate == true;
+        bool appFailed = _appRelease is { Error.Length: > 0 };
+        bool componentsAvailable = _zapretGlowUpdate || _tgWsGlowUpdate;
+        const string all = "Nespamfix, Zapret и TgWsProxy";
+        var (icon, title, note) = (_servicesChecking, appAvailable, appFailed || _componentCheckFailed, componentsAvailable) switch
         {
-            (true, _, _) => ("LucideCircleAlert", "Не удалось проверить", "Нет ответа от GitHub", false),
-            (_, true, true) => ("LucideCircleArrowDown", "Доступны обновления", $"Zapret {zapretNew}, TgWsProxy {tgWsNew}", true),
-            (_, true, false) => ("LucideCircleArrowDown", $"Доступна Zapret {zapretNew}", $"Сейчас {TrimVersionPrefix(zapretCurrent)}", true),
-            (_, false, true) => ("LucideCircleArrowDown", $"Доступна TgWsProxy {tgWsNew}", $"Сейчас {TrimVersionPrefix(tgWsProxyCurrent)}", true),
-            _ => ("LucideCircleCheck", "Всё обновлено", "Стоят последние версии", false)
+            (true, _, _, _) => ("LucideRefreshCw", "Проверяю обновления…", all),
+            (_, true, _, _) => ("LucideCircleArrowDown", "Обновление Nespamfix", _componentCheckFailed ? "Компоненты не проверены" : "Проверить и открыть"),
+            (_, _, true, _) => ("LucideCircleAlert", "Не удалось проверить", appFailed && _componentCheckFailed ? all : appFailed ? "Nespamfix" : "Компоненты"),
+            (_, _, _, true) => ("LucideCircleArrowDown", "Есть обновления", "Проверить ещё раз"),
+            _ when _appRelease == null || !_componentsChecked => ("LucideRefreshCw", "Проверить обновления", all),
+            _ => ("LucideCircleCheck", "Всё обновлено", "Проверить ещё раз")
         };
 
-        ServicesUpdateIcon.Data = (Geometry)FindResource(iconKey);
-        ServicesUpdateIcon.Stroke = canUpdate ? ServicesUpdateAccentBrush : ServicesUpdateMutedBrush;
+        ServicesUpdateIcon.Data = (Geometry)FindResource(icon);
+        ServicesUpdateIcon.Stroke = appAvailable || componentsAvailable ? ServicesUpdateAccentBrush : ServicesUpdateMutedBrush;
         ServicesUpdateText.Text = title;
         ServicesUpdateNote.Text = note;
-        UpdateComponentsBtn.Visibility = canUpdate ? Visibility.Visible : Visibility.Collapsed;
-        ServicesRecheckBtn.Visibility = canUpdate ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void ServicesRecheckBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (!ServicesRecheckBtn.IsEnabled) return;
-
-        ServicesRecheckBtn.IsEnabled = false;
-        ServicesUpdateText.Text = "Проверяю обновления…";
-        ServicesUpdateNote.Text = "Zapret и TgWsProxy";
-        var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever, SpeedRatio = 1 };
+        if (_servicesChecking || _appUpdateBusy || _exitInProgress) return;
+        _servicesChecking = true;
+        RenderServicesUpdate();
+        var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
         ServicesRecheckSpin.BeginAnimation(RotateTransform.AngleProperty, spin);
         try
         {
-            await UpdateVersionStatusAsync();
+            await Task.WhenAll(UpdateVersionStatusAsync(), RunAppUpdateAsync(confirmShownVersion: false));
         }
         finally
         {
             ServicesRecheckSpin.BeginAnimation(RotateTransform.AngleProperty, null);
             ServicesRecheckSpin.Angle = 0;
-            ServicesRecheckBtn.IsEnabled = true;
+            _servicesChecking = false;
+            ServicesRecheckBtn.IsEnabled = !_appUpdateBusy;
+            RenderServicesUpdate();
         }
     }
 

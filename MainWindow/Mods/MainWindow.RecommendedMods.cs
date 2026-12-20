@@ -58,7 +58,7 @@ public partial class MainWindow
         var available = FindRecommendedMods();
         if (available.Count == 0)
         {
-            ShowNotification("Рекомендуемые моды", "Рекомендуемые моды не найдены в папке Mods. Переустановите NetFix, чтобы вернуть стандартный набор.", isError: false, isWarning: true);
+            ShowNotification("Рекомендуемые моды", "Рекомендуемые моды не найдены в папке Mods. Переустановите Nespamfix, чтобы вернуть стандартный набор.", isError: false, isWarning: true);
             return;
         }
 

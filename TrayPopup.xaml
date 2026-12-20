@@ -43,7 +43,7 @@
         <StackPanel Width="272">
             <Grid Margin="12,10,12,8">
                 <TextBlock VerticalAlignment="Center">
-                    <Run Text="NetFix" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}"/>
+                    <Run Text="Nespamfix" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}"/>
                     <Run x:Name="VersionRun" Text=" v1.2.0" FontSize="12" Foreground="{StaticResource BrushTextSecondary}"/>
                 </TextBlock>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Задержка">
@@ -93,6 +93,34 @@
                         </StackPanel>
                     </StackPanel>
                     <Button x:Name="TgWsSwitch" Grid.Column="2" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center" Click="TgWsSwitch_Click"/>
+                </Grid>
+            </Grid>
+            <Border Style="{StaticResource TrayDivider}"/>
+            <Grid>
+                <controls:SideGlow x:Name="VpnGlow" Margin="-2,3,2,3" Tint="{x:Static controls:SideGlow.Running}" FromRight="True"/>
+                <Grid Margin="10,0,8,0" Height="50">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="32"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Viewbox Width="19" Height="19" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Path Data="{StaticResource LucideShield}" Style="{StaticResource TrayIcon}"/>
+                    </Viewbox>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <TextBlock Text="VPN" Style="{StaticResource TrayRowTitle}"/>
+                        <Grid Margin="0,2,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Ellipse x:Name="VpnDot" Width="6" Height="6" Fill="{DynamicResource Nb_FFA1A1AA}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="VpnStatus" Grid.Column="1" Text="Выключен" FontSize="12"
+                                       Foreground="{DynamicResource Nb_FFA1A1AA}" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                    </StackPanel>
+                    <Button x:Name="VpnSwitch" Grid.Column="2" Style="{StaticResource ServiceSwitch}" VerticalAlignment="Center"
+                            Focusable="True" AutomationProperties.Name="Включить VPN" ToolTipService.ShowOnDisabled="True" Click="VpnSwitch_Click"/>
                 </Grid>
             </Grid>
 
@@ -155,12 +183,21 @@
                     <TextBlock Text="Выбрать конфиг" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
+            <Button x:Name="VpnServerBtn" Style="{StaticResource ServiceRowButton}" Height="40" Click="VpnServerBtn_Click"
+                    AutomationProperties.Name="Выбрать сервер">
+                <StackPanel Orientation="Horizontal">
+                    <Viewbox Width="16" Height="16" Margin="1,0,15,0" VerticalAlignment="Center">
+                        <Path Data="{StaticResource LucideServer}" Style="{StaticResource TrayIcon}"/>
+                    </Viewbox>
+                    <TextBlock Text="Выбрать сервер" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
             <Button x:Name="OpenBtn" Style="{StaticResource ServiceRowButton}" Height="40" Click="OpenBtn_Click">
                 <StackPanel Orientation="Horizontal">
                     <Viewbox Width="16" Height="16" Margin="1,0,15,0" VerticalAlignment="Center">
                         <Path Data="{StaticResource LucideExternalLink}" Style="{StaticResource TrayIcon}"/>
                     </Viewbox>
-                    <TextBlock Text="Открыть NetFix" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Открыть Nespamfix" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
             <Button x:Name="ExitBtn" Style="{StaticResource ServiceRowButton}" Height="40" Click="ExitBtn_Click">
@@ -168,7 +205,7 @@
                     <Viewbox Width="16" Height="16" Margin="1,0,15,0" VerticalAlignment="Center">
                         <Path Data="{StaticResource LucideLogOut}" Style="{StaticResource TrayIcon}"/>
                     </Viewbox>
-                    <TextBlock Text="Выйти из NetFix" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Выйти из Nespamfix" FontSize="13" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
         </StackPanel>

@@ -27,7 +27,7 @@ public class DiscordRpcService : IDisposable
         ("Пинг {1}", "Можно не хвастаться", ping => ping >= BadPingLimit),
     ];
 
-    private (string Details, string State, Timestamps? Time) _calm = ("Чилит в NetFix", "", null);
+    private (string Details, string State, Timestamps? Time) _calm = ("Чилит в Nespamfix", "", null);
     private bool _idle;
     private int _memeIndex = Random.Shared.Next(IdleMemes.Length);
 
@@ -74,16 +74,10 @@ public class DiscordRpcService : IDisposable
         return "только запущен";
     }
 
-    private static Assets Logo() => new()
-    {
-        LargeImageKey  = "netfix_logo_v2",
-        LargeImageText = "NetFix by rupleide"
-    };
-
     private static DiscordRPC.Button[] Btns() =>
     [
-        new DiscordRPC.Button { Label = "Открыть GitHub", Url = "https://github.com/rupleide/NetFix" },
-        new DiscordRPC.Button { Label = "Telegram канал", Url = "https://t.me/NetFixRuBi" }
+        new DiscordRPC.Button { Label = "Nespamfix на GitHub", Url = ForkIdentity.SourceRepositoryUrl },
+        new DiscordRPC.Button { Label = "Оригинальный NetFix", Url = "https://github.com/rupleide/NetFix" }
     ];
 
     private void Set(string details, string state, Timestamps? ts = null, bool priority = false)
@@ -101,7 +95,6 @@ public class DiscordRpcService : IDisposable
             Details    = details,
             State      = state,
             Timestamps = ts ?? new Timestamps(_startTime),
-            Assets     = Logo(),
             Buttons    = Btns()
         });
     }
@@ -127,7 +120,6 @@ public class DiscordRpcService : IDisposable
             Details    = string.Format(details, Up(), P),
             State      = string.Format(state, Up(), P),
             Timestamps = new Timestamps(_startTime),
-            Assets     = Logo(),
             Buttons    = Btns()
         });
     }
@@ -141,7 +133,7 @@ public class DiscordRpcService : IDisposable
     }
 
     public void SetMainMenu()
-        => Set("Чилит в NetFix", $"Пинг: {P} · Запущен {Up()}");
+        => Set("Чилит в Nespamfix", $"Пинг: {P} · Запущен {Up()}");
 
     public void SetDiagnostics(int percent, int problems)
         => Set($"Сканирование: {percent}%",
@@ -154,25 +146,10 @@ public class DiscordRpcService : IDisposable
                new Timestamps(DateTime.UtcNow), priority: true);
 
     public void SetAllGood(bool zapret, bool tgws)
-        => Set($"Чилит в NetFix с пингом {P}", "NetFix работает");
+        => Set($"Чилит в Nespamfix с пингом {P}", "Nespamfix работает");
 
     public void SetProblems(string what)
         => Set(what, $"Запущена диагностика · {P}");
-
-    public void SetGamePlaying(string track, int combo, int accuracy, DateTime gameStart)
-        => Set($"♪ {track}",
-               $"Комбо: {combo}x · Точность: {accuracy}%",
-               new Timestamps(gameStart), priority: true);
-
-    public void SetGameResults(string track, string rank, int score, int accuracy, int maxCombo)
-        => Set($"Ранг {rank} · {score:N0} очков",
-               $"Точность: {accuracy}% · Макс. комбо: {maxCombo}x · {track}",
-               priority: true);
-
-    public void SetLevelEditor(string track, int noteCount, DateTime start)
-        => Set($"Создаёт уровень: {track}",
-               $"Нот записано: {noteCount}",
-               new Timestamps(start), priority: true);
 
     public void Dispose()
     {

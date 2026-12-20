@@ -14,7 +14,7 @@ public partial class MainWindow
         if (_standardModsRestoring) return;
         if (!StandardModsService.HasSources)
         {
-            ShowNotification("Восстановление модов", "Ссылка на стандартный набор модов пока не указана. Переустановите NetFix, чтобы вернуть стандартные моды.", isError: false, isWarning: true);
+            ShowNotification("Восстановление модов", "Ссылка на стандартный набор модов пока не указана. Переустановите Nespamfix, чтобы вернуть стандартные моды.", isError: false, isWarning: true);
             return;
         }
 

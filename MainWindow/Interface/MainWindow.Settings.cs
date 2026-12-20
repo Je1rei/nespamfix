@@ -1,7 +1,8 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.IO;
 using NetFix.Models;
 using NetFix.Services;
 using Brush = System.Windows.Media.Brush;
@@ -12,70 +13,102 @@ namespace NetFix;
 
 public partial class MainWindow
 {
-    private bool _settingsOpening;
-    private bool _settingsCloseQueued;
     private bool _aboutMoreExpanded;
 
-    private void OpenSettings() => AnimateSettings(true);
+    private void OpenSettings()
+    {
+        if (CloseServicesPanel(immediately: true)) AnimateSettings(true);
+    }
 
     private void CloseSettings() => AnimateSettings(false);
 
-    private void AnimateSettings(bool open)
+    private void AnimateSettings(bool open, bool immediately = false)
     {
-        if (!open && _settingsOpening)
-        {
-            _settingsCloseQueued = true;
-            return;
-        }
-        if (open)
-            _settingsCloseQueued = false;
         if (_settingsOpen == open && (open ? SettingsLayer.Visibility == Visibility.Visible : SettingsLayer.Visibility != Visibility.Visible))
             return;
         _settingsOpen = open;
         UpdateDiscordSection();
         SoundService.Play(open ? UiSound.PanelOpen : UiSound.PanelClose);
 
+        if (!open && immediately)
+        {
+            FinishSettingsClose();
+            return;
+        }
+
         if (open)
         {
             SettingsLayer.Visibility = Visibility.Visible;
-            ApplyGlowToCards(SettingsPanel, PanelGlowPeak);
             ShowResetConfirm(false);
-            UpdateSettingsAboutTexts();
             MoveSegmentThumb(FixModeSegmentThumb, FixModeSegmentThumbShift, _settings.Mode == FixMode.Fast ? 0 : 1);
-            StartDonateHeartbeat();
         }
+        else StopDonateHeartbeat();
 
-        double target = open ? 0 : ServicesPanelWidth;
-        double remaining = Math.Clamp(Math.Abs(target - SettingsTrans.X) / ServicesPanelWidth, 0, 1);
-        var duration = PanelSlideDuration(open, remaining);
-
-        SettingsPanel.CacheMode ??= new BitmapCache { RenderAtScale = 1, SnapsToDevicePixels = true };
-        var slide = new DoubleAnimationUsingKeyFrames();
-        slide.KeyFrames.Add(new SplineDoubleKeyFrame(target, KeyTime.FromTimeSpan(duration), open ? PanelOpenSpline : PanelCloseSpline));
-        _settingsOpening = open;
-        slide.Completed += (_, _) =>
+        SlideSidePanel(SettingsPanelHost, SettingsTrans, SettingsBackdrop, open, "Настройки", () =>
         {
-            SettingsPanel.CacheMode = null;
-            if (_settingsOpen)
+            if (_settingsOpen != open) return;
+            if (!open) FinishSettingsClose();
+            else
             {
-                _settingsOpening = false;
-                if (_settingsCloseQueued)
-                {
-                    _settingsCloseQueued = false;
-                    AnimateSettings(false);
-                }
-                return;
+                UpdateSettingsAboutTexts();
+                StartDonateHeartbeat();
             }
-            SettingsLayer.Visibility = Visibility.Collapsed;
-            StopDonateHeartbeat();
-            SettingsScroll.ScrollToTop();
-            _aboutMoreExpanded = false;
-            AnimateExpander(AboutMorePanel, false, animate: false);
-            AboutMoreChevronTurn.BeginAnimation(RotateTransform.AngleProperty, null);
-            AboutMoreChevronTurn.Angle = 0;
+        });
+    }
+
+    private void FinishSettingsClose()
+    {
+        SettingsLayer.Visibility = Visibility.Collapsed;
+        UpdateHomeBackgroundPause();
+        SettingsPanelHost.CacheMode = null;
+        SettingsTrans.BeginAnimation(TranslateTransform.XProperty, null);
+        SettingsTrans.X = SettingsPanelHost.Width;
+        SettingsBackdrop.BeginAnimation(OpacityProperty, null);
+        SettingsBackdrop.Opacity = 0;
+        StopDonateHeartbeat();
+        SettingsScroll.ScrollToTop();
+        _aboutMoreExpanded = false;
+        AnimateExpander(AboutMorePanel, false, animate: false);
+        AboutMoreChevronTurn.BeginAnimation(RotateTransform.AngleProperty, null);
+        AboutMoreChevronTurn.Angle = 0;
+    }
+
+    private void SettingsNav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out var index)) return;
+        var sections = new FrameworkElement[]
+        {
+            SettingsSectionServices, SettingsSectionStartup, SettingsSectionAppearance,
+            SettingsSectionInterface, SettingsSectionData, SettingsSectionAbout
         };
-        SettingsTrans.BeginAnimation(TranslateTransform.XProperty, slide);
-        SettingsBackdrop.BeginAnimation(OpacityProperty, CreatePanelDim(open));
+        if (index < 0 || index >= sections.Length) return;
+        var section = sections[index];
+        var offset = section.TransformToAncestor(SettingsScroll).Transform(new System.Windows.Point(0, 0)).Y
+                     + SettingsScroll.VerticalOffset - 10;
+        SettingsScroll.ScrollToVerticalOffset(Math.Max(0, offset));
+        UpdateSettingsNavIndicator(index);
+    }
+
+    private void SettingsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange == 0) return;
+        var sections = new FrameworkElement[]
+        {
+            SettingsSectionServices, SettingsSectionStartup, SettingsSectionAppearance,
+            SettingsSectionInterface, SettingsSectionData, SettingsSectionAbout
+        };
+        var active = 0;
+        for (var i = 1; i < sections.Length; i++)
+        {
+            if (sections[i].TransformToAncestor(SettingsScroll).Transform(new System.Windows.Point(0, 0)).Y <= 56)
+                active = i;
+        }
+        UpdateSettingsNavIndicator(active);
+    }
+
+    private void UpdateSettingsNavIndicator(int index)
+    {
+        SettingsNavIndicator.Margin = new Thickness(0, 13 + index * 38, 0, 0);
     }
 
     private void UpdateFixModeVisual(FixMode mode)
@@ -98,7 +131,7 @@ public partial class MainWindow
     private void ShowFullModeWarning() =>
         ShowDialogCard(
             "Включить «Полностью»?",
-            "Этот режим остался от старых версий и больше не поддерживается. В нём есть ошибки, и он многое не учитывает из того, что NetFix умеет сейчас.\n\nДля обычной работы оставьте «Быстро»: он запускает Zapret и TgWsProxy за несколько секунд.",
+            "Этот режим остался от старых версий и больше не поддерживается. В нём есть ошибки, и он многое не учитывает из того, что Nespamfix умеет сейчас.\n\nДля обычной работы оставьте «Быстро»: он запускает Zapret и TgWsProxy за несколько секунд.",
             "LucideTriangleAlert",
             DialogTone.Warning,
             "Включить",
@@ -110,7 +143,7 @@ public partial class MainWindow
 
     private void UpdateSettingsAboutTexts()
     {
-        SettingsAppVersionText.Text = $"NetFix {AppVersion.Current}";
+        SettingsAppVersionText.Text = $"Nespamfix {AppVersion.Current}";
         string? zapretVersion = GetInstalledZapretVersion(_settings.ZapretPath);
         SettingsZapretVersionText.Text = string.IsNullOrEmpty(zapretVersion)
             ? "Zapret не установлен"
@@ -268,7 +301,7 @@ public partial class MainWindow
     {
         if (theme == CurrentThemeChoice) return;
         Dispatcher.BeginInvoke(SelectCurrentThemeChoice);
-        ShowDialogCard("Сменить тему", "NetFix перезапустится, чтобы оформление применилось целиком.", "LucidePalette", DialogTone.Normal, "Перезапустить",
+        ShowDialogCard("Сменить тему", "Nespamfix перезапустится, чтобы оформление применилось целиком.", "LucidePalette", DialogTone.Normal, "Перезапустить",
             () =>
             {
                 _settings.Theme = theme;
@@ -277,13 +310,7 @@ public partial class MainWindow
             });
     }
 
-    private void RestartApp()
-    {
-        var path = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(path)) return;
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "--restarted") { UseShellExecute = true });
-        ExitApp();
-    }
+    private void RestartApp() => ExitApp(restart: true);
 
     private static readonly string[] HomeBackgrounds = ["Globe", "Cube", "Heart", "Skull", "Knot"];
 
@@ -419,93 +446,121 @@ public partial class MainWindow
         DonateHeartScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
     }
 
-    private string? _appUpdateUrl;
+    private UpdateService.ReleaseCheck? _appRelease;
     private bool _appUpdateBusy;
-
-    private async void SettingsUpdateBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (_appUpdateBusy) return;
-        try
-        {
-            if (_appUpdateUrl is null)
-                await CheckAppUpdateInlineAsync();
-            else
-                await InstallAppUpdateInlineAsync(_appUpdateUrl);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Проверка обновлений NetFix: {ex.Message}", "error");
-            SetAppUpdateState("Не удалось проверить", ErrorNoteBrush, "LucideCircleAlert", "Повторить");
-        }
-        finally
-        {
-            _appUpdateBusy = false;
-            SettingsUpdateBtn.IsHitTestVisible = true;
-        }
-    }
-
+    private int _appCheckId;
     private static readonly SolidColorBrush ErrorNoteBrush = CreateFrozenBrush(0xef, 0x44, 0x44);
 
-    private async Task CheckAppUpdateInlineAsync()
+    private async void SettingsUpdateBtn_Click(object sender, RoutedEventArgs e) =>
+        await RunAppUpdateAsync(confirmShownVersion: true);
+
+    private void SetAppBusy(bool busy)
     {
-        _appUpdateBusy = true;
-        SettingsUpdateBtn.IsHitTestVisible = false;
-        SettingsUpdateBtnText.Text = "Проверяю…";
-        SettingsAppUpdateNote.Visibility = Visibility.Collapsed;
-
-        const int maxAttempts = 3;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            var (hasUpdate, newVersion, downloadUrl, error) = await UpdateService.CheckAsync(useWebFallback: attempt == maxAttempts);
-            if (string.IsNullOrEmpty(error) && !string.IsNullOrEmpty(newVersion))
-            {
-                if (hasUpdate && !string.IsNullOrEmpty(downloadUrl))
-                {
-                    _appUpdateUrl = downloadUrl;
-                    SetAppUpdateState($"Доступна {newVersion}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
-                }
-                else
-                {
-                    SetAppUpdateState("Последняя версия", null, "LucideCircleCheck", "Проверить");
-                }
-                return;
-            }
-            if (attempt < maxAttempts)
-                await Task.Delay(1500);
-        }
-
-        SetAppUpdateState("Нет связи с GitHub", ErrorNoteBrush, "LucideCircleAlert", "Повторить");
+        _appUpdateBusy = busy;
+        SettingsUpdateBtn.IsEnabled = VersionsAppButton.IsEnabled = !busy;
+        ServicesRecheckBtn.IsEnabled = !busy && !_servicesChecking;
     }
 
-    private async Task InstallAppUpdateInlineAsync(string url)
+    private async Task RunAppUpdateAsync(bool confirmShownVersion)
     {
-        _appUpdateBusy = true;
-        SettingsUpdateBtn.IsHitTestVisible = false;
-        SettingsUpdateBtnText.Text = "Скачиваю…";
+        if (_appUpdateBusy || _exitInProgress) return;
+        ++_appCheckId; // An older startup response must not replace a manual check or open a second dialog.
+        SetAppBusy(true);
         try
         {
-            await UpdateService.DownloadAndInstallAsync(url, progress =>
-                Dispatcher.BeginInvoke(() => SettingsUpdateBtnText.Text = $"Скачиваю… {progress}%"));
+            if (confirmShownVersion && _appRelease is { HasUpdate: true } offer)
+            {
+                ShowAppOffer(offer, verifyOnOpen: true);
+                return;
+            }
+
+            SettingsUpdateBtnText.Text = VersionsAppButtonText.Text = "Проверяю…";
+            SettingsAppUpdateNote.Visibility = Visibility.Collapsed;
+            SetVersionsAppStatus(ComponentState.Checking);
+            var result = await UpdateService.CheckLatestAsync();
+            for (int attempt = 2; result.Error.Length > 0 && attempt <= 3 && !_exitInProgress; attempt++)
+            {
+                await Task.Delay(1500);
+                result = await UpdateService.CheckLatestAsync();
+            }
+            if (_exitInProgress) return;
+            ApplyAppRelease(result);
+            if (result.HasUpdate) ShowAppOffer(result, verifyOnOpen: false);
         }
         catch (Exception ex)
         {
-            AppendLog($"Не удалось скачать обновление NetFix: {ex.Message}", "error");
-            SetAppUpdateState("Не удалось скачать", ErrorNoteBrush, "LucideCircleAlert", "Обновить");
+            ApplyAppRelease(new("", null, ex.Message));
         }
+        finally { SetAppBusy(false); }
     }
 
-    private void ShowStartupUpdateResultInSettings(bool hasUpdate, string? newVersion, string? downloadUrl, string? error)
+    private void ShowAppOffer(UpdateService.ReleaseCheck offer, bool verifyOnOpen)
     {
-        if (_appUpdateBusy || !string.IsNullOrEmpty(error) || string.IsNullOrEmpty(newVersion)) return;
+        var window = new NetFix.Views.UpdateWindow { Owner = this, ReduceMotion = _settings.MaxPerformance };
+        window.InitWithUpdate(offer.Version, offer.Url);
+        if (verifyOnOpen) window.VerifyOfferOnOpen();
+        window.ShowDialog();
+    }
 
-        if (hasUpdate && !string.IsNullOrEmpty(downloadUrl))
+    internal void ApplyAppRelease(UpdateService.ReleaseCheck result)
+    {
+        _appRelease = result;
+        if (result.Error.Length > 0)
         {
-            _appUpdateUrl = downloadUrl;
-            SetAppUpdateState($"Доступна {newVersion}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
+            ServiceDebugLog.Write("update", $"Не удалось проверить релиз: {ServiceDebugLog.Compact(result.Error)}");
+            SetAppUpdateState("Не удалось проверить", ErrorNoteBrush, "LucideCircleAlert", "Повторить");
         }
-        else if (!hasUpdate)
-        {
+        else if (result.HasUpdate)
+            SetAppUpdateState($"Доступна {result.Version}", ExtraStatusUpdateBrush, "LucideCircleArrowDown", "Обновить");
+        else
             SetAppUpdateState("Последняя версия", null, "LucideCircleCheck", "Проверить");
+        SetVersionsAppStatus(result.Error.Length > 0 ? ComponentState.CheckFailed :
+            result.HasUpdate ? ComponentState.UpdateAvailable : ComponentState.UpToDate);
+        RenderServicesUpdate();
+    }
+
+    private void SetVersionsAppStatus(ComponentState state)
+    {
+        var (text, color) = ComponentStatus(state);
+        VersionsAppNote.Text = text;
+        VersionsAppNote.Foreground = new SolidColorBrush(color);
+    }
+
+    internal async Task InstallDownloadedUpdateAsync(UpdateService.VerifiedDownload download, CancellationToken token = default)
+    {
+        if (_exitInProgress || IsBypassBusy || IsZapretSwitching || IsTgWsSwitching || _repairBusy ||
+            _configWindow is not null || _experimentalStrategyCancellation is not null || VpnDetails.IsBusy)
+            throw new InvalidOperationException("Дождитесь завершения текущей операции и повторите обновление.");
+
+        var work = await UpdateInstaller.StageAsync(download, token);
+        using var worker = new System.Diagnostics.Process();
+        bool resumeVpn = VpnDetails.WantsConnection;
+        bool resumeZapret = ZapretServiceController.IsOwnServiceRegistered() && ZapretServiceController.IsWinwsRunning();
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            _exitInProgress = true;
+            IsEnabled = false;
+            if (resumeVpn)
+                await Services.Vpn.VpnRuntime.Instance.DisconnectAsync(release: false);
+            await UpdateInstaller.StartAsync(worker, work, resumeVpn, resumeZapret);
+            _forceClose = true;
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            System.Windows.Application.Current.Shutdown();
+        }
+        catch (Exception failure)
+        {
+            ServiceDebugLog.Write("update", $"Ошибка запуска установки: {ServiceDebugLog.Compact(failure.Message)}");
+            await UpdateInstaller.CancelStartAsync(worker, work);
+            _exitInProgress = false;
+            IsEnabled = true;
+            if (resumeVpn && !Services.Vpn.VpnRuntime.Instance.IsConnected)
+            {
+                try { await ResumeUpgradedServicesAsync(false, true); }
+                catch (Exception error) { ServiceDebugLog.Write("update", $"VPN не возобновлён: {error.GetType().Name}."); }
+            }
+            throw;
         }
     }
 
@@ -516,6 +571,8 @@ public partial class MainWindow
         SettingsAppUpdateNote.Visibility = Visibility.Visible;
         SettingsUpdateIcon.Data = (Geometry)FindResource(iconKey);
         SettingsUpdateIcon.Stroke = noteBrush ?? (Brush)FindResource("BrushTextSecondary");
-        SettingsUpdateBtnText.Text = buttonText;
+        SettingsUpdateBtnText.Text = VersionsAppButtonText.Text = buttonText;
+        VersionsAppIcon.Data = SettingsUpdateIcon.Data;
+        VersionsAppIcon.Stroke = SettingsUpdateIcon.Stroke;
     }
 }

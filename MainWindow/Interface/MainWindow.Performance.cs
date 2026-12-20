@@ -17,12 +17,13 @@ public partial class MainWindow
     private void ApplyPerformanceModes()
     {
         bool max = _settings.MaxPerformance;
+        ApplyHomeLayout();
         HomeGlobe.LowQuality = _settings.PerformanceMode;
         HomeShape.LowQuality = _settings.PerformanceMode;
         ApplyHomeBackground();
         ApplyMouseTrail();
         ApplyNewYear();
-        GlobeHost.Visibility = max ? Visibility.Collapsed : Visibility.Visible;
+        GlobeHost.Visibility = max || TrafficHome.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         OrbAuraCanvas.Visibility = max ? Visibility.Collapsed : Visibility.Visible;
         if (!max) Dispatcher.BeginInvoke(UpdateGlobePlacement, System.Windows.Threading.DispatcherPriority.Loaded);
         PerformanceModeCB.IsEnabled = !max;
@@ -31,15 +32,14 @@ public partial class MainWindow
         if (_pingTimer is not null) _pingTimer.Interval = PingInterval;
         if (_monitorTimer is not null) _monitorTimer.Interval = StatusInterval;
 
+        UpdateMapActivity();
         if (max)
         {
             _auroraTimer?.Stop();
-            _netTimer?.Stop();
         }
         else if (IsVisible)
         {
             _auroraTimer?.Start();
-            _netTimer?.Start();
         }
     }
 }

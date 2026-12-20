@@ -26,7 +26,9 @@ public partial class ZapretConfigWindow : Window
     private readonly bool _testMode;
     private ZapretConfigCache? _cache;
     private bool _isTesting = false;
-    private Process? _testProcess = null;
+    private readonly CancellationTokenSource _scanLifetime = new();
+    private bool _applying;
+    internal Task ServiceRemoval { get; private set; } = Task.CompletedTask;
     private DateTime _testStartTime;
     private int _totalConfigs = 0;
 
@@ -35,12 +37,16 @@ public partial class ZapretConfigWindow : Window
     private string? _selectedConfig;
     private string? _activeDialogConfigName;
 
-    public ZapretConfigWindow(string zapretPath, bool testMode)
+    public ZapretConfigWindow(string zapretPath, bool testMode, string? selectedConfig = null)
     {
         InitializeComponent();
         NetFix.Controls.WindowEnter.Attach(this, WindowShell);
         _zapretPath = zapretPath;
+        _steamMode = SteamRules.GetMode(Path.GetDirectoryName(zapretPath) ?? "");
+        IncludeSteam.Visibility = _steamMode == SteamMode.Off ? Visibility.Collapsed : Visibility.Visible;
+        IncludeSteam.ToolTip = $"Учитывать проверки Steam ({SteamRules.Label(_steamMode)}) в результатах.\nГалочка не меняет правила сети и не удаляет результаты.";
         _testMode = testMode;
+        _selectedConfig = selectedConfig;
         Loaded += OnLoaded;
         Closing += OnClosing;
     }
@@ -120,71 +126,16 @@ public partial class ZapretConfigWindow : Window
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_applying) { e.Cancel = true; return; }
         if (_shutdownDone) return;
         _shutdownDone = true;
         _isTesting = false;
         StopSingleTest();
         _panelTimer?.Stop();
 
-        if (_testProcess != null && !_testProcess.HasExited)
-        {
-            try
-            {
-                ForceKillProcessTree(_testProcess.Id);
-                _testProcess.Dispose();
-            }
-            catch { }
-        }
-
-        if (_testMode)
-        {
-            try
-            {
-                var processes = ZapretServiceController.GetWinwsProcesses();
-                foreach (var proc in processes)
-                {
-                    try
-                    {
-                        ForceKillProcessTree(proc.Id);
-                        proc.Dispose();
-                    }
-                    catch { }
-                }
-
-                ZapretConfigService.StopRunningTests();
-            }
-            catch { }
-        }
-    }
-
-    private static void ForceKillProcessTree(int pid)
-    {
-        try
-        {
-            var process = Process.GetProcessById(pid);
-            process.Kill(true);
-            process.WaitForExit(2000);
-        }
-        catch (ArgumentException)
-        {
-        }
-        catch (Exception)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "taskkill",
-                    Arguments = $"/F /PID {pid} /T",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                };
-                using var proc = Process.Start(psi);
-                proc?.WaitForExit(2000);
-            }
-            catch { }
-        }
+        // Only the scan owns its child process. The newly applied service must survive closing this window.
+        _scanLifetime.Cancel();
+        _scanLifetime.Dispose();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -224,7 +175,7 @@ public partial class ZapretConfigWindow : Window
         ProgressBarContainer.Visibility = Visibility.Collapsed;
 
         SetStatus("LucideTriangleAlert", StatusWarning, "Конфиги ещё не проверены",
-            "Пройдите полный тест один раз: NetFix найдёт рабочие конфиги и выберет лучший для вашей сети. Это около 10 минут.");
+            "Можно импортировать стратегию из файла .nespam или пройти полный тест. Проверка займёт около 10 минут.");
 
         SetMainButton(PrimaryBtn, SecondaryBtn);
         SecondaryBtn.Content = "Закрыть";
@@ -232,8 +183,11 @@ public partial class ZapretConfigWindow : Window
         PrimaryBtn.Visibility = Visibility.Visible;
     }
 
+    internal bool IsTestRunning => _isTesting || _singleTestRunning || StrategyShare.Testing;
+
     private async Task StartTestingAsync()
     {
+        if (_isTesting || _legacyServiceRemovalInProgress) return;
         _isTesting = true;
         _introFromList = false;
         HideListMode();
@@ -243,6 +197,17 @@ public partial class ZapretConfigWindow : Window
         SetLoneCancelButton();
         PrimaryBtn.Visibility = Visibility.Collapsed;
 
+        if (ZapretConfigService.CheckStockTestVpn() is { } vpnWarning)
+        {
+            ShowStockTestFailure("Проверка не запущена", vpnWarning);
+            return;
+        }
+        if (ZapretConfigService.CheckStockTestConflict() is { } conflict)
+        {
+            ShowLegacyServiceConflict(conflict);
+            return;
+        }
+
         SetStatus("LucideRefreshCw", StatusNeutral, "Готовлю проверку", "Это займёт несколько секунд.");
 
         var st = DiagnosticsEngine.CheckAppStatus();
@@ -250,25 +215,17 @@ public partial class ZapretConfigWindow : Window
         {
             ConfigToRestore ??= ZapretConfigService.LoadCache()?.CurrentConfig;
             SetStatus("LucideRefreshCw", StatusNeutral, "Останавливаю Zapret", "Во время проверки обход будет выключен.");
-            foreach (var p in ZapretServiceController.GetWinwsProcesses())
-                try { p.Kill(); } catch { }
-            foreach (var p in Process.GetProcessesByName("winws.exe"))
-                try { p.Kill(); } catch { }
-
-            await Task.Delay(1000);
         }
 
         SetStatus("LucideRefreshCw", StatusNeutral, "Удаляю службу Zapret", "Как «Remove Services» в service.bat. После проверки служба создастся заново с выбранным конфигом.");
-        if (!await ZapretServiceController.RemoveServiceAsync())
+        var removal = ZapretServiceController.RemoveServiceAsync();
+        ServiceRemoval = removal;
+        bool removed = await removal;
+        if (_shutdownDone) return;
+        if (!removed)
         {
-            StatusPanel.Visibility = Visibility.Visible;
-            SetStatus("LucideCircleAlert", StatusError, "Служба не удалена",
+            ShowStockTestFailure("Служба не удалена",
                 ZapretServiceController.LastError ?? "Не удалось удалить службу zapret, поэтому проверка не запущена.");
-            SecondaryBtn.Content = "Закрыть";
-            SetMainButton(PrimaryBtn, SecondaryBtn);
-            PrimaryBtn.Content = "Повторить тест";
-            PrimaryBtn.Visibility = Visibility.Visible;
-            _isTesting = false;
             return;
         }
 
@@ -277,7 +234,7 @@ public partial class ZapretConfigWindow : Window
             SetStatus("LucideFlaskConical", StatusNeutral, "Запускаю проверку",
                 "Около 10 минут. Окно можно свернуть, проверка продолжится.");
 
-            await Task.Delay(3000);
+            await Task.Delay(3000, _scanLifetime.Token);
 
             StatusPanel.Visibility = Visibility.Collapsed;
             ProgressBarContainer.Visibility = Visibility.Visible;
@@ -298,6 +255,7 @@ public partial class ZapretConfigWindow : Window
                 _zapretPath,
                 status => Dispatcher.Invoke(() =>
                 {
+                    if (!SteamScan.ShowProgress(status, DisplayMode)) return;
                     Color logColor;
                     if (status.Contains("❌") || status.Contains("НЕ РАБОТАЕТ") || status.Contains("НЕРАБОЧИЙ"))
                         logColor = NetFix.Services.ThemeService.Rgb(0xef, 0x44, 0x44);
@@ -334,10 +292,9 @@ public partial class ZapretConfigWindow : Window
                         else
                             TimeRemainingText.Text = $"Осталось: ~{(int)(estimatedSecondsRemaining / 60)} мин";
                     }
-                })
+                }), _scanLifetime.Token
             );
-
-            _testProcess = testProcess;
+            testProcess?.Dispose();
 
             if (!_isTesting) return;
             SoundService.Play(UiSound.Completion);
@@ -345,12 +302,19 @@ public partial class ZapretConfigWindow : Window
             var idealConfigs = configs.Where(c => c.IsValid).OrderBy(c => c.PingSortKey).ToList();
             var partialConfigs = configs.Where(c => c.IsPartiallyUsable).OrderByDescending(c => c.SuccessCount).ThenBy(c => c.PingSortKey).ToList();
 
-            if (idealConfigs.Count > 0)
+            var displayed = configs.Select(DisplayResult).ToList();
+            var best = displayed.Where(c => c.IsValid).OrderBy(c => c.PingSortKey).ToList();
+            var partial = displayed.Where(c => c.IsPartiallyUsable).OrderByDescending(c => c.DisplayPassed).ThenBy(c => c.PingSortKey).ToList();
+            int steamPassed = configs.Count(c => SteamScan.Score(c, DisplayMode) == SteamScan.GroupCount(DisplayMode));
+            string steamSummary = configs.Any(c => SteamScan.Score(c, DisplayMode) >= 0)
+                ? $"Все проверки Steam прошли: {steamPassed}. В списке есть сортировка «По Steam».\n\n"
+                : "";
+            if (best.Count > 0)
             {
                 _cache = new ZapretConfigCache
                 {
                     LastTested = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                    CurrentConfig = idealConfigs[0].Name,
+                    CurrentConfig = ConfigToRestore ?? best[0].Name,
                     ValidConfigs = idealConfigs,
                     PartialConfigs = partialConfigs
                 };
@@ -362,21 +326,21 @@ public partial class ZapretConfigWindow : Window
                 LogContainer.Visibility = Visibility.Collapsed;
                 StopIndeterminateAnimation();
                 StatusPanel.Visibility = Visibility.Visible;
-                SetStatus("LucideCircleCheck", StatusSuccess, $"Найдено идеальных конфигов: {idealConfigs.Count}",
-                    $"Они прошли все тесты без ошибок. Лучшие по пингу:\n\n{TopConfigsText(idealConfigs)}\n\nОткройте список и выберите конфиг.");
+                SetStatus("LucideCircleCheck", StatusSuccess, $"Найдено идеальных конфигов: {best.Count}",
+                    $"{steamSummary}Лучшие по пингу:\n\n{TopConfigsText(best)}\n\nОткройте список и выберите конфиг.");
 
                 SecondaryBtn.Content = "Выбрать конфиг";
                 SetMainButton(SecondaryBtn, PrimaryBtn);
                 PrimaryBtn.Visibility = Visibility.Visible;
                 PrimaryBtn.Content = "Отмена";
             }
-            else if (partialConfigs.Count > 0)
+            else if (partial.Count > 0)
             {
                 _cache = new ZapretConfigCache
                 {
                     LastTested = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                    CurrentConfig = partialConfigs[0].Name,
-                    ValidConfigs = new List<ZapretConfig>(),
+                    CurrentConfig = ConfigToRestore ?? partial[0].Name,
+                    ValidConfigs = idealConfigs,
                     PartialConfigs = partialConfigs
                 };
                 ZapretConfigService.SaveCache(_cache);
@@ -388,7 +352,7 @@ public partial class ZapretConfigWindow : Window
                 StopIndeterminateAnimation();
                 StatusPanel.Visibility = Visibility.Visible;
                 SetStatus("LucideTriangleAlert", StatusWarning, "Идеальных конфигов нет",
-                    $"Нашлось частично рабочих: {partialConfigs.Count}. Их можно использовать как запасной вариант. Лучшие:\n\n{TopConfigsText(partialConfigs)}\n\nЕсли что-то будет работать нестабильно, переключитесь на другой.");
+                    $"{steamSummary}Частично работают: {partial.Count}. Лучшие по результатам проверки:\n\n{TopConfigsText(partial)}\n\nЕсли что-то будет работать нестабильно, переключитесь на другой.");
 
                 SecondaryBtn.Content = "Закрыть";
                 SetMainButton(PrimaryBtn, SecondaryBtn);
@@ -414,21 +378,81 @@ public partial class ZapretConfigWindow : Window
         }
         catch (Exception ex)
         {
-            ProgressBarContainer.Visibility = Visibility.Collapsed;
-            ProgressText.Visibility = Visibility.Collapsed;
-            TimeRemainingText.Visibility = Visibility.Collapsed;
-            LogContainer.Visibility = Visibility.Collapsed;
-            StatusPanel.Visibility = Visibility.Visible;
-            StopIndeterminateAnimation();
-            SetStatus("LucideCircleAlert", StatusError, "Проверка прервалась", ex.Message);
-
-            SecondaryBtn.Content = "Закрыть";
-            SetMainButton(PrimaryBtn, SecondaryBtn);
-            PrimaryBtn.Content = "Повторить тест";
-            PrimaryBtn.Visibility = Visibility.Visible;
+            if (_isTesting)
+            {
+                if (ZapretServiceController.ServiceExists(ZapretServiceController.LegacyServiceName)) ShowLegacyServiceConflict(ex.Message);
+                else ShowStockTestFailure("Проверка прервалась", ex.Message);
+            }
         }
 
         _isTesting = false;
+    }
+
+    private void ShowStockTestFailure(string title, string message)
+    {
+        _isTesting = false;
+        ProgressBarContainer.Visibility = Visibility.Collapsed;
+        ProgressText.Visibility = Visibility.Collapsed;
+        TimeRemainingText.Visibility = Visibility.Collapsed;
+        LogContainer.Visibility = Visibility.Collapsed;
+        StatusPanel.Visibility = Visibility.Visible;
+        StopIndeterminateAnimation();
+        SetStatus("LucideCircleAlert", StatusError, title, message);
+        SecondaryBtn.Content = "Закрыть";
+        SetMainButton(PrimaryBtn, SecondaryBtn);
+        PrimaryBtn.Content = "Повторить тест";
+        PrimaryBtn.Visibility = Visibility.Visible;
+    }
+
+    private const string RemoveLegacyServiceText = "Остановить и удалить службу";
+    private bool _legacyServiceRemovalInProgress;
+
+    private void ShowLegacyServiceConflict(string message)
+    {
+        ShowStockTestFailure("Проверка недоступна", message);
+        PrimaryBtn.Content = RemoveLegacyServiceText;
+    }
+
+    private void ConfirmLegacyServiceRemoval(bool singleTest)
+    {
+        if (_legacyServiceRemovalInProgress) return;
+        ShowDeleteConfirmation("Удалить службу «zapret»?",
+            "Nespamfix остановит и удалит службу Windows «zapret» из другой установки. Её файлы останутся на диске. Для запуска через ту установку службу потребуется создать снова.",
+            () => _ = RemoveLegacyServiceAsync(singleTest));
+    }
+
+    private async Task RemoveLegacyServiceAsync(bool singleTest)
+    {
+        _legacyServiceRemovalInProgress = true;
+        PrimaryBtn.IsEnabled = RemoveLegacyServiceBtn.IsEnabled = false;
+        string? error;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        try { error = await ZapretServiceController.RemoveLegacyServiceAsync(timeout.Token); }
+        catch (OperationCanceledException) { error = "Windows не подтвердила удаление службы «zapret» вовремя."; }
+        catch (Exception ex) { error = ex.Message; }
+        finally
+        {
+            _legacyServiceRemovalInProgress = false;
+            PrimaryBtn.IsEnabled = RemoveLegacyServiceBtn.IsEnabled = true;
+        }
+
+        const string ready = "Служба «zapret» удалена. Теперь можно запустить проверку.";
+        if (singleTest)
+        {
+            if (error is null)
+            {
+                RemoveLegacyServiceBtn.Visibility = Visibility.Collapsed;
+                TestProgressText.Text = "Служба удалена";
+                AppendColoredLog(ready, ColorWorking, TestLogBox, TestLogScroll);
+            }
+            else ShowSingleTestBlocked("Служба не удалена", error);
+        }
+        else if (error is null)
+        {
+            SetStatus("LucideCircleCheck", StatusNeutral, "Служба удалена", ready);
+            PrimaryBtn.Content = "Пройти тест";
+        }
+        else ShowLegacyServiceConflict(error);
     }
 
     private async void SecondaryBtn_Click(object sender, RoutedEventArgs e)
@@ -445,6 +469,7 @@ public partial class ZapretConfigWindow : Window
         }
         else if (SecondaryBtn.Content?.ToString() == "Применить")
         {
+            if (_applying || IsTestRunning) return;
             var configToApply = !string.IsNullOrEmpty(_selectedConfig) ? _selectedConfig : _cache?.CurrentConfig;
             if (_cache != null && !string.IsNullOrEmpty(configToApply))
             {
@@ -456,7 +481,17 @@ public partial class ZapretConfigWindow : Window
                 var originalContent = SecondaryBtn.Content;
                 SecondaryBtn.Content = "Применение...";
 
-                bool success = await ZapretConfigService.ApplyConfigAsync(_zapretPath, configToApply);
+                var oldConfigName = _cache.CurrentConfig;
+                bool generated = _cache.GetSelectableConfigs().Any(config => config.Name == configToApply && config.IsGenerated);
+                _applying = true;
+                bool success;
+                try
+                {
+                    success = generated
+                        ? await ZapretConfigService.ActivateGeneratedAsync(_zapretPath, configToApply, _cache)
+                        : await ZapretConfigService.ApplyConfigAsync(_zapretPath, configToApply);
+                }
+                finally { _applying = false; }
 
                 SecondaryBtn.IsEnabled = true;
                 PrimaryBtn.IsEnabled = true;
@@ -466,9 +501,8 @@ public partial class ZapretConfigWindow : Window
 
                 if (success)
                 {
-                    var oldConfigName = _cache.CurrentConfig;
                     _cache.CurrentConfig = configToApply;
-                    ZapretConfigService.SaveCache(_cache);
+                    if (!generated) ZapretConfigService.SaveCache(_cache);
                     ConfigWasApplied = true;
 
                     SecondaryBtn.Content = "Применено";
@@ -485,9 +519,11 @@ public partial class ZapretConfigWindow : Window
                     StatusPanel.Visibility = Visibility.Visible;
                     HideListMode();
                     CloseTestPanel(animate: true);
-                    SetStatus("LucideCircleAlert", StatusError, "Не удалось применить конфиг", isModConfig
-                        ? "Похоже, в моде ошибка или он не подходит как стратегия. Проверьте strategy.bat в редакторе модов и что NetFix запущен от администратора. Подробности - в журнале работы."
-                        : "Проверьте, что NetFix запущен от администратора и Zapret установлен в C:\\Zapret. Подробности - в журнале работы.");
+                    SetStatus("LucideCircleAlert", StatusError, "Не удалось применить конфиг", generated
+                        ? ZapretConfigService.LastApplyError ?? "Не удалось запустить стратегию автогенерации."
+                        : isModConfig
+                        ? "Похоже, в моде ошибка или он не подходит как стратегия. Проверьте strategy.bat в редакторе модов и что Nespamfix запущен от администратора. Подробности - в журнале работы."
+                        : "Проверьте, что Nespamfix запущен от администратора и Zapret установлен в C:\\Nespamfix\\Zapret. Подробности - в журнале работы.");
 
                     SecondaryBtn.Content = "Закрыть";
                     SetLoneCancelButton();
@@ -503,41 +539,18 @@ public partial class ZapretConfigWindow : Window
         }
         else
         {
-            _isTesting = false;
-
-            if (_testProcess != null && !_testProcess.HasExited)
-            {
-                try
-                {
-                    ForceKillProcessTree(_testProcess.Id);
-                    _testProcess.Dispose();
-                }
-                catch { }
-            }
-
-            try
-            {
-                var processes = ZapretServiceController.GetWinwsProcesses();
-                foreach (var proc in processes)
-                {
-                    try
-                    {
-                        ForceKillProcessTree(proc.Id);
-                        proc.Dispose();
-                    }
-                    catch { }
-                }
-
-                ZapretConfigService.StopRunningTests();
-            }
-            catch { }
-
             Close();
         }
     }
 
     private async void PrimaryBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (PrimaryBtn.Content?.ToString() == RemoveLegacyServiceText)
+        {
+            ConfirmLegacyServiceRemoval(singleTest: false);
+            return;
+        }
+
         if (PrimaryBtn.Content?.ToString() == "Отмена")
         {
             if (_introFromList && _cache?.HasAnyConfigs == true)
@@ -737,7 +750,11 @@ public partial class ZapretConfigWindow : Window
         };
     }
 
-    private void ShowConfigConfirmDelete(string configName, Action onConfirmed, Action? onClosed = null)
+    private void ShowConfigConfirmDelete(string configName, Action onConfirmed, Action? onClosed = null) =>
+        ShowDeleteConfirmation("Удалить конфиг?",
+            $"Конфиг \u00ab{configName}\u00bb будет удалён из списка. Вернуть можно только повторным тестированием.", onConfirmed, onClosed);
+
+    private void ShowDeleteConfirmation(string title, string message, Action onConfirmed, Action? onClosed = null)
     {
         var overlay = new Border
         {
@@ -763,7 +780,7 @@ public partial class ZapretConfigWindow : Window
 
         var titleBlock = new TextBlock
         {
-            Text = "Удалить конфиг?",
+            Text = title,
             FontSize = 16,
             FontWeight = FontWeights.SemiBold,
             Foreground = NetFix.Services.ThemeService.WhiteBrush,
@@ -773,7 +790,7 @@ public partial class ZapretConfigWindow : Window
 
         var messageBlock = new TextBlock
         {
-            Text = $"Конфиг \u00ab{configName}\u00bb будет удалён из списка. Вернуть можно только повторным тестированием.",
+            Text = message,
             FontSize = 13,
             Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0xA1, 0xA1, 0xAA)),
             TextWrapping = TextWrapping.Wrap,

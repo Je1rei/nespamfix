@@ -1,4 +1,5 @@
 using System.Windows;
+using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using NetFix.Services;
@@ -11,7 +12,7 @@ namespace NetFix.Views;
 
 public partial class UpdateWindow : Window
 {
-    private enum UpdateState { Warning, Checking, Error, UpToDate, Available, ConfirmSkip, Downloading, DownloadError }
+    private enum UpdateState { Warning, Checking, Error, UpToDate, Available, Downloading, DownloadError, Downloaded }
 
     private const string NeutralColor = "#A1A1AA";
     private const string SuccessColor = "#22c55e";
@@ -22,13 +23,13 @@ public partial class UpdateWindow : Window
 
     private UpdateState _state;
     private string _downloadUrl = "";
+    private string? _downloadedArchive;
     private string _newVersion = "";
     private readonly CancellationTokenSource _downloadCancellation = new();
     private Color _glowTint = Controls.CardGlow.Gray;
     private double _glowPeak = Controls.CardGlow.SurfacePeak;
     private Brush? _titleBaseBrush;
     private TranslateTransform? _titleShimmerShift;
-    private const string ReleasesUrl = "https://github.com/rupleide/NetFix/releases";
     private static readonly TimeSpan GlowPulse = TimeSpan.FromSeconds(2.2);
     private static readonly TimeSpan IconBobDuration = TimeSpan.FromSeconds(1.1);
     private static readonly TimeSpan ShimmerCycle = TimeSpan.FromSeconds(4.5);
@@ -61,7 +62,7 @@ public partial class UpdateWindow : Window
         _state = UpdateState.Warning;
         SetStatus("LucideTriangleAlert", WarningColor,
             "Проверка обновлений",
-            "Перед проверкой выключите VPN и остановите Zapret и TgWsProxy, иначе GitHub может не ответить.");
+            "Проверю опубликованные версии Nespamfix на GitHub.");
         HideProgress();
         VersionPanel.Visibility = Visibility.Collapsed;
         SetButtons("Проверить", "Отмена");
@@ -80,11 +81,11 @@ public partial class UpdateWindow : Window
     {
         _state = UpdateState.Error;
         SetStatus("LucideCircleAlert", ErrorColor,
-            "GitHub не ответил",
-            "Выключите VPN и Zapret и попробуйте снова. Если не поможет, скачайте новую версию со страницы NetFix на GitHub.");
+            "Не удалось проверить релиз",
+            "Попробуйте снова или откройте страницу релизов Nespamfix на GitHub.");
         HideProgress();
         VersionPanel.Visibility = Visibility.Collapsed;
-        SetButtons("Попробовать снова", "Отмена");
+        SetButtons("Попробовать снова", "Релизы на GitHub");
     }
 
     private void ShowUpToDateState()
@@ -92,7 +93,7 @@ public partial class UpdateWindow : Window
         _state = UpdateState.UpToDate;
         SetStatus("LucideCircleCheck", SuccessColor,
             "У вас последняя версия",
-            $"Установлен NetFix {AppVersion.Current}, обновлять ничего не нужно.");
+            $"Установлен Nespamfix {AppVersion.Current}.");
         HideProgress();
         VersionPanel.Visibility = Visibility.Collapsed;
         SetButtons("Готово", null);
@@ -105,22 +106,11 @@ public partial class UpdateWindow : Window
         _downloadUrl = downloadUrl;
         SetStatus("LucideArrowDownToLine", SuccessColor,
             "Доступна новая версия",
-            "Обновление скачается с GitHub и установится само. NetFix закроется на время установки и откроется снова.",
+            "Nespamfix сам скачает, проверит и установит обновление, а затем перезапустится.",
             hero: true);
         HideProgress();
         ShowVersions(SuccessColor);
-        SetButtons("Установить", "Отмена");
-    }
-
-    private void ShowConfirmSkipState()
-    {
-        _state = UpdateState.ConfirmSkip;
-        SetStatus("LucideTriangleAlert", WarningColor,
-            "Точно не хотите обновить NetFix?",
-            "В новой версии много нового: то, что раньше не работало, может заработать стабильнее, плюс полезные улучшения.");
-        HideProgress();
-        ShowVersions(WarningColor);
-        SetButtons("Обновить", "Отмена");
+        SetButtons("Обновить", "Не сейчас");
     }
 
     private void ShowDownloadingState()
@@ -140,46 +130,61 @@ public partial class UpdateWindow : Window
         _state = UpdateState.DownloadError;
         SetStatus("LucideCircleAlert", ErrorColor,
             "Не удалось скачать обновление",
-            "Проверьте интернет, выключите VPN и попробуйте ещё раз.");
+            "Проверьте подключение и повторите загрузку. Подробности есть в журнале Nespamfix.");
         HideProgress();
         ShowVersions(SuccessColor);
         SetButtons("Попробовать снова", "Отмена");
     }
 
-    private async Task CheckWithRetriesAsync()
+    internal void VerifyOfferOnOpen()
     {
-        const int maxAttempts = 3;
-
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            if (_state != UpdateState.Checking) return;
-
-            bool isFallback = attempt == maxAttempts;
-            StatusText.Text = attempt == 1
-                ? "Подключаюсь к GitHub…"
-                : $"Подключаюсь к GitHub, попытка {attempt} из {maxAttempts}…";
-
-            var (hasUpdate, newVersion, downloadUrl, error) = await UpdateService.CheckAsync(useWebFallback: isFallback);
-            if (_state != UpdateState.Checking) return;
-
-            if (string.IsNullOrEmpty(error) && !string.IsNullOrEmpty(newVersion))
-            {
-                if (hasUpdate)
-                    ShowUpdateAvailableState(newVersion, downloadUrl);
-                else
-                    ShowUpToDateState();
-                return;
-            }
-
-            if (attempt < maxAttempts)
-                await Task.Delay(1500);
-        }
-
-        if (_state == UpdateState.Checking)
-            ShowErrorState();
+        ShowCheckingState();
+        Loaded += VerifyOnLoad;
     }
 
-    private async Task DownloadAsync()
+    private async void VerifyOnLoad(object sender, RoutedEventArgs e)
+    {
+        Loaded -= VerifyOnLoad;
+        await CheckWithRetriesAsync(confirm: true);
+    }
+
+    private async Task CheckWithRetriesAsync(bool confirm = false)
+    {
+        var token = _downloadCancellation.Token;
+        try
+        {
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                if (_state != UpdateState.Checking || token.IsCancellationRequested) return;
+                StatusText.Text = attempt == 1
+                    ? "Проверяю последнюю версию на GitHub…"
+                    : $"Подключаюсь к GitHub, попытка {attempt} из 3…";
+                var fresh = await UpdateService.CheckLatestAsync(token);
+                if (_state != UpdateState.Checking || token.IsCancellationRequested) return;
+                if (fresh.Error.Length > 0 && attempt < 3)
+                {
+                    await Task.Delay(1500, token);
+                    continue;
+                }
+
+                if (Owner is MainWindow main) main.ApplyAppRelease(fresh);
+                if (fresh.Error.Length > 0) ShowErrorState();
+                else if (!fresh.HasUpdate) ShowUpToDateState();
+                else if (confirm && fresh.Matches(_downloadUrl)) await DownloadAsync(fresh);
+                else
+                {
+                    string previous = _newVersion;
+                    ShowUpdateAvailableState(fresh.Version, fresh.Url);
+                    if (previous.Length > 0 && previous != fresh.Version)
+                        StatusText.Text = $"Вместо {previous} теперь доступна {fresh.Version}. Установить эту версию и перезапустить Nespamfix?";
+                }
+                return;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private async Task DownloadAsync(UpdateService.ReleaseCheck fresh)
     {
         ShowDownloadingState();
         try
@@ -188,8 +193,24 @@ public partial class UpdateWindow : Window
             _speedSampleBytes = 0;
             _speedSampleMs = 0;
             _bytesPerSecond = 0;
-            await UpdateService.DownloadAndInstallAsync(_downloadUrl, null, _downloadCancellation.Token,
-                (downloaded, total) => Dispatcher.Invoke(() => ReportBytes(downloaded, total)));
+            var download = await UpdateService.DownloadVerifiedAsync(fresh, _downloadUrl, null, _downloadCancellation.Token,
+                (downloaded, total) => Dispatcher.InvokeAsync(() => ReportBytes(downloaded, total)),
+                status => Dispatcher.InvokeAsync(() =>
+                {
+                    if (_state != UpdateState.Downloading) return;
+                    StatusText.Text = status;
+                    ProgressSpeed.Text = "";
+                    _bytesPerSecond = 0;
+                    _speedSampleMs = _speedClock.ElapsedMilliseconds;
+                    _speedSampleBytes = -1;
+                }));
+            _downloadedArchive = download.Path;
+            _state = UpdateState.Downloaded;
+            HideProgress();
+            SetStatus("LucideCircleCheck", SuccessColor, "Установка обновления", "Nespamfix перезапустится после установки.");
+            SetButtons("Устанавливаю…", null);
+            if (Owner is not MainWindow main) throw new InvalidOperationException("Не найдено основное окно Nespamfix.");
+            await main.InstallDownloadedUpdateAsync(download, _downloadCancellation.Token);
         }
         catch (OperationCanceledException) when (_downloadCancellation.IsCancellationRequested)
         {
@@ -197,8 +218,13 @@ public partial class UpdateWindow : Window
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Скачивание обновления не удалось: {ex.Message}");
-            ShowDownloadErrorState();
+            Console.WriteLine($"Не удалось обновить Nespamfix: {ex.Message}");
+            if (_downloadedArchive is null) ShowDownloadErrorState();
+            else
+            {
+                SetStatus("LucideCircleAlert", ErrorColor, "Не удалось установить обновление", ex.Message);
+                SetButtons("Открыть папку", "Закрыть");
+            }
         }
     }
 
@@ -212,21 +238,24 @@ public partial class UpdateWindow : Window
                 await CheckWithRetriesAsync();
                 break;
             case UpdateState.Available:
-            case UpdateState.ConfirmSkip:
             case UpdateState.DownloadError:
-                await DownloadAsync();
+                ShowCheckingState();
+                await CheckWithRetriesAsync(confirm: true);
                 break;
             case UpdateState.UpToDate:
                 Close();
+                break;
+            case UpdateState.Downloaded:
+                OpenLocation(Path.GetDirectoryName(_downloadedArchive)!);
                 break;
         }
     }
 
     private void SecondaryBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_state == UpdateState.Available)
+        if (_state == UpdateState.Error)
         {
-            ShowConfirmSkipState();
+            OpenLocation(ForkIdentity.SourceReleasesUrl);
             return;
         }
         Close();
@@ -268,7 +297,13 @@ public partial class UpdateWindow : Window
 
     private void WhatsNewLink_Click(object sender, RoutedEventArgs e)
     {
-        var url = string.IsNullOrEmpty(_newVersion) ? ReleasesUrl : $"{ReleasesUrl}/tag/v{_newVersion.TrimStart('v')}";
+        var releases = ForkIdentity.SourceReleasesUrl;
+        var url = string.IsNullOrEmpty(_newVersion) ? releases : $"{releases}/tag/v{_newVersion.TrimStart('v')}";
+        OpenLocation(url);
+    }
+
+    private static void OpenLocation(string url)
+    {
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
@@ -290,6 +325,12 @@ public partial class UpdateWindow : Window
         if (_state != UpdateState.Downloading) return;
 
         long now = _speedClock.ElapsedMilliseconds;
+        if (_speedSampleBytes < 0 || downloaded < _speedSampleBytes)
+        {
+            _speedSampleMs = now;
+            _speedSampleBytes = downloaded;
+            _bytesPerSecond = 0;
+        }
         long deltaMs = now - _speedSampleMs;
         if (deltaMs >= 150)
         {
@@ -303,8 +344,9 @@ public partial class UpdateWindow : Window
             SetProgress((double)downloaded / total);
 
         ProgressDetails.Visibility = Visibility.Visible;
+        string percent = downloaded > 0 && downloaded * 100 < total ? "<1%" : $"{downloaded * 100 / Math.Max(1, total)}%";
         ProgressAmount.Text = total > 0
-            ? $"{Math.Floor(downloaded * 100.0 / total)}%  ·  {FormatMegabytes(downloaded)} из {FormatMegabytes(total)} МБ"
+            ? $"{percent}  ·  {FormatMegabytes(downloaded)} из {FormatMegabytes(total)} МБ"
             : $"{FormatMegabytes(downloaded)} МБ";
         if (_bytesPerSecond <= 0)
         {

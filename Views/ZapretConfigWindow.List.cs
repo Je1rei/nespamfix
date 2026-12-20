@@ -24,6 +24,11 @@ public partial class ZapretConfigWindow
     private static readonly Color ColorNeutral = NetFix.Services.ThemeService.Rgb(0xA1, 0xA1, 0xAA);
     private static readonly Color ColorFavorite = NetFix.Services.ThemeService.Rgb(0xEA, 0xB3, 0x08);
 
+    private static Color RowTint(byte alpha) => ThemeService.IsLight
+        ? Color.FromArgb(alpha, 0x1D, 0x4E, 0xD8) : Color.FromArgb(alpha, 255, 255, 255);
+    private static Color RingColor(bool selected) => selected ? ThemeService.PrimaryFill
+        : ThemeService.IsLight ? Color.FromRgb(0x86, 0x90, 0xA4) : Color.FromArgb(0x55, 255, 255, 255);
+
     private const double ColRadio = 36;
     private const double ColStar = 36;
     private const double ColStatus = 96;
@@ -36,7 +41,21 @@ public partial class ZapretConfigWindow
     private const double NameIndent = 6;
 
     private enum ConfigFilter { All, Favorites, Partial }
-    private enum ConfigSort { Ping, Tests, Name }
+    private enum ConfigSort { Ping, Tests, Steam, Name }
+
+    private SteamMode _steamMode;
+    private SteamMode DisplayMode => IncludeSteam.IsChecked == true ? _steamMode : SteamMode.Off;
+    private ZapretConfig DisplayResult(ZapretConfig config) => config.FilterSteam(
+        key => SteamScan.Includes(DisplayMode, key),
+        config.IsFromMod || DisplayMode == SteamMode.Off || SteamScan.Score(config, DisplayMode) >= 0);
+
+    private void IncludeSteam_Click(object sender, RoutedEventArgs e)
+    {
+        if (DisplayMode == SteamMode.Off && _sort == ConfigSort.Steam) _sort = ConfigSort.Tests;
+        RenderCurrentCard();
+        RenderFilterPills();
+        RenderRows();
+    }
 
     private ConfigFilter _filter = ConfigFilter.All;
     private ConfigSort _sort = ConfigSort.Tests;
@@ -141,6 +160,8 @@ public partial class ZapretConfigWindow
         RenderRows();
 
         if (animateEntrance) PlayEnter(ListModeHost);
+        if (_selectedConfig is not null && _rows.TryGetValue(_selectedConfig, out var selected))
+            selected.Row.BringIntoView();
 
         SetMainButton(SecondaryBtn, PrimaryBtn);
         SecondaryBtn.Content = "Применить";
@@ -160,9 +181,9 @@ public partial class ZapretConfigWindow
 
     private void RenderCurrentCard()
     {
-        var current = FindConfig(_cache?.CurrentConfig);
+        var current = FindConfig(_cache?.CurrentConfig) is { } stored ? DisplayResult(stored) : null;
         bool running = IsZapretRunning();
-        Color accent = current is null || !running ? ColorNeutral : current.IsValid || current.IsFromMod ? ColorWorking : ColorPartial;
+        Color accent = current is null || !running ? ColorNeutral : current.TotalTests == 0 || current.IsValid || current.IsFromMod || current.IsGenerated ? ColorWorking : ColorPartial;
 
         CurrentIconTile.Background = new SolidColorBrush(Color.FromArgb(0x1F, accent.R, accent.G, accent.B));
         CurrentIcon.Stroke = new SolidColorBrush(accent);
@@ -179,15 +200,16 @@ public partial class ZapretConfigWindow
 
         CurrentTitle.Text = running ? "Сейчас работает" : "Выбран конфиг";
         var parts = new List<string> { current.DisplayName };
-        if (!current.IsFromMod)
+        if (!current.IsFromMod && current.DisplayTotal > 0)
         {
             parts.Add(current.PingText);
-            parts.Add($"{current.SuccessCount}/{current.TotalTests}");
+            parts.Add($"{current.DisplayPassed}/{current.DisplayTotal}");
         }
-        string? tested = LastTestedText();
+        if (!current.IsFromMod && current.TotalTests == 0) parts.Add("Ещё не проверено");
+        string? tested = current.TotalTests > 0 ? LastTestedText() : null;
         if (tested is not null) parts.Add(tested);
         CurrentDetails.Text = string.Join(" · ", parts);
-        CurrentBadgeText.Text = !running ? "Выключен" : current.IsValid || current.IsFromMod ? "Работает" : "Частично";
+        CurrentBadgeText.Text = !running ? "Выключен" : current.TotalTests == 0 || current.IsValid || current.IsFromMod || current.IsGenerated ? "Работает" : "Частично";
     }
 
     private static bool IsZapretRunning()
@@ -213,6 +235,9 @@ public partial class ZapretConfigWindow
     private void RenderFilterPills()
     {
         FilterPills.Children.Clear();
+        bool hasPartial = _cache?.GetSelectableConfigs().Select(DisplayResult)
+            .Any(c => c.TotalTests > 0 && !c.IsValid && !c.IsGenerated && !c.IsFromMod) == true;
+        if (!hasPartial && _filter == ConfigFilter.Partial) _filter = ConfigFilter.All;
         void Pill(ConfigFilter filter, string text)
         {
             bool active = _filter == filter;
@@ -235,13 +260,14 @@ public partial class ZapretConfigWindow
         }
         Pill(ConfigFilter.All, "Все");
         Pill(ConfigFilter.Favorites, "Избранные");
-        if (_cache?.PartialConfigs.Count > 0) Pill(ConfigFilter.Partial, "Частичные");
+        if (hasPartial) Pill(ConfigFilter.Partial, "Частичные");
         SortLabel.Text = SortTitle(_sort);
     }
 
     private static string SortTitle(ConfigSort sort) => sort switch
     {
         ConfigSort.Tests => "По тестам",
+        ConfigSort.Steam => "По Steam",
         ConfigSort.Name => "По имени",
         _ => "По пингу"
     };
@@ -254,8 +280,9 @@ public partial class ZapretConfigWindow
             PlacementTarget = SortBtn,
             MinWidth = 180
         };
-        foreach (var sort in new[] { ConfigSort.Ping, ConfigSort.Tests, ConfigSort.Name })
+        foreach (var sort in new[] { ConfigSort.Ping, ConfigSort.Tests, ConfigSort.Steam, ConfigSort.Name })
         {
+            if (sort == ConfigSort.Steam && DisplayMode == SteamMode.Off) continue;
             var item = new MenuItem { Style = (Style)FindResource("ActionMenuItem"), Header = MenuHeader(_sort == sort ? "LucideCheck" : null, SortTitle(sort)) };
             item.Click += (_, _) =>
             {
@@ -285,19 +312,20 @@ public partial class ZapretConfigWindow
     {
         if (_cache is null) return [];
         var favorites = _cache.FavoriteConfigs ?? [];
-        IEnumerable<ZapretConfig> source = _cache.GetSelectableConfigs();
+        IEnumerable<ZapretConfig> source = _cache.GetSelectableConfigs().Select(DisplayResult);
         source = _filter switch
         {
             ConfigFilter.Favorites => source.Where(c => favorites.Contains(c.Name)),
-            ConfigFilter.Partial => source.Where(c => !c.IsValid && !c.IsFromMod),
+            ConfigFilter.Partial => source.Where(c => c.TotalTests > 0 && !c.IsValid && !c.IsFromMod && !c.IsGenerated),
             _ => source
         };
         var ordered = source.OrderByDescending(c => favorites.Contains(c.Name));
         ordered = _sort switch
         {
-            ConfigSort.Tests => ordered.ThenByDescending(c => c.IsFromMod ? -1 : c.SuccessCount).ThenBy(c => c.PingSortKey),
+            ConfigSort.Tests => ordered.ThenByDescending(c => c.IsFromMod ? -1 : c.DisplayPassed).ThenBy(c => c.PingSortKey),
+            ConfigSort.Steam => ordered.ThenByDescending(c => SteamScan.Score(c, DisplayMode)).ThenByDescending(c => c.DisplayPassed).ThenBy(c => c.PingSortKey),
             ConfigSort.Name => ordered.ThenBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase),
-            _ => ordered.ThenByDescending(c => c.IsValid || c.IsFromMod).ThenBy(c => c.IsFromMod ? int.MaxValue : c.PingSortKey)
+            _ => ordered.ThenByDescending(c => c.IsValid || c.IsFromMod || c.IsGenerated).ThenBy(c => c.IsFromMod ? int.MaxValue : c.PingSortKey)
         };
         return ordered.ToList();
     }
@@ -358,12 +386,12 @@ public partial class ZapretConfigWindow
         bool isSelected = config.Name == _selectedConfig;
         bool isFavorite = _cache?.FavoriteConfigs?.Contains(config.Name) == true;
 
-        var hoverLayer = new Border { CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(NetFix.Services.ThemeService.Argb(0x0A, 0xFF, 0xFF, 0xFF)), Opacity = 0 };
+        var hoverLayer = new Border { CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(RowTint(0x0A)), Opacity = 0 };
         var selectLayer = new Border
         {
             CornerRadius = new CornerRadius(16),
-            Background = new SolidColorBrush(NetFix.Services.ThemeService.Argb(0x0F, 0xFF, 0xFF, 0xFF)),
-            BorderBrush = new SolidColorBrush(NetFix.Services.ThemeService.Argb(0x40, 0xFF, 0xFF, 0xFF)),
+            Background = new SolidColorBrush(RowTint(0x0F)),
+            BorderBrush = new SolidColorBrush(RowTint(0x40)),
             BorderThickness = new Thickness(1),
             Opacity = isSelected ? 1 : 0
         };
@@ -373,7 +401,7 @@ public partial class ZapretConfigWindow
             Width = 16,
             Height = 16,
             StrokeThickness = 1.5,
-            Stroke = new SolidColorBrush(isSelected ? NetFix.Services.ThemeService.PrimaryFill : NetFix.Services.ThemeService.Argb(0x55, 0xFF, 0xFF, 0xFF))
+            Stroke = new SolidColorBrush(RingColor(isSelected))
         };
         var radioDot = new Ellipse { Width = 8, Height = 8, Fill = ThemeBrush("BrushTextPrimary"), Opacity = isSelected ? 1 : 0 };
         var radio = new Grid { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { radioRing, radioDot } };
@@ -425,6 +453,11 @@ public partial class ZapretConfigWindow
         nameRow.Children.Add(name);
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(NameIndent, 0, 8, 0), Children = { nameRow } };
         string? subtitle = ConfigSubtitle(config);
+        int score = SteamScan.Score(config, DisplayMode);
+        if (score < 0 && DisplayMode != SteamMode.Off && !config.IsFromMod)
+            subtitle = "Steam · нужна проверка";
+        else if (score >= 0)
+            subtitle = $"Steam {score}/{SteamScan.GroupCount(DisplayMode)}" + (subtitle is null ? "" : $" · {subtitle}");
         if (subtitle is not null)
         {
             texts.Children.Add(new TextBlock
@@ -437,13 +470,24 @@ public partial class ZapretConfigWindow
             });
         }
 
-        var status = config.IsFromMod ? Badge("Мод", ColorNeutral)
+        var status = config.TotalTests == 0 && !config.IsFromMod ? Badge("Нет данных", ColorNeutral)
+            : config.IsGenerated ? Badge("Автогенерация", ColorWorking)
+            : config.IsFromMod ? Badge("Мод", ColorNeutral)
+            : score < 0 && DisplayMode != SteamMode.Off ? Badge("Нет данных", ColorNeutral)
             : config.IsValid ? Badge("Работает", ColorWorking)
             : Badge("Частично", ColorPartial);
         status.HorizontalAlignment = HorizontalAlignment.Center;
 
         var ping = CellText(config.IsFromMod || config.AveragePing <= 0 ? "-" : $"{config.AveragePing} мс");
-        var tests = CellText(config.IsFromMod ? "-" : $"{config.SuccessCount}/{config.TotalTests}");
+        if (config.IsGenerated && config.Tests.Count == 0 && config.AveragePing > 0)
+            ping.ToolTip = "Среднее время ответа HTTPS в повторной проверке";
+        var tests = CellText(config.IsFromMod || config.DisplayTotal == 0 ? "-" : $"{config.DisplayPassed}/{config.DisplayTotal}");
+
+        var groups = SteamScan.GroupResults(config, DisplayMode).ToArray();
+        if (DisplayMode != SteamMode.Off && !config.IsFromMod)
+            tests.ToolTip = (score < 0 ? "Набор проверок изменился. Проверьте конфиг заново." :
+                $"Проверка Steam · {SteamRules.Label(DisplayMode)}") +
+                (groups.Length > 0 ? "\n" + string.Join("\n", groups) : "");
 
         var more = new Button
         {
@@ -529,6 +573,7 @@ public partial class ZapretConfigWindow
 
     private static string? ConfigSubtitle(ZapretConfig config)
     {
+        if (config.IsGenerated) return config.Name;
         if (config.IsFromMod) return $"Из мода «{config.ModName ?? "без названия"}»";
         if (!string.IsNullOrWhiteSpace(config.CustomName) && config.CustomName != config.Name) return config.Name;
         return null;
@@ -560,13 +605,15 @@ public partial class ZapretConfigWindow
             SelectConfig(config.Name);
             _ = TestCurrentConfigAsync(config.Name);
         });
+        if (!config.IsFromMod)
+            Item("LucideUpload", "Поделиться стратегией", () => ExportStrategy(config));
         Item("LucidePencil", "Переименовать", () =>
         {
             dialogOpened = true;
-            ShowConfigEditDialog(config, onClosed: CloseRowDialog(row, hoverLayer, config.Name));
+            ShowConfigEditDialog(FindConfig(config.Name) ?? config, onClosed: CloseRowDialog(row, hoverLayer, config.Name));
         });
         Item("LucideStar", isFavorite ? "Убрать из избранного" : "В избранное", () => ToggleFavorite(config.Name));
-        if (!config.IsFromMod)
+        if (!config.IsFromMod && !config.IsGenerated)
         {
             Item("LucideTrash", "Удалить из списка", () =>
             {
@@ -609,7 +656,7 @@ public partial class ZapretConfigWindow
     {
         FadeTo(row.SelectLayer, selected ? 1 : 0, selected ? 0.12 : 0.1);
         FadeTo(row.RadioDot, selected ? 1 : 0, selected ? 0.12 : 0.1);
-        var target = selected ? NetFix.Services.ThemeService.PrimaryFill : NetFix.Services.ThemeService.Argb(0x55, 0xFF, 0xFF, 0xFF);
+        var target = RingColor(selected);
         var ring = (SolidColorBrush)row.RadioRing.Stroke;
         ring.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(target, TimeSpan.FromSeconds(0.12)));
     }

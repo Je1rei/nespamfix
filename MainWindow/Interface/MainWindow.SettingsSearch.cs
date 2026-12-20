@@ -78,6 +78,7 @@ public partial class MainWindow
 
             bool matched = child switch
             {
+                _ when child == HomeAppearance => MatchesUnit(child, words, header?.Text),
                 Border { Child: StackPanel rows } => FilterRows(rows, words),
                 Border { Child: Grid grid } when grid == ThemeChoicePanel => previousMatched,
                 _ => MatchesUnit(child, words)
@@ -121,9 +122,9 @@ public partial class MainWindow
     private Visibility RememberedVisibility(UIElement element) =>
         _settingsSearchOriginalVisibility.TryGetValue(element, out var visibility) ? visibility : element.Visibility;
 
-    private static bool MatchesUnit(DependencyObject element, string[] words)
+    private static bool MatchesUnit(DependencyObject element, string[] words, string? section = null)
     {
-        var text = new System.Text.StringBuilder();
+        var text = new System.Text.StringBuilder(section).Append(' ');
         CollectText(element, text);
         string haystack = text.ToString();
         foreach (var word in words)

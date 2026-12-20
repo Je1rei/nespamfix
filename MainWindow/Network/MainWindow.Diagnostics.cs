@@ -23,13 +23,11 @@ public partial class MainWindow
     {
         bool alreadyOpen = DiagPage.IsVisible;
         MainPage.Visibility = Visibility.Collapsed;
-        GamePage.Visibility = Visibility.Collapsed;
         FaqPage.Visibility = Visibility.Collapsed;
         ModsPage.Visibility = Visibility.Collapsed;
         DiagPage.Visibility = Visibility.Visible;
 
         DiagNavBtn.Foreground = NetFix.Services.ThemeService.WhiteBrush;
-        GameNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         FaqNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         ModsNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
 
@@ -135,7 +133,7 @@ public partial class MainWindow
 
         var button = new Button
         {
-            Style = (Style)FindResource("GameTileButton"), Tag = TileGlow(tint, 28), Content = grid,
+            Style = (Style)FindResource("NavigationTileButton"), Tag = TileGlow(tint, 28), Content = grid,
             Padding = new Thickness(18, 16, 16, 16), Margin = new Thickness(5, 0, 5, 0)
         };
         WindowChrome.SetIsHitTestVisibleInChrome(button, true);

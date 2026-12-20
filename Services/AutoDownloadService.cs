@@ -13,7 +13,7 @@ namespace NetFix.Services;
 public static class AutoDownloadService
 {
     private const string TgWsProxyRepo = "Flowseal/tg-ws-proxy";
-    private static readonly string InstallDir = @"C:\Zapret";
+    private static readonly string InstallDir = @"C:\Nespamfix\Zapret";
 
     private static readonly string[] ProtectedListFiles =
     [
@@ -132,6 +132,12 @@ public static class AutoDownloadService
             var exePath = !string.IsNullOrEmpty(settings.TgWsProxyPath) && File.Exists(settings.TgWsProxyPath)
                 ? settings.TgWsProxyPath
                 : Path.Combine(ZapretPaths.RootV1, "TgWsProxy.exe");
+            if (!ForkIdentity.IsOwnedPath(exePath))
+            {
+                onLog("Укажите собственную копию TgWsProxy в папке Nespamfix.");
+                return false;
+            }
+            TgProxyConflicts.Configure(exePath);
             var dir = Path.GetDirectoryName(exePath) ?? ZapretPaths.RootV1;
             Directory.CreateDirectory(dir);
 
@@ -149,7 +155,7 @@ public static class AutoDownloadService
             bool wasRunning = false;
             foreach (var name in processNames)
             {
-                foreach (var process in System.Diagnostics.Process.GetProcessesByName(name))
+                foreach (var process in ForkIdentity.OwnedProcesses(name))
                 {
                     wasRunning = true;
                     try
@@ -209,7 +215,7 @@ public static class AutoDownloadService
             if (wasRunning && File.Exists(exePath))
             {
                 onLog("Запускаю TgWsProxy");
-                UserLauncher.Open(exePath, dir);
+                using var proxy = ForkIdentity.LaunchPortableProxy(exePath);
             }
             return installed;
         }
@@ -275,7 +281,7 @@ public static class AutoDownloadService
                 onLog("✅ Zapret остановлен");
             }
 
-            var tgWsProxyProcesses = System.Diagnostics.Process.GetProcessesByName("TgWsProxy");
+            var tgWsProxyProcesses = ForkIdentity.OwnedProcesses("TgWsProxy");
             if (tgWsProxyProcesses.Length > 0)
             {
                 tgWsProxyWasRunning = true;
@@ -306,7 +312,7 @@ public static class AutoDownloadService
             }
 
 
-            string mainInstallDir = @"C:\Zapret";
+            string mainInstallDir = @"C:\Nespamfix\Zapret";
             string tempInstallDir = Path.Combine(Path.GetTempPath(), $"NetFix_Zapret_Temp_{Guid.NewGuid()}");
 
             try
@@ -336,12 +342,12 @@ public static class AutoDownloadService
                     }
                     else
                     {
-                        onLog("📌 Обнаружена папка C:\\Zapret, обновляю файлы...");
+                        onLog("📌 Обнаружена папка C:\\Nespamfix\\Zapret, обновляю файлы...");
                     }
                 }
                 else
                 {
-                    onLog("📂 Создаю папку C:\\Zapret...");
+                    onLog("📂 Создаю папку C:\\Nespamfix\\Zapret...");
                 }
 
                 onLog("Создаю временную папку для установки...");
@@ -489,10 +495,10 @@ public static class AutoDownloadService
                         }
                     }
 
-                    onLog("Копирую файлы в C:\\Zapret (с заменой существующих)...");
+                    onLog("Копирую файлы в C:\\Nespamfix\\Zapret (с заменой существующих)...");
                     if (!MoveDirectoryContents(tempInstallDir, mainInstallDir))
                     {
-                        onError("❌ Не все файлы скопировались в C:\\Zapret. Установка прервана, чтобы не оставить смесь старых и новых бинарников.");
+                        onError("❌ Не все файлы скопировались в C:\\Nespamfix\\Zapret. Установка прервана, чтобы не оставить смесь старых и новых бинарников.");
                         return false;
                     }
 
@@ -735,7 +741,7 @@ public static class AutoDownloadService
                     onLog("Перезапускаю TgWsProxy...");
                     try
                     {
-                        UserLauncher.Open(tgWsExe);
+                        using var proxy = ForkIdentity.LaunchPortableProxy(tgWsExe);
                         onLog("✅ TgWsProxy перезапущен");
                     }
                     catch (Exception ex)

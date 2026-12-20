@@ -6,18 +6,18 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>NetFix</AssemblyName>
+    <AssemblyName>Nespamfix</AssemblyName>
     <RootNamespace>NetFix</RootNamespace>
     <Platforms>x64</Platforms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <RollForward>LatestMajor</RollForward>
-    <Version>1.2.1</Version>
-    <AssemblyVersion>1.2.1.0</AssemblyVersion>
-    <FileVersion>1.2.1.0</FileVersion>
+    <NetFixVersion>1.2.1</NetFixVersion>
+    <NespamfixRevision>391</NespamfixRevision>
+    <Version>$(NetFixVersion).$(NespamfixRevision)</Version>
     <Copyright>© 2024-2026 rupleide</Copyright>
-    <Product>NetFix</Product>
-    <Description>NetFix - GUI приложение для обхода блокировок Telegram и Discord</Description>
+    <Product>Nespamfix</Product>
+    <Description>Nespamfix (fork of NetFix by rupleide)</Description>
     <License>GPL-3.0-only</License>
   </PropertyGroup>
 
@@ -41,22 +41,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\noise.png" />
-    <Resource Include="Assets\Fonts\*.ttf" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="Tracks\**\*.*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="Assets\Screenshots\hd_phototv.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <Resource Include="Assets\Screenshots\hd_phototv.png" />
-    <Resource Include="Assets\Screenshots\netfix_mobile_banner.jpg" />
-  </ItemGroup>
-  <ItemGroup>
     <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
+    <Resource Include="Assets\noise.png" />
+    <EmbeddedResource Include="Assets\HomeMap\names.txt" LogicalName="NetFix.HomeMap.Names" />
+    <EmbeddedResource Include="Assets\HomeMap\countries.gz" LogicalName="NetFix.HomeMap.gz" />
+    <EmbeddedResource Include="Assets\HomeMap\NOTICE.txt" LogicalName="NetFix.HomeMap.NOTICE.txt" />
+    <None Update="Assets\HomeMap\NOTICE.txt" TargetPath="Licenses\HomeMap-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    <Resource Include="Assets\Fonts\*.ttf" />
+    <Resource Include="Assets\Flags\*.png" />
   </ItemGroup>
 
   <ItemGroup>
@@ -70,6 +62,7 @@
     <EmbeddedResource Include="Assets\Sounds\UiMinimal\*.wav" LogicalName="NetFix.Sounds.UiMinimal.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Sounds\UiSoft\*.wav" LogicalName="NetFix.Sounds.UiSoft.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Sounds\UiGlass\*.wav" LogicalName="NetFix.Sounds.UiGlass.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Services\SteamChecks.ps1" LogicalName="NetFix.SteamChecks.ps1" />
     <EmbeddedResource Include="Assets\Fallback\metadata.json" Condition="Exists('Assets\Fallback\metadata.json')" />
   </ItemGroup>
   <Target Name="CheckFallbackReserves" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(SkipFallbackCheck)' != 'true'">

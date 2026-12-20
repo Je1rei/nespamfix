@@ -7,8 +7,17 @@ namespace NetFix.Services;
 
 public sealed class DnsEtwMonitor : IDisposable
 {
-    private static readonly Guid DnsClientProviderGuid = new("1C950233-BE20-4979-8AEE-7DC084E6E83A");
-    private const string SessionName = "NetFixDnsEtwSession";
+    private static readonly Guid DnsClientProviderGuid = new("1c95126e-7eea-49a9-a3fe-a378b03ddb4d");
+    private readonly string SessionName = "NetFixDnsEtwSession";
+    private readonly Action<string, string>? _routeHint;
+
+    public DnsEtwMonitor() { }
+
+    internal DnsEtwMonitor(Action<string, string> routeHint)
+    {
+        SessionName = "NespamfixServiceRoutes";
+        _routeHint = routeHint;
+    }
 
     private ulong _sessionHandle;
     private ulong _traceHandle = ulong.MaxValue;
@@ -19,7 +28,6 @@ public sealed class DnsEtwMonitor : IDisposable
 
     private readonly ConcurrentDictionary<(int Pid, string Ip), string> _pidIpToDomain = new();
     private readonly ConcurrentDictionary<string, string> _ipToDomain = new();
-    private readonly ConcurrentDictionary<int, ConcurrentBag<string>> _pidRecentQueries = new();
 
     private EventRecordCallback? _eventRecordCallback;
 
@@ -53,6 +61,7 @@ public sealed class DnsEtwMonitor : IDisposable
                             ClientContext = 1
                         },
                         LogFileMode = 0x00000100,
+                        FlushTimer = 1,
                         LoggerNameOffset = (uint)Marshal.SizeOf<EVENT_TRACE_PROPERTIES>(),
                         LogFileNameOffset = 0
                     };
@@ -72,7 +81,11 @@ public sealed class DnsEtwMonitor : IDisposable
                     };
 
                     var providerGuid = DnsClientProviderGuid;
-                    EnableTraceEx2(_sessionHandle, ref providerGuid, 1, 5, 0, 0, 0, ref enableParams);
+                    if (EnableTraceEx2(_sessionHandle, ref providerGuid, 1, 5, 0, 0, 0, ref enableParams) != 0)
+                    {
+                        StopExistingSession(SessionName);
+                        return;
+                    }
 
                     _eventRecordCallback = ProcessEventRecord;
 
@@ -119,13 +132,14 @@ public sealed class DnsEtwMonitor : IDisposable
         {
             int pid = (int)record.EventHeader.ProcessId;
             int eventId = record.EventHeader.EventDescriptor.Id;
+            if (eventId != 3008 || record.EventHeader.ProviderId != DnsClientProviderGuid) return;
 
             if (record.UserData != IntPtr.Zero && record.UserDataLength > 0)
             {
                 byte[] data = new byte[record.UserDataLength];
                 Marshal.Copy(record.UserData, data, 0, record.UserDataLength);
 
-                ParseDnsClientPayload(pid, eventId, data);
+                ParseDnsClientPayload(pid, data);
             }
         }
         catch
@@ -133,49 +147,26 @@ public sealed class DnsEtwMonitor : IDisposable
         }
     }
 
-    private void ParseDnsClientPayload(int pid, int eventId, byte[] data)
+    // Microsoft-Windows-DNS-Client, event 3008: UTF-16 name, type, options, status, UTF-16 results.
+    private void ParseDnsClientPayload(int pid, byte[] data)
     {
-        string text = Encoding.Unicode.GetString(data);
-        var parts = text.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-
-        string? queryName = null;
-        List<string> resolvedIps = [];
-
-        foreach (var part in parts)
+        if ((data.Length & 1) != 0) return;
+        var chars = MemoryMarshal.Cast<byte, char>(data.AsSpan());
+        int end = chars.IndexOf('\0');
+        int results = end + 1 + (sizeof(uint) + sizeof(ulong) + sizeof(uint)) / 2;
+        if (end <= 0 || results >= chars.Length || BitConverter.ToUInt32(data, results * 2 - 4) != 0) return;
+        string host = chars[..end].ToString();
+        foreach (var token in chars[results..].TrimEnd('\0').ToString().Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
-            string token = part.Trim();
-            if (token.Length < 2) continue;
-
-            if (token.Contains('.') && !IPAddress.TryParse(token, out _))
+            if (!IPAddress.TryParse(token, out var address)) continue;
+            string ip = address.IsIPv4MappedToIPv6 ? address.MapToIPv4().ToString() : address.ToString();
+            if (_routeHint is not null) _routeHint(ip, host);
+            else
             {
-                if (queryName is null && !token.Contains(';') && !token.Contains(' '))
-                {
-                    queryName = token;
-                }
-            }
-            else if (token.Contains(';') || token.Contains(':') || token.Contains('.'))
-            {
-                var candidates = token.Split(';', StringSplitOptions.RemoveEmptyEntries);
-                foreach (var c in candidates)
-                {
-                    string cand = c.Trim();
-                    if (IPAddress.TryParse(cand, out var ip))
-                    {
-                        resolvedIps.Add(ip.ToString());
-                    }
-                }
-            }
-        }
-
-        if (!string.IsNullOrEmpty(queryName))
-        {
-            var recent = _pidRecentQueries.GetOrAdd(pid, _ => new());
-            recent.Add(queryName);
-
-            foreach (var ip in resolvedIps)
-            {
-                _pidIpToDomain[(pid, ip)] = queryName;
-                _ipToDomain[ip] = queryName;
+                if (_pidIpToDomain.Count >= 8192) _pidIpToDomain.Clear();
+                if (_ipToDomain.Count >= 4096) _ipToDomain.Clear();
+                _pidIpToDomain[(pid, ip)] = host;
+                _ipToDomain[ip] = host;
             }
         }
     }
@@ -229,7 +220,6 @@ public sealed class DnsEtwMonitor : IDisposable
 
                 _pidIpToDomain.Clear();
                 _ipToDomain.Clear();
-                _pidRecentQueries.Clear();
             }
             catch
             {
@@ -313,7 +303,7 @@ public sealed class DnsEtwMonitor : IDisposable
         public uint Version;
         public uint EnableProperty;
         public uint ControlFlags;
-        public uint SourceId;
+        public Guid SourceId;
         public IntPtr EnableFilterDesc;
         public uint FilterDescCount;
     }

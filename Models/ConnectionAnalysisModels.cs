@@ -10,6 +10,8 @@ public class ProcessItemModel
     public string AppKey { get; init; } = "";
     public ImageSource? Icon { get; init; }
     public List<int> ProcessIds { get; init; } = [];
+    public string[] ExecutableNames { get; init; } = [];
+    public string[] ExecutablePaths { get; init; } = [];
     public int MainProcessId => ProcessIds.Count > 0 ? ProcessIds[0] : 0;
     public int ProcessCount => ProcessIds.Count;
     public string ProcessCountBadge => ProcessCount > 1 ? $"{ProcessCount} процесса" : $"PID: {MainProcessId}";
@@ -27,12 +29,17 @@ public record LayerDnsInfo
     public string Details { get; init; } = "";
 }
 
+public enum VpnEgress { None, Unknown, Direct, Proxy, Block }
+
 public record LayerRoutingInfo
 {
     public string AdapterName { get; init; } = "";
     public string AdapterDescription { get; init; } = "";
     public string AdapterType { get; init; } = "Физический";
     public bool IsVpn { get; init; }
+    public VpnEgress Egress { get; init; }
+    public bool AppExcluded { get; init; }
+    public bool VpnDns { get; init; }
     public uint InterfaceIndex { get; init; }
     public string Gateway { get; init; } = "";
     public string Details { get; init; } = "";
@@ -79,7 +86,14 @@ public class ConnectionDetailModel
 
     public string RttDisplay => "-";
 
-    public string PrimaryRoute => Routing.IsVpn ? "VPN" : (IsLoopback ? "Loopback" : "Прямой");
+    public string PrimaryRoute => Routing.Egress switch
+    {
+        VpnEgress.Direct => "Прямой",
+        VpnEgress.Proxy => "VPN",
+        VpnEgress.Block => "Заблокирован",
+        VpnEgress.Unknown => "TUN · выход не подтверждён",
+        _ => Routing.IsVpn ? "VPN" : IsLoopback ? "Loopback" : "Прямой",
+    };
     public List<string> RouteModifiers
     {
         get
@@ -151,6 +165,8 @@ public record ConnectionSummaryModel
     public int TotalCount { get; init; }
     public int VpnCount { get; init; }
     public int DirectCount { get; init; }
+    public int UnconfirmedCount { get; init; }
+    public int BlockedCount { get; init; }
     public int HostsCount { get; init; }
     public int ProxyCount { get; init; }
     public int ZapretCount { get; init; }
@@ -170,6 +186,7 @@ public record NetworkAdapterInfo
     public uint Ipv6Index { get; init; }
     public bool IsDefaultGateway { get; init; }
     public string IpAddresses { get; init; } = "";
+    internal System.Net.IPAddress[] Addresses { get; init; } = [];
     public string Gateways { get; init; } = "";
     public string DnsServers { get; init; } = "";
     public string Status { get; init; } = "";

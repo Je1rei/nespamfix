@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,7 +9,7 @@ namespace NetFix.Services;
 public static class SettingsService
 {
     private static readonly string AppDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetFix");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nespamfix");
     private static readonly string SettingsFile = Path.Combine(AppDir, "settings.json");
     private static readonly string OnboardFile = Path.Combine(AppDir, ".onboarded");
 

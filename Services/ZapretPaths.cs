@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using NetFix.Models;
 
 namespace NetFix.Services;
@@ -8,8 +8,8 @@ public static class ZapretPaths
     public const int GenerationV1 = 1;
     public const int GenerationV2 = 2;
     public const string V2FolderName = "v2";
-    public const string RootV1 = @"C:\Zapret";
-    public const string RootV2 = @"C:\Zapret\v2";
+    public const string RootV1 = @"C:\Nespamfix\Zapret";
+    public const string RootV2 = @"C:\Nespamfix\Zapret\v2";
 
     public static int Active { get; set; } = GenerationV1;
 
@@ -84,6 +84,19 @@ public static class ZapretPaths
 
     public static bool IsInstalled(int generation) =>
         File.Exists(ServiceBatFor(generation)) && File.Exists(Path.Combine(RootFor(generation), "bin", BinaryNameFor(generation)));
+
+    internal static void EnsureUserLists(string root)
+    {
+        var lists = Path.Combine(root, "lists");
+        Directory.CreateDirectory(lists);
+        foreach (var name in new[] { "list-general-user.txt", "list-exclude-user.txt", "ipset-exclude-user.txt" })
+        {
+            var path = Path.Combine(lists, name);
+            if (File.Exists(path)) continue;
+            try { using var empty = File.Open(path, FileMode.CreateNew, FileAccess.Write); }
+            catch (IOException) when (File.Exists(path)) { }
+        }
+    }
 
     public static int DetectGeneration(string? serviceBatPath)
     {

@@ -46,7 +46,7 @@ public static class AntiCheatBypassService
 
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
         {
-            await RunCommandAsync("sc", "start zapret");
+            await RunCommandAsync("sc", $"start {ZapretServiceController.SERVICE_NAME}");
             return true;
         }
 
@@ -58,7 +58,7 @@ public static class AntiCheatBypassService
             return await ZapretConfigService.ApplyConfigAsync(path, cache.CurrentConfig);
         }
 
-        await RunCommandAsync("sc", "start zapret");
+        await RunCommandAsync("sc", $"start {ZapretServiceController.SERVICE_NAME}");
         return true;
     }
 

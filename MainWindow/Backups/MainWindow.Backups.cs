@@ -60,11 +60,12 @@ public partial class MainWindow
         HeaderBackupView.Visibility = Visibility.Visible;
 
         ClearStaleBackupResult();
-        RefreshBackupList();
-        _ = RefreshComponentsAsync();
-
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(0, -ServicesPanelWidth));
-        BackupViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(ServicesPanelWidth, 0));
+        BackupListContainer.Children.Clear();
+        SlideServiceView(BackupServicesView, BackupViewTrans, true, () =>
+        {
+            RefreshBackupList();
+            _ = RefreshComponentsAsync();
+        });
     }
 
     private int _restorePreviewVersion;
@@ -87,8 +88,7 @@ public partial class MainWindow
         HeaderBackupView.Visibility = Visibility.Collapsed;
         HeaderMainView.Visibility = Visibility.Visible;
 
-        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(-ServicesPanelWidth, 0));
-        BackupViewTrans.BeginAnimation(TranslateTransform.XProperty, CreateServicesViewSlide(0, ServicesPanelWidth));
+        SlideServiceView(BackupServicesView, BackupViewTrans, false);
     }
 
     private void CreateBackupBtn_Click(object s, RoutedEventArgs e)
@@ -108,7 +108,8 @@ public partial class MainWindow
         });
     }
 
-    private async Task RunBackupOperationAsync(string title, bool showOnMainScreen, Func<Action<string>, Task<bool>> operation)
+    private async Task RunBackupOperationAsync(string title, bool showOnMainScreen, Func<Action<string>, Task<bool>> operation,
+        bool checkTgProxy = false)
     {
         if (_backupOperationRunning || _isInstalling) return;
         _backupOperationRunning = true;
@@ -159,6 +160,7 @@ public partial class MainWindow
             _ = UpdateVersionStatusAsync();
             UpdateActiveApps();
         }
+        if (checkTgProxy) await CheckTgProxyConflictsAsync();
     }
 
     private void EnterBackupWorkingState(string title)

@@ -69,7 +69,7 @@ public partial class MainWindow
 
     private void RevealCards(int baseDelayMs, int generation)
     {
-        if (StrategyCard.Parent is not System.Windows.Controls.Panel row) return;
+        if (StrategyAndServerCard.Parent is not System.Windows.Controls.Panel row) return;
 
         int cardIndex = 0;
         var cards = row.Children.OfType<FrameworkElement>()

@@ -1,9 +1,10 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using NetFix.Services;
 using System.Windows.Controls.Primitives;
 using System.Windows.Shell;
 using Brush = System.Windows.Media.Brush;
@@ -49,7 +50,7 @@ public partial class MainWindow
             ], "Открыть Сервисы", FaqAction.OpenServices),
             new("Пропал значок TgWsProxy возле часов",
             [
-                "TgWsProxy управляется из NetFix: откройте «Сервисы» и включите TgWsProxy переключателем.",
+                "TgWsProxy управляется из Nespamfix: откройте «Сервисы» и включите TgWsProxy переключателем.",
                 "Значок мог спрятаться в скрытые значки трея, нажмите стрелку «^» возле часов."
             ], "Открыть Сервисы", FaqAction.OpenServices),
             new("Нужен ли Zapret, если пользуюсь только Telegram?",
@@ -59,19 +60,19 @@ public partial class MainWindow
             ], "Открыть настройки", FaqAction.OpenSettings),
             new("Ссылки t.me не открываются в браузере",
             [
-                "В Zapret 2 NetFix сам добавляет t.me и telegram.me в список обхода. Перезапустите Zapret, если он был включён до обновления NetFix.",
+                "В Zapret 2 Nespamfix сам добавляет t.me и telegram.me в список обхода. Перезапустите Zapret, если он был включён до обновления NetFix.",
                 "В Zapret 1 так не работает: скопируйте ссылку и вставьте её в поиск Telegram Desktop, она откроется там. Или перейдите на Zapret 2 в настройках, раздел «Zapret»."
             ], "Открыть настройки", FaqAction.OpenSettings),
             new("Прокси включён, но Telegram всё равно не подключается",
             [
-                "Откройте настройки NetFix и включите «Выключить TLS для CF-прокси в TgWsProxy». NetFix сам поменяет настройку TgWsProxy и перезапустит прокси.",
+                "Откройте настройки Nespamfix и включите «Выключить TLS для CF-прокси в TgWsProxy». Nespamfix сам поменяет настройку TgWsProxy и перезапустит прокси.",
                 "После этого перезапустите Telegram.",
                 "Не помогло - выключите эту настройку обратно и смените стратегию Zapret: часть подключений Telegram идёт через Cloudflare."
             ], "Открыть настройки", FaqAction.OpenSettings),
             new("Telegram медленно подключается после включения компьютера",
             [
-                "TgWsProxy запускается вместе с NetFix. Если NetFix не стартует с Windows, прокси появится только после его открытия.",
-                "Включите в настройках «Запускать NetFix вместе с Windows» и «Запускать TgWsProxy вместе с Windows»."
+                "TgWsProxy запускается вместе с NetFix. Если Nespamfix не стартует с Windows, прокси появится только после его открытия.",
+                "Включите в настройках «Запускать Nespamfix вместе с Windows» и «Запускать TgWsProxy вместе с Windows»."
             ], "Открыть настройки", FaqAction.OpenSettings)
         ]),
         new("Discord", "DiscordLogoIcon", ["дискорд", "дс", "ds", "голос", "войс", "звонок"],
@@ -85,7 +86,7 @@ public partial class MainWindow
             new("Не подключается к голосовому каналу или нет звука",
             [
                 "Голос Discord идёт по UDP. Откройте «Сервисы» → «Дополнительно» и в «Игровом фильтре» выберите «UDP» или «TCP и UDP».",
-                "После изменения перезапустите Zapret, NetFix предложит это сам."
+                "После изменения перезапустите Zapret, Nespamfix предложит это сам."
             ], "Открыть Сервисы", FaqAction.OpenServices),
             new("Не видно демонстрацию экрана",
             [
@@ -96,7 +97,7 @@ public partial class MainWindow
             new("Discord не устанавливается",
             [
                 "Установщик Discord сам скачивает файлы и без обхода блокировок падает.",
-                "Сначала включите Zapret в NetFix, потом запускайте установщик."
+                "Сначала включите Zapret в Nespamfix, потом запускайте установщик."
             ], "Открыть Сервисы", FaqAction.OpenServices)
         ]),
         new("YouTube и сайты", "LucideMonitorPlay", ["ютуб", "ютюб", "youtube", "сайт", "браузер", "видео", "превью", "обложки", "картинки"],
@@ -105,12 +106,12 @@ public partial class MainWindow
             [
                 "В Zapret 2 сначала попробуйте режим YouTube WS: «Сервисы» → «Дополнительно» → «Загрузка видео YouTube». Переключайте варианты по очереди: Disorder, Fake, Disorder 2. После каждого перезапустите Zapret и обновите вкладку с видео.",
                 "Не помогло - загляните в другие опции там же: «Игровой фильтр» и «Обход по IP-адресам» иногда тоже влияют на YouTube.",
-                "Если всё равно не грузит, провайдер мог поменять блокировку. Откройте «Сервисы» → «Проверить все стратегии»: NetFix проверит все варианты и запомнит рабочие, это займёт около 10 минут.",
+                "Если всё равно не грузит, провайдер мог поменять блокировку. Откройте «Сервисы» → «Проверить все стратегии»: Nespamfix проверит все варианты и запомнит рабочие, это займёт около 10 минут.",
                 "Или выберите другую стратегию вручную в строке «Стратегия»."
             ], "Открыть настройку YouTube", FaqAction.OpenYoutubeWs),
             new("На YouTube нет превью (картинок к видео)",
             [
-                "Включите hosts-мод «YouTube превью»: «Моды» → «Hosts-файлы». NetFix сам подберёт рабочий адрес для картинок.",
+                "Включите hosts-мод «YouTube превью»: «Моды» → «Hosts-файлы». Nespamfix сам подберёт рабочий адрес для картинок.",
                 "Или включите сразу все рекомендуемые моды: «Моды» → «Помощь» → «Добавить рекомендуемые моды». Там же превью, Instagram, X и нейросети.",
                 "После включения полностью перезапустите браузер, он держит старые адреса в памяти.",
                 "Не помогло - выключите в браузере «Безопасный DNS» (DNS over HTTPS): с ним браузер не смотрит в файл hosts."
@@ -130,19 +131,19 @@ public partial class MainWindow
             new("Как добавить свой сайт в обход",
             [
                 "Откройте «Моды» → «Списки доменов» и добавьте домен сайта.",
-                "Или впишите домен в файл C:\\Zapret\\lists\\list-general-user.txt и перезапустите Zapret. Для Zapret 2 папка другая: C:\\Zapret\\v2\\lists.",
+                "Или впишите домен в файл C:\\Nespamfix\\Zapret\\lists\\list-general-user.txt и перезапустите Zapret. Для Zapret 2 папка другая: C:\\Nespamfix\\Zapret\\v2\\lists.",
                 "Если сайт так и не заработал, загляните в list-exclude.txt в той же папке. Домены оттуда Zapret пропускает, например twitch.tv. Удалите строку с доменом и перезапустите Zapret."
             ]),
             new("Как изменить стратегию под себя",
             [
-                "Не правьте файлы general….bat в C:\\Zapret: обновление Zapret их перезапишет.",
+                "Не правьте файлы general….bat в C:\\Nespamfix\\Zapret: обновление Zapret их перезапишет.",
                 "Скопируйте подходящий .bat, измените копию и добавьте её как мод-стратегию в разделе «Моды».",
-                "Домены удобнее добавлять не в сам .bat, а в список C:\\Zapret\\lists\\list-general-user.txt. После изменения перезапустите Zapret. Для Zapret 2 список лежит в C:\\Zapret\\v2\\lists."
+                "Домены удобнее добавлять не в сам .bat, а в список C:\\Nespamfix\\Zapret\\lists\\list-general-user.txt. После изменения перезапустите Zapret. Для Zapret 2 список лежит в C:\\Nespamfix\\Zapret\\v2\\lists."
             ]),
             new("Как разблокировать нейросети: ChatGPT, Gemini, Claude",
             [
                 "Нейросети чаще всего закрыты не провайдером, а самим сервисом для России, поэтому Zapret тут не помогает.",
-                "Проще всего сменить DNS: «Сервисы» → «DNS» и выберите сервер с пометкой «для ИИ», например GeoHide или WLRus. В большинстве случаев этого хватает. Если после смены сайты не откроются, NetFix сам вернёт прежний DNS.",
+                "Проще всего сменить DNS: «Сервисы» → «DNS» и выберите сервер с пометкой «для ИИ», например GeoHide или WLRus. В большинстве случаев этого хватает. Если после смены сайты не откроются, Nespamfix сам вернёт прежний DNS.",
                 "Не помог один сервер - попробуйте другой «для ИИ» из того же списка.",
                 "Второй способ - «Моды» → «Hosts-файлы»: включите авто-мод dns.malw.link или GeoHide. В них уже есть ChatGPT, Gemini, AI Studio, Claude, Spotify и другие сервисы.",
                 "Не включайте DNS и hosts от одного проекта, например GeoHide, одновременно, и не включайте оба hosts-мода сразу: они мешают друг другу.",
@@ -159,12 +160,12 @@ public partial class MainWindow
                 "Проверьте, нет ли включённого VPN параллельно с Zapret."
             ], "Открыть Сервисы", FaqAction.OpenServices)
         ]),
-        new("Как пользоваться NetFix", "LucideLayers", ["нетфикс", "netfix", "кнопка", "настройки", "лог", "стратегия"],
+        new("Как пользоваться Nespamfix", "LucideLayers", ["нетфикс", "netfix", "кнопка", "настройки", "лог", "стратегия"],
         [
             new("service.bat сразу закрывается, а проверка стратегий падает мгновенно",
             [
                 "Одна из известных причин - на компьютере вручную скрывали системные папки Windows. Верните их как было и перезагрузите ПК.",
-                "Если антивирус сообщал о блокировке файлов Zapret, восстановите их из карантина и добавьте C:\\Zapret в исключения.",
+                "Если антивирус сообщал о блокировке файлов Zapret, восстановите их из карантина и добавьте C:\\Nespamfix\\Zapret в исключения.",
                 "После этого переустановите компоненты, если файлы были удалены."
             ]),
             new("Какой Zapret лучше: 1 или 2",
@@ -198,33 +199,33 @@ public partial class MainWindow
             new("Как откатить версию Zapret",
             [
                 "«Сервисы» → «Версии и откат».",
-                "Выберите нужную версию и нажмите «Установить». Перед установкой NetFix сохранит резервную копию."
+                "Выберите нужную версию и нажмите «Установить». Перед установкой Nespamfix сохранит резервную копию."
             ], "Открыть Сервисы", FaqAction.OpenServices),
             new("Где посмотреть, что пошло не так",
             [
                 "Внизу главного экрана есть строка «Лог». Нажмите на неё, откроется подробный журнал.",
                 "Если пишете в поддержку, приложите строки из лога, так проблему найдут быстрее."
             ], "Открыть лог", FaqAction.OpenLog),
-            new("Как запускать NetFix вместе с Windows",
+            new("Как запускать Nespamfix вместе с Windows",
             [
-                "Настройки → «Запуск» → «Запускать NetFix вместе с Windows».",
-                "Там же можно сворачивать NetFix в трей при запуске и выбрать, запускать ли Zapret и TgWsProxy."
+                "Настройки → «Запуск» → «Запускать Nespamfix вместе с Windows».",
+                "Там же можно сворачивать Nespamfix в трей при запуске и выбрать, запускать ли Zapret и TgWsProxy."
             ], "Открыть настройки", FaqAction.OpenSettings)
         ]),
         new("Общее", "LucideInfo", ["общее", "антивирус", "пинг", "vpn", "впн", "ошибка"],
         [
             new("Zapret не запускается",
             [
-                "Откройте «Сервисы» и нажмите внизу «Исправить службу», NetFix запустит service.bat из папки Zapret и перезапустит Zapret с выбранной стратегией.",
+                "Откройте «Сервисы» и нажмите внизу «Исправить службу», Nespamfix запустит service.bat из папки Zapret и перезапустит Zapret с выбранной стратегией.",
                 "Не помогло - попробуйте другую версию: настройки → «Zapret», переключитесь между Zapret 1 и Zapret 2.",
                 "Подробности ошибки - в логе на главном экране."
             ], "Открыть Сервисы", FaqAction.OpenServices),
             new("Антивирус удаляет или блокирует файлы Zapret",
             [
                 "Zapret использует драйвер WinDivert, и некоторые антивирусы считают его подозрительным.",
-                "Добавьте папку C:\\Zapret в исключения антивируса, затем в «Сервисах» нажмите «Исправить службу»."
+                "Добавьте папку C:\\Nespamfix\\Zapret в исключения антивируса, затем в «Сервисах» нажмите «Исправить службу»."
             ]),
-            new("Влияет ли NetFix на пинг в играх",
+            new("Влияет ли Nespamfix на пинг в играх",
             [
                 "Нет. Zapret работает только с заблокированными сервисами, пинг в играх не меняется.",
                 "Если игра подключается через заблокированные сервера, включите игровой фильтр в «Дополнительно»."
@@ -254,16 +255,12 @@ public partial class MainWindow
         }
 
         StopConnectionAnalysis();
-        StopGame();
-        StopEditorRecording();
 
         MainPage.Visibility = Visibility.Collapsed;
-        GamePage.Visibility = Visibility.Collapsed;
         DiagPage.Visibility = Visibility.Collapsed;
         ModsPage.Visibility = Visibility.Collapsed;
         FaqPage.Visibility = Visibility.Visible;
         FaqNavBtn.Foreground = NetFix.Services.ThemeService.WhiteBrush;
-        GameNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         DiagNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         ModsNavBtn.Foreground = new SolidColorBrush(NetFix.Services.ThemeService.Rgb(0x88, 0x88, 0x88));
         SetCornerGlow(FaqCornerGlow);
@@ -393,8 +390,8 @@ public partial class MainWindow
         var help = new StackPanel();
         help.Children.Add(FaqLinkRow("TelegramLogoIcon", "Написать в поддержку в Telegram", "Поможем разобраться с проблемой", OpenSupportTelegram));
         help.Children.Add(FaqSeparator());
-        help.Children.Add(FaqLinkRow("GitHubMarkIcon", "Создать обращение на GitHub NetFix", "Опишите проблему или предложите идею",
-            () => OpenUrl("https://github.com/rupleide/NetFix/issues")));
+        help.Children.Add(FaqLinkRow("GitHubMarkIcon", "Создать обращение на GitHub Nespamfix", "Опишите проблему или предложите идею",
+            () => OpenUrl(ForkIdentity.SourceRepositoryUrl + "/issues")));
         help.Children.Add(FaqSeparator());
         help.Children.Add(FaqLinkRow("LucideBookOpen", "База решений Flowseal на GitHub", "Сотни разобранных проблем с Zapret и TgWsProxy",
             () => OpenUrl("https://github.com/Flowseal/zapret-discord-youtube/issues")));
@@ -461,11 +458,14 @@ public partial class MainWindow
 
     private FrameworkElement FaqBannerImage(double radius)
     {
-        var picture = new System.Windows.Shapes.Rectangle { RadiusX = radius, RadiusY = radius };
-        var image = LoadFaqImage("netfix_mobile_banner.jpg");
-        if (image is not null)
-            picture.Fill = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
-        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        var picture = new Viewbox { Width = 32, Height = 32, Child = new System.Windows.Shapes.Path
+        {
+            Data = (Geometry)FindResource("LucideExternalLink"),
+            Stroke = (Brush)FindResource("BrushTextSecondary"),
+            StrokeThickness = 2,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+        } };
         var frame = new System.Windows.Shapes.Rectangle
         {
             RadiusX = radius, RadiusY = radius,
@@ -502,7 +502,7 @@ public partial class MainWindow
         Grid.SetColumn(chevron, 2);
         grid.Children.Add(chevron);
 
-        var btn = new Button { Style = (Style)FindResource("GameTileButton"), Tag = GrayTileGlow(), Padding = new Thickness(8, 8, 16, 8), Content = grid };
+        var btn = new Button { Style = (Style)FindResource("NavigationTileButton"), Tag = GrayTileGlow(), Padding = new Thickness(8, 8, 16, 8), Content = grid };
         WindowChrome.SetIsHitTestVisibleInChrome(btn, true);
         btn.Click += (_, _) => ShowFaqMobile();
         return btn;
@@ -572,7 +572,7 @@ public partial class MainWindow
         if (_cornerGlowConnected == connected) return;
         _cornerGlowConnected = connected;
         var next = CornerGlowFor(connected);
-        foreach (var glow in new[] { FaqCornerGlow, DiagCornerGlow, ModsCornerGlow, GameCornerGlow })
+        foreach (var glow in new[] { FaqCornerGlow, DiagCornerGlow, ModsCornerGlow })
         {
             if (glow.Source is null || !glow.IsVisible)
             {
@@ -591,25 +591,6 @@ public partial class MainWindow
 
     private static BitmapSource CreateCornerGlow(double scale, Color? tint = null) =>
         Controls.CornerGlow.Create(scale, tint);
-
-    private static BitmapImage? LoadFaqImage(string fileName)
-    {
-        try
-        {
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.UriSource = new Uri($"pack://application:,,,/Assets/Screenshots/{fileName}", UriKind.Absolute);
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.EndInit();
-            bmp.Freeze();
-            return bmp;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"FAQ image {fileName}: {ex.Message}");
-            return null;
-        }
-    }
 
     private void OpenSupportTelegram()
     {
@@ -841,7 +822,7 @@ public partial class MainWindow
 
         var btn = new Button
         {
-            Style = (Style)FindResource("GameTileButton"), Tag = TileGlow(tint, 28), Content = grid,
+            Style = (Style)FindResource("NavigationTileButton"), Tag = TileGlow(tint, 28), Content = grid,
             Padding = new Thickness(16, 14, 14, 14), Margin = new Thickness(5, 0, 5, 10)
         };
         WindowChrome.SetIsHitTestVisibleInChrome(btn, true);

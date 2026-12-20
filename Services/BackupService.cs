@@ -18,11 +18,11 @@ public static class BackupService
     private const string ZAPRET_V2_ARCHIVE = "zapret_v2.zip";
     private const string CONFIG_CACHE_V2_FILE = "zapret_configs_v2.json";
     private const int SCHEMA_VERSION = 2;
-    private const string ZAPRET_DIR = @"C:\Zapret";
+    private const string ZAPRET_DIR = @"C:\Nespamfix\Zapret";
     private const string ZAPRET_FINGERPRINT_PREFIX = "v2:";
 
     private static readonly string AppDataDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetFix");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nespamfix");
 
     public static string BackupsRoot { get; } = Path.Combine(AppDataDir, "backups");
 
@@ -372,7 +372,7 @@ public static class BackupService
             settingsChanged = !SameFileBytes(Path.Combine(entry.Directory, SETTINGS_FILE), Path.Combine(AppDataDir, SETTINGS_FILE))
                 || !SameFileBytes(Path.Combine(entry.Directory, CONFIG_CACHE_FILE), Path.Combine(AppDataDir, CONFIG_CACHE_FILE))
                 || (m.SchemaVersion >= 2 && !SameFileBytes(Path.Combine(entry.Directory, CONFIG_CACHE_V2_FILE), Path.Combine(AppDataDir, CONFIG_CACHE_V2_FILE)));
-            items.Add(new BackupChange("настройки NetFix", "из копии", "текущие", settingsChanged));
+            items.Add(new BackupChange("настройки Nespamfix", "из копии", "текущие", settingsChanged));
         }
 
         return new BackupComparison(zapretChanged, hostsChanged, dnsChanged, settingsChanged, items, v2Changed);
@@ -540,7 +540,7 @@ public static class BackupService
                     Step("Возвращаю запуск TgWsProxy");
                     try
                     {
-                        UserLauncher.Open(tgWsExe);
+                        using var proxy = ForkIdentity.LaunchPortableProxy(tgWsExe);
                     }
                     catch (Exception ex)
                     {
@@ -588,7 +588,7 @@ public static class BackupService
             }
             else if (Directory.Exists(ZapretPaths.RootV2))
             {
-                Step("В этой копии Zapret 2 не был установлен, удаляю папку C:\\Zapret\\v2");
+                Step("В этой копии Zapret 2 не был установлен, удаляю папку C:\\Nespamfix\\Zapret\\v2");
                 if (!ClearDirectory(ZapretPaths.RootV2, Step, keepV2: false))
                 {
                     DiscardStaging(stagedV1);
@@ -608,7 +608,7 @@ public static class BackupService
             }
             else if (Directory.Exists(ZAPRET_DIR))
             {
-                Step("В этой копии Zapret не был установлен, удаляю папку C:\\Zapret");
+                Step("В этой копии Zapret не был установлен, удаляю папку C:\\Nespamfix\\Zapret");
                 if (!ClearDirectory(ZAPRET_DIR, Step))
                     return await FailAndRecoverAsync(rollbackFiles: true);
                 if (!TryDeleteDirectory(ZAPRET_DIR, Step)) ok = false;
@@ -657,7 +657,7 @@ public static class BackupService
 
         if (diff.SettingsChanged)
         {
-            Step("Возвращаю настройки NetFix");
+            Step("Возвращаю настройки Nespamfix");
             try
             {
                 CopyIfExists(Path.Combine(entry.Directory, SETTINGS_FILE), Path.Combine(AppDataDir, SETTINGS_FILE));
@@ -668,7 +668,7 @@ public static class BackupService
             }
             catch (Exception ex)
             {
-                Step($"Настройки NetFix не восстановлены: {ex.Message}");
+                Step($"Настройки Nespamfix не восстановлены: {ex.Message}");
                 ok = false;
             }
         }
@@ -716,7 +716,7 @@ public static class BackupService
                 Step("Запускаю TgWsProxy");
                 try
                 {
-                    UserLauncher.Open(tgWs);
+                    using var proxy = ForkIdentity.LaunchPortableProxy(tgWs);
                 }
                 catch (Exception ex)
                 {
@@ -906,7 +906,7 @@ public static class BackupService
 
     private static void StopTgWsProxy()
     {
-        foreach (var p in Process.GetProcessesByName("TgWsProxy"))
+        foreach (var p in ForkIdentity.OwnedProcesses("TgWsProxy"))
         {
             try { p.Kill(true); p.WaitForExit(3000); }
             catch (Exception ex) { Log($"TgWsProxy PID {p.Id} не завершён: {ex.Message}"); }

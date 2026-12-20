@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -34,6 +34,8 @@ public partial class MainWindow
     private string _connSignature = "";
     private readonly HashSet<string> _connExpanded = [];
     private readonly Dictionary<string, string> _connActionNotes = [];
+    private ZapretUserExclusion[] _connUserExclusions = [];
+    private bool _connChangingExclusion;
     private List<ConnectionDetailModel> _connLast = [];
     private string _connPrimaryKey = "";
     private ConnectionSummaryModel _connLastSummary = new();
@@ -343,7 +345,7 @@ public partial class MainWindow
     {
         "zapret" => c.PacketFilter.IsZapretActive,
         "vpn" => c.IsExternal && c.Routing.IsVpn,
-        "direct" => c.IsExternal && !c.Routing.IsVpn,
+        "direct" => c.IsExternal && c.PrimaryRoute == "Прямой",
         "proxy" => c.Proxy.HasProxy,
         "hosts" => c.Dns.IsHosts,
         _ => c.IsExternal || _connShowLocal || c.Proxy.HasProxy
@@ -362,12 +364,14 @@ public partial class MainWindow
             .ThenBy(c => c.LocalPort)
             .ToList();
         string signature = string.Join(";", visible.Select(c =>
-            $"{ConnKey(c)}{c.State}{c.Dns.Domain}{c.Routing.AdapterName}{c.PacketFilter.IsZapretActive}{c.Proxy.HasProxy}"))
+            $"{ConnKey(c)}{c.State}{c.Dns.Domain}{c.Routing.AdapterName}{c.Routing.Egress}{c.Routing.AppExcluded}{c.Routing.VpnDns}{c.PacketFilter.IsZapretActive}{c.Proxy.HasProxy}"))
             + $"|{_connFilter}|{_connShowLocal}|{all.Count}|{_connLastSummary.InternetCount}|{string.Join(",", _connLastSummary.StateCounts.Select(k => k.Key + k.Value))}";
         var primary = PickPrimaryConnection(all);
         signature += "|" + (primary is null ? "" : ConnKey(primary));
         if (signature == _connSignature) return;
         _connSignature = signature;
+        try { _connUserExclusions = ZapretUserExclusions.Read(GetZapretDirectoryPath()).ToArray(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _connUserExclusions = []; }
 
         double offset = ConnScroll.VerticalOffset;
         ConnAppContent.Children.Clear();
@@ -375,7 +379,9 @@ public partial class MainWindow
 
         ConnAppContent.Children.Add(FaqGroupHeader("СЕЙЧАС"));
         var summary = new StackPanel();
-        string routes = $"VPN: {s.VpnCount} · напрямую: {s.DirectCount} · через Zapret: {s.ZapretCount}" + (s.ProxyCount > 0 ? $" · через TgWsProxy: {s.ProxyCount}" : "");
+        string routes = $"VPN: {s.VpnCount} · напрямую: {s.DirectCount} · по правилам Zapret: {s.ZapretCount}" + (s.ProxyCount > 0 ? $" · через TgWsProxy: {s.ProxyCount}" : "");
+        if (s.UnconfirmedCount > 0) routes += $" · выход не подтверждён: {s.UnconfirmedCount}";
+        if (s.BlockedCount > 0) routes += $" · заблокировано: {s.BlockedCount}";
         summary.Children.Add(ConnInfoRow("LucideActivity", $"В интернет: {s.InternetCount}", routes, s.LocalCount > 0 ? $"локальных: {s.LocalCount}" : null));
         summary.Children.Add(FaqSeparator());
         int tcpTotal = s.StateCounts.Values.Sum();
@@ -536,30 +542,28 @@ public partial class MainWindow
 
         string appName = _selectedConnApp?.DisplayName ?? c.ProcessName;
         Step("LucideLayoutGrid", appName);
-        if (c.PacketFilter.IsZapretActive) Step("LucideLayers", "Zapret");
+        if (c.Routing.Egress != VpnEgress.None) Step("LucideShield", "TUN Nespamfix");
         if (c.Proxy.HasProxy) Step("TelegramLogoIcon", $"TgWsProxy :{c.Proxy.ProxyPort}");
+        else if (c.Routing.Egress == VpnEgress.Direct) Step("LucideGlobe", "Xray напрямую");
+        else if (c.Routing.Egress == VpnEgress.Proxy) Step("LucideShield", "VPN-сервер");
+        else if (c.Routing.Egress == VpnEgress.Block) Step("LucideCircleAlert", "Заблокировано Xray");
+        else if (c.Routing.Egress == VpnEgress.Unknown) Step("LucideCircleAlert", "Выход не подтверждён");
         else if (c.Routing.IsVpn) Step("LucideShield", $"VPN «{c.Routing.AdapterName}»");
         else Step(c.Routing.AdapterType == "Wi-Fi" ? "LucideWifi" : "LucideGlobe", $"Напрямую · {c.Routing.AdapterName}");
+        if (c.PacketFilter.IsZapretActive) Step("LucideLayers", "Совпадение с Zapret");
         Step("LucideActivity", string.IsNullOrEmpty(c.Dns.Domain) ? c.RemoteAddress : c.Dns.Domain);
         card.Children.Add(chain);
 
-        string route = c.Proxy.HasProxy
-            ? "через TgWsProxy, он сам доставляет трафик до Telegram"
-            : c.Routing.IsVpn
-                ? $"через VPN «{c.Routing.AdapterName}», провайдер видит только VPN"
-                : $"напрямую через «{c.Routing.AdapterName}», без VPN";
-        string zapret = c.PacketFilter.ServiceStatus == "Остановлен"
-            ? ""
-            : c.PacketFilter.IsZapretActive
-                ? " Zapret обходит для него блокировку."
-                : " Zapret его не трогает.";
-        card.Children.Add(FaqText($"{appName} обменивается данными с {target} {route}.{zapret}", 13, primary: false, top: 6));
+        string route = c.Proxy.HasProxy ? "Локальное соединение через TgWsProxy." : ConnExitDescription(c);
+        string zapret = c.PacketFilter.ServiceStatus == "Остановлен" || c.Routing.Egress is VpnEgress.Proxy or VpnEgress.Unknown or VpnEgress.Block
+            ? "" : c.PacketFilter.IsZapretActive ? " Адрес подходит под правила Zapret." : " Совпадений с правилами Zapret не найдено.";
+        card.Children.Add(FaqText(route + zapret, 13, primary: false, top: 6));
 
         string key = ConnKey(c);
         var note = FaqText(_connActionNotes.GetValueOrDefault(key, ""), 12.5, primary: false, top: 8);
         note.Visibility = string.IsNullOrEmpty(note.Text) ? Visibility.Collapsed : Visibility.Visible;
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        if (c.IsExternal)
+        if (CanShowConnExclusion(c))
             actions.Children.Add(ConnExcludeButton(c, note, key));
         card.Children.Add(actions);
         card.Children.Add(note);
@@ -584,6 +588,7 @@ public partial class MainWindow
         "SYN_SENT" => "подключаются",
         "SYN_RCVD" => "входящие",
         "FIN_WAIT1" or "FIN_WAIT2" or "LAST_ACK" or "CLOSING" => "завершаются",
+        "OBSERVED" => "недавний поток",
         _ => state.ToLowerInvariant()
     };
 
@@ -615,9 +620,9 @@ public partial class MainWindow
         var tags = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         if (key == _connPrimaryKey) tags.Children.Add(ConnTag("главное"));
         if (c.Proxy.HasProxy) tags.Children.Add(ConnTag("TgWsProxy"));
-        else if (c.IsExternal) tags.Children.Add(ConnTag(c.Routing.IsVpn ? "VPN" : "Напрямую"));
+        else if (c.IsExternal) tags.Children.Add(ConnTag(c.PrimaryRoute));
         else tags.Children.Add(ConnTag("Локально"));
-        if (c.PacketFilter.IsZapretActive) tags.Children.Add(ConnTag("Zapret"));
+        if (c.PacketFilter.IsZapretActive) tags.Children.Add(ConnTag("Правило Zapret"));
         if (c.Dns.IsHosts) tags.Children.Add(ConnTag("hosts"));
         Grid.SetColumn(tags, 1);
         grid.Children.Add(tags);
@@ -664,7 +669,7 @@ public partial class MainWindow
         {
             string zapret = c.PacketFilter.ServiceStatus == "Остановлен"
                 ? "Zapret не запущен"
-                : (c.PacketFilter.IsZapretActive ? "Обрабатывает: " : "Не обрабатывает: ") + c.PacketFilter.MatchedRule;
+                : c.PacketFilter.MatchedRule;
             steps.Children.Add(ConnStep("LucideLayers", "Zapret", zapret));
         }
 
@@ -673,11 +678,7 @@ public partial class MainWindow
 
         if (c.IsExternal)
         {
-            string exit = c.Routing.IsVpn
-                ? $"Через VPN-адаптер «{c.Routing.AdapterName}»"
-                : $"Напрямую через «{c.Routing.AdapterName}» ({c.Routing.AdapterType})";
-            if (!string.IsNullOrEmpty(c.Routing.Gateway) && c.Routing.Gateway != "-") exit += $" · шлюз {c.Routing.Gateway}";
-            steps.Children.Add(ConnStep(c.Routing.IsVpn ? "LucideShield" : "LucideWifi", "Выход в сеть", exit));
+            steps.Children.Add(ConnStep(c.Routing.IsVpn ? "LucideShield" : "LucideWifi", "Выход в сеть", ConnExitDescription(c)));
         }
 
         steps.Children.Add(ConnStep("LucideActivity", "Соединение",
@@ -706,7 +707,7 @@ public partial class MainWindow
         note.Margin = new Thickness(44, 8, 0, 0);
         note.Visibility = string.IsNullOrEmpty(note.Text) ? Visibility.Collapsed : Visibility.Visible;
 
-        if (c.IsExternal)
+        if (CanShowConnExclusion(c))
             actions.Children.Add(ConnExcludeButton(c, note, key));
 
         steps.Children.Add(actions);
@@ -714,37 +715,83 @@ public partial class MainWindow
         return steps;
     }
 
-    private Button ConnExcludeButton(ConnectionDetailModel c, TextBlock note, string key)
+    private static string ConnExitDescription(ConnectionDetailModel connection) => connection.Routing.Egress switch
     {
-        bool byDomain = !string.IsNullOrEmpty(c.Dns.Domain);
-        string target = byDomain
-            ? (c.Dns.Domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? c.Dns.Domain[4..] : c.Dns.Domain)
-            : c.RemoteAddress;
+        VpnEgress.Direct => "Соединение попало в TUN Nespamfix. Xray выбрал прямой выход в сеть.",
+        VpnEgress.Proxy when connection.Routing.VpnDns =>
+            "DNS-запрос направлен через VPN. Для DNS туннеля действует отдельное правило.",
+        VpnEgress.Proxy when connection.Routing.AppExcluded =>
+            "Для приложения задан прямой выход. Для этого соединения Xray выбрал VPN-сервер.",
+        VpnEgress.Proxy => "Пакеты поступили в TUN Nespamfix. Xray выбрал выход через VPN-сервер.",
+        VpnEgress.Block => "Пакеты поступили в TUN Nespamfix. Xray заблокировал соединение по правилам маршрутизации.",
+        VpnEgress.Unknown when connection.Routing.AppExcluded =>
+            "Для приложения задан прямой выход. Фактический выход из TUN Nespamfix пока не подтверждён.",
+        VpnEgress.Unknown => "Windows выбрала TUN Nespamfix. Выход из Xray для этого соединения ещё не подтверждён.",
+        _ when connection.Routing.IsVpn => $"Windows выбрала VPN-адаптер «{connection.Routing.AdapterName}».",
+        _ => $"Напрямую через «{connection.Routing.AdapterName}» ({connection.Routing.AdapterType}).",
+    };
+
+    private bool CanShowConnExclusion(ConnectionDetailModel connection) =>
+        connection.IsExternal && (connection.PrimaryRoute == "Прямой" || FindConnExclusion(connection) is not null);
+
+    private ZapretUserExclusion? FindConnExclusion(ConnectionDetailModel connection) =>
+        _connUserExclusions.FirstOrDefault(entry => !entry.IsDomain &&
+            entry.Value.Equals(connection.RemoteAddress, StringComparison.OrdinalIgnoreCase)) ??
+        _connUserExclusions.FirstOrDefault(entry => entry.IsDomain &&
+            entry.Value.Equals(ConnDomainName(connection), StringComparison.OrdinalIgnoreCase));
+
+    private static string ConnDomainName(ConnectionDetailModel connection) =>
+        connection.Dns.Domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+            ? connection.Dns.Domain[4..] : connection.Dns.Domain;
+
+    private Button ConnExcludeButton(ConnectionDetailModel connection, TextBlock note, string key)
+    {
+        var existing = FindConnExclusion(connection);
+        bool remove = existing is not null;
+        string domain = ConnDomainName(connection);
+        var target = existing ?? new ZapretUserExclusion(domain.Length > 0 ? domain : connection.RemoteAddress, domain.Length > 0);
         var exclude = new Button { Style = (Style)FindResource("OutlinePillButton"), Margin = new Thickness(0, 0, 8, 0) };
-        exclude.Content = new TextBlock { Text = $"Исключить {target} из Zapret" };
-        exclude.ToolTip = byDomain
-            ? "Zapret перестанет обрабатывать этот сайт, он пойдёт как без обхода"
-            : "Домен неизвестен, поэтому в исключения попадёт сам адрес";
+        exclude.Content = new TextBlock { Text = remove ? $"Убрать {target.Value} из исключений" : $"Исключить {target.Value} из Zapret",
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
+        exclude.ToolTip = remove ? "Вернуть адрес под правила выбранной стратегии Zapret"
+            : "Добавить в пользовательские исключения Zapret";
         WindowChrome.SetIsHitTestVisibleInChrome(exclude, true);
-        exclude.Click += async (_, _) =>
-        {
-            if (!AddZapretExclusion(target, byDomain, out string error))
-            {
-                ShowConnNote(note, key, $"Не удалось добавить: {error}");
-                return;
-            }
-            if (!ZapretServiceController.IsWinwsRunning())
-            {
-                ShowConnNote(note, key, $"{target} добавлен в исключения. Применится при следующем запуске Zapret.");
-                return;
-            }
-            ShowConnNote(note, key, $"{target} добавлен в исключения. Перезапускаю Zapret, чтобы применить…");
-            bool ok = await RestartZapretForListsAsync();
-            ShowConnNote(note, key, ok
-                ? $"Готово: {target} больше не идёт через Zapret."
-                : $"{target} в исключениях, но Zapret не перезапустился, подробнее в «Журнале работы».");
-        };
+        exclude.Click += async (_, _) => await ChangeZapretExclusionAsync(target, remove,
+            (message, _) => ShowConnNote(note, key, message));
         return exclude;
+    }
+
+    private void ManageZapretExclusions_Click(object sender, RoutedEventArgs e)
+    {
+        ZapretUserExclusion[] entries;
+        try { entries = ZapretUserExclusions.Read(GetZapretDirectoryPath()).ToArray(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowNotification("Исключения Zapret", ex.Message, isError: true);
+            return;
+        }
+        if (entries.Length == 0)
+        {
+            ShowNotification("Исключения Zapret", "Список пользовательских исключений пуст.", isError: false);
+            return;
+        }
+
+        var choice = new System.Windows.Controls.ComboBox
+        {
+            Style = (Style)FindResource("DarkGlassComboBox"),
+            ItemsSource = entries,
+            DisplayMemberPath = nameof(ZapretUserExclusion.Label),
+            SelectedIndex = 0,
+            MaxDropDownHeight = 250,
+        };
+        AutomationProperties.SetName(choice, "Адрес или домен");
+        ShowDialogCard("Исключения Zapret", "Выберите адрес или домен, который нужно вернуть под правила Zapret.",
+            "LucideList", DialogTone.Normal, "Убрать исключение", async () =>
+            {
+                if (choice.SelectedItem is ZapretUserExclusion entry)
+                    await ChangeZapretExclusionAsync(entry, remove: true,
+                        (message, error) => ReportAction(message, error ? "warn" : "info"));
+            }, extra: choice);
     }
 
     private void ShowConnNote(TextBlock note, string key, string text)
@@ -754,39 +801,62 @@ public partial class MainWindow
         note.Visibility = Visibility.Visible;
     }
 
-    private bool AddZapretExclusion(string domain, bool byDomain, out string error)
+    private async Task ChangeZapretExclusionAsync(ZapretUserExclusion entry, bool remove, Action<string, bool> feedback)
     {
-        error = "";
+        if (_connChangingExclusion || IsZapretSwitching)
+        {
+            feedback("Дождитесь завершения операции Zapret.", true);
+            return;
+        }
+        _connChangingExclusion = true;
         try
         {
-            string file = Path.Combine(GetZapretDirectoryPath(), "lists", byDomain ? "list-exclude-user.txt" : "ipset-exclude-user.txt");
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            var lines = File.Exists(file) ? File.ReadAllLines(file).Select(l => l.Trim()).ToList() : [];
-            if (!lines.Contains(domain, StringComparer.OrdinalIgnoreCase))
+            bool changed = ZapretUserExclusions.Change(GetZapretDirectoryPath(), entry, remove);
+            string result = remove ? $"{entry.Value} убран из исключений Zapret." : $"{entry.Value} добавлен в исключения Zapret.";
+            if (!changed)
             {
-                lines.Add(domain);
-                File.WriteAllLines(file, lines.Where(l => l.Length > 0), new UTF8Encoding(false));
+                feedback(remove ? $"{entry.Value} уже убран из исключений." : $"{entry.Value} уже в исключениях.", false);
+                return;
             }
-            ZapretTrafficMatcher.Invalidate();
-            AppendLog($"{domain} добавлен в исключения Zapret ({Path.GetFileName(file)})", "ok");
-            return true;
+            AppendLog(result, "ok");
+            if (!ZapretServiceController.IsWinwsRunning())
+            {
+                feedback(result + " Применится при следующем запуске.", false);
+                return;
+            }
+            feedback(result + " Применяю изменения…", false);
+            bool ok = await RestartZapretForListsAsync();
+            feedback(ok ? result + " Zapret перезапущен."
+                : result + " Запустите Zapret, чтобы применить изменение. Подробности в журнале.", !ok);
         }
         catch (Exception ex)
         {
-            error = ex.Message;
-            AppendLog($"Не удалось добавить {domain} в исключения Zapret: {ex.Message}", "error");
-            return false;
+            string message = $"Не удалось изменить исключение {entry.Value}. {ex.Message}";
+            AppendLog(message, "error");
+            feedback(message, true);
+        }
+        finally
+        {
+            _connChangingExclusion = false;
+            _connSignature = "";
+            if (_connAnalysisActive && !_connSystemMode) RenderConnApp();
         }
     }
 
     private async Task<bool> RestartZapretForListsAsync()
     {
         var cache = ZapretConfigService.LoadCache();
-        if (cache is null || string.IsNullOrEmpty(cache.CurrentConfig) || !ZapretServiceController.IsWinwsRunning()) return true;
-        await ZapretServiceController.StopAsync(keepAutostart: true);
-        bool ok = await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig);
-        AppendLog(ok ? "Zapret перезапущен с обновлёнными исключениями" : ZapretConfigService.LastApplyError ?? "Zapret не перезапустился", ok ? "ok" : "error");
-        return ok;
+        if (cache is null || string.IsNullOrEmpty(cache.CurrentConfig)) return false;
+        BeginZapretOperation(ServiceToggleState.Starting);
+        try
+        {
+            bool ok = await ZapretServiceController.StopAsync(keepAutostart: true) &&
+                      await ZapretConfigService.ApplyConfigAsync(_settings.ZapretPath, cache.CurrentConfig);
+            AppendLog(ok ? "Zapret перезапущен с обновлёнными исключениями" :
+                ZapretConfigService.LastApplyError ?? ZapretServiceController.LastError ?? "Zapret не перезапустился", ok ? "ok" : "error");
+            return ok;
+        }
+        finally { EndZapretOperation(); }
     }
 
     private Grid ConnStep(string iconKey, string title, string detail)

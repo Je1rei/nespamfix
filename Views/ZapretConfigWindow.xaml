@@ -37,6 +37,10 @@
                         <Run Text=" настройка конфига" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}"/>
                     </TextBlock>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource OutlinePillButton}" Content="Экспорт" Margin="0,0,6,0"
+                                ToolTip="Сохранить одну или несколько стратегий" Click="ExportStrategy_Click"/>
+                        <Button x:Name="ImportStrategyBtn" Style="{StaticResource OutlinePillButton}" Content="Импорт" Margin="0,0,10,0"
+                                ToolTip="Проверить и импортировать файлы .nespam" Click="ImportStrategy_Click"/>
                         <Button Style="{StaticResource CaptionButton}" Padding="0" Click="HideButton_Click" ToolTip="Свернуть">
                             <Path Data="{StaticResource CaptionMinimizeIcon}" Stroke="{StaticResource BrushCaptionGlyph}" StrokeThickness="2" Width="12" Height="12" Stretch="None"/>
                         </Button>
@@ -136,8 +140,39 @@
                 </Border>
 
                 <Grid Grid.Row="1" Margin="24,16,24,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
                     <StackPanel x:Name="FilterPills" Orientation="Horizontal" VerticalAlignment="Center"/>
-                    <Button x:Name="SortBtn" Style="{StaticResource OutlinePillButton}" HorizontalAlignment="Right" Click="SortBtn_Click">
+                    <CheckBox x:Name="IncludeSteam" Grid.Column="1" IsChecked="True" Visibility="Collapsed"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" Cursor="Hand"
+                              AutomationProperties.Name="Учитывать проверки Steam" Click="IncludeSteam_Click">
+                        <CheckBox.Template>
+                            <ControlTemplate TargetType="CheckBox">
+                                <StackPanel Orientation="Horizontal" Background="Transparent" Margin="2,6">
+                                    <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" BorderThickness="1"
+                                            BorderBrush="{DynamicResource BrushTextSecondary}">
+                                        <Path x:Name="Mark" Data="{StaticResource LucideCheck}" Stretch="Uniform"
+                                              Width="10" Height="10" StrokeThickness="2" Stroke="{DynamicResource BrushSurface}"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                                    </Border>
+                                    <TextBlock Text="STEAM" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
+                                </StackPanel>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Box" Property="Background" Value="{DynamicResource BrushTextPrimary}"/>
+                                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource BrushTextPrimary}"/>
+                                        <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </CheckBox.Template>
+                    </CheckBox>
+                    <Button Grid.Column="2" x:Name="SortBtn" Style="{StaticResource OutlinePillButton}" HorizontalAlignment="Right" Click="SortBtn_Click">
                         <StackPanel Orientation="Horizontal">
                             <Viewbox Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
                                 <Path Data="{StaticResource LucideArrowUpDown}" Width="24" Height="24" Stroke="{StaticResource BrushTextPrimary}" StrokeThickness="2"
@@ -226,6 +261,8 @@
                         </ScrollViewer>
                     </Border>
                     <Grid Grid.Row="6" Width="336" HorizontalAlignment="Left" Margin="0,12,0,0" Height="28">
+                        <Button x:Name="RemoveLegacyServiceBtn" HorizontalAlignment="Right" Content="Остановить и удалить службу"
+                                Style="{StaticResource PillButton}" Visibility="Collapsed" Click="RemoveLegacyServiceBtn_Click"/>
                         <Button x:Name="SaveTestResultBtn" HorizontalAlignment="Right" MinWidth="112"
                                 Content="Записать результат" Style="{StaticResource PillButton}" Visibility="Hidden"
                                 ToolTip="Конфиг займёт место в списке по итогам этой проверки" Click="SaveTestResultBtn_Click"/>
@@ -252,7 +289,7 @@
                                 Click="PrimaryBtn_Click"
                                 Visibility="Collapsed"/>
                         <Button x:Name="CheckAllLink" Grid.Column="0" HorizontalAlignment="Left"
-                                Style="{StaticResource TextLinkButton}" Visibility="Collapsed" Click="CheckAllLink_Click"
+                                Style="{StaticResource TextLinkButton}" Foreground="{DynamicResource BrushTextPrimary}" Visibility="Collapsed" Click="CheckAllLink_Click"
                                 Content="Проверить все заново"/>
                     </Grid>
                     <ProgressBar x:Name="ApplyConfigProgress"

@@ -228,10 +228,15 @@ public partial class MainWindow
         return DescribeDnsTags(server).Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void LoadDnsServers()
+    private int _dnsListRequest;
+
+    private async void LoadDnsServers()
     {
+        if (HeaderDnsView.Visibility != Visibility.Visible || !_servicesOpen) return;
+        int view = _dnsViewVersion, request = ++_dnsListRequest;
+        var (isDhcp, configured) = await Task.Run(DnsManagerService.GetPhysicalDnsSettings);
+        if (view != _dnsViewVersion || request != _dnsListRequest || !_servicesOpen) return;
         DnsListContainer.Children.Clear();
-        var (isDhcp, configured) = DnsManagerService.GetPhysicalDnsSettings();
         var query = DnsSearchBox.Text.Trim();
         var servers = DnsManagerService.GetAllServers(_settings)
             .Where(x => query.Length == 0 || MatchesDnsQuery(x, query))

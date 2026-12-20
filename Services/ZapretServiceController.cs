@@ -9,26 +9,29 @@ namespace NetFix.Services;
 
 public static class ZapretServiceController
 {
-    public const string SERVICE_NAME = "zapret";
+    public const string SERVICE_NAME = "NespamfixZapret";
+    internal const string LegacyServiceName = "zapret";
     public const int ERROR_SERVICE_ALREADY_RUNNING = 1056;
     public const int ERROR_SERVICE_MARKED_FOR_DELETE = 1072;
+    private const uint FilterInUse = 0x8032000A;
 
     private static readonly string[] WinwsProcessNames = ["winws", "winws2"];
     private static readonly string[] DriverServiceNames = ["WinDivert", "WinDivert14"];
     private static readonly Regex ScStateRegex = new(@"\b(\d)\s+(RUNNING|STOPPED|START_PENDING|STOP_PENDING|PAUSED)\b", RegexOptions.Compiled);
+    private static readonly Regex ScServiceExitRegex = new(@"\b[0-9]+\s+\(0x(?<code>[0-9a-f]+)\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static string? LastError { get; private set; }
 
     static ZapretServiceController() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     public static Process[] GetWinwsProcesses() =>
-        WinwsProcessNames.SelectMany(Process.GetProcessesByName).ToArray();
+        WinwsProcessNames.SelectMany(ForkIdentity.OwnedProcesses).ToArray();
 
     public static bool IsWinwsRunning()
     {
         foreach (var name in WinwsProcessNames)
         {
-            var procs = Process.GetProcessesByName(name);
+            var procs = ForkIdentity.OwnedProcesses(name);
             bool found = procs.Length > 0;
             foreach (var p in procs) p.Dispose();
             if (found) return true;
@@ -48,6 +51,56 @@ public static class ZapretServiceController
             Debug.WriteLine($"ServiceExists({serviceName}) failed: {ex.Message}");
             return false;
         }
+    }
+
+    internal static bool IsOwnServiceRegistered()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{SERVICE_NAME}");
+        if (key?.GetValue("ImagePath") is not string command) return false;
+        string executable = ReadServiceExecutable(command);
+        return Path.IsPathFullyQualified(executable) && ForkIdentity.IsOwnedPath(executable) &&
+               WinwsProcessNames.Contains(Path.GetFileNameWithoutExtension(executable), StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal static SteamMode? RegisteredSteamMode()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{SERVICE_NAME}");
+            if (key?.GetValue("ImagePath") is not string command ||
+                !string.Equals(ReadServiceExecutable(command), Path.Combine(ZapretPaths.RootV2, "bin", "winws2.exe"), StringComparison.OrdinalIgnoreCase))
+                return null;
+            var mode = SteamMode.Off;
+            if (command.Contains("--name=SteamImages ", StringComparison.Ordinal)) mode |= SteamMode.Media;
+            if (command.Contains("--name=SteamCloudDUB ", StringComparison.Ordinal)) mode |= SteamMode.Cloud;
+            return mode;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
+    internal static bool StartsOnBoot()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{SERVICE_NAME}");
+        return key?.GetValue("Start") is 2;
+    }
+
+    internal static string? ReadLegacyZapretCommand()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{LegacyServiceName}");
+        if (key?.GetValue("ImagePath") is not string command) return null;
+        string executable = ReadServiceExecutable(command);
+        return Path.IsPathFullyQualified(executable) &&
+            WinwsProcessNames.Contains(Path.GetFileNameWithoutExtension(executable), StringComparer.OrdinalIgnoreCase) &&
+            Path.GetExtension(executable).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? command : null;
+    }
+
+    private static string ReadServiceExecutable(string command)
+    {
+        var parts = command.TrimStart().Split('"');
+        return parts.Length > 1 && parts[0].Length == 0 ? parts[1] : parts[0].Split(' ', 2)[0];
     }
 
     public static async Task<string?> QueryStateAsync(string serviceName = SERVICE_NAME, CancellationToken ct = default, bool quiet = false)
@@ -109,12 +162,48 @@ public static class ZapretServiceController
         return removed;
     }
 
+    internal static async Task<string?> RemoveLegacyServiceAsync(CancellationToken ct, string? expectedCommand = null)
+    {
+        if (expectedCommand is not null && ReadLegacyZapretCommand() != expectedCommand)
+            return "Регистрация службы изменилась. Проверьте конфликты снова.";
+        const int serviceMissing = 1060;
+        const int cannotAcceptControl = 1061;
+        const int serviceNotActive = 1062;
+        var (stopCode, _) = await RunScAsync($"stop {LegacyServiceName}", ct);
+        if (stopCode == serviceMissing) return null;
+        if (stopCode == ERROR_SERVICE_MARKED_FOR_DELETE) return await WaitForRemovalAsync();
+        if (stopCode is not (0 or cannotAcceptControl or serviceNotActive))
+            return $"Не удалось остановить службу «zapret» (код {stopCode}).";
+
+        var clock = Stopwatch.StartNew();
+        var state = await QueryStateAsync(LegacyServiceName, ct, quiet: true);
+        while (state != "STOPPED" && clock.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            if (!ServiceExists(LegacyServiceName)) return null;
+            await Task.Delay(250, ct);
+            state = await QueryStateAsync(LegacyServiceName, ct, quiet: true);
+        }
+        if (state != "STOPPED") return "Windows не подтвердила остановку службы «zapret».";
+
+        if (expectedCommand is not null && ReadLegacyZapretCommand() != expectedCommand)
+            return "Регистрация службы изменилась. Проверьте конфликты снова.";
+        var (deleteCode, _) = await RunScAsync($"delete {LegacyServiceName}", ct);
+        if (deleteCode == serviceMissing) return null;
+        if (deleteCode is not (0 or ERROR_SERVICE_MARKED_FOR_DELETE))
+            return $"Не удалось удалить службу «zapret» (код {deleteCode}).";
+        return await WaitForRemovalAsync();
+
+        async Task<string?> WaitForRemovalAsync() => await WaitUntilAsync("запись службы zapret удалена",
+            () => !ServiceExists(LegacyServiceName), TimeSpan.FromSeconds(6), ct)
+            ? null : "Служба «zapret» помечена на удаление. Закройте окно «Службы» Windows и повторите проверку.";
+    }
+
     public static async Task UnloadDriversAsync(bool delete, CancellationToken ct = default)
     {
         Log($"UnloadDriversAsync: delete={delete}");
         foreach (var driver in DriverServiceNames)
         {
-            if (!ServiceExists(driver))
+            if (!IsDriverFromZapretFolder(driver))
             {
                 Log($"UnloadDriversAsync: драйвера {driver} нет");
                 continue;
@@ -217,7 +306,7 @@ public static class ZapretServiceController
 
         foreach (var driver in DriverServiceNames)
         {
-            if (!ServiceExists(driver)) continue;
+            if (!IsDriverFromZapretFolder(driver)) continue;
             var state = await QueryStateAsync(driver, ct, quiet: true);
             lines.Add($"Драйвер {driver}: {state ?? "состояние неизвестно"}");
         }
@@ -257,7 +346,7 @@ public static class ZapretServiceController
         Log($"ApplyBootStartAsync: start={BootStartMode()}, winws={IsWinwsRunning()}");
     }
 
-    public static async Task<bool> StartAsync(CancellationToken ct = default)
+    public static async Task<bool> StartAsync(CancellationToken ct = default, bool? bootStart = null)
     {
         LastError = null;
         Log($"StartAsync: начало (serviceExists={ServiceExists()}, winws={IsWinwsRunning()})");
@@ -268,26 +357,56 @@ public static class ZapretServiceController
             return false;
         }
 
-        await RunScAsync($"config {SERVICE_NAME} start= {BootStartMode()}", ct);
-        var (code, output) = await RunScAsync($"start {SERVICE_NAME}", ct);
-
-        bool started = await WaitUntilAsync("winws появился после sc start", IsWinwsRunning, TimeSpan.FromSeconds(8), ct);
-        if (!started)
+        string startMode = bootStart is bool enabled ? enabled ? "auto" : "demand" : BootStartMode();
+        await RunScAsync($"config {SERVICE_NAME} start= {startMode}", ct);
+        const int maxAttempts = 3;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            var state = await QueryStateAsync(ct: ct);
-            LastError = code is 0 or ERROR_SERVICE_ALREADY_RUNNING
-                ? $"Служба zapret не поднялась (состояние: {state ?? "неизвестно"}). Часто это антивирус, блокирующий WinDivert."
-                : $"sc start zapret завершился с кодом {code}. {FirstMeaningfulLine(output)}";
+            var (code, output) = await RunScAsync($"start {SERVICE_NAME}", ct);
+            bool accepted = code is 0 or ERROR_SERVICE_ALREADY_RUNNING;
+            bool appeared = accepted && await WaitUntilAsync("winws появился после sc start", IsWinwsRunning, TimeSpan.FromSeconds(8), ct);
+            if (appeared) await Task.Delay(TimeSpan.FromMilliseconds(1250), ct);
+            var (_, status) = await RunScAsync($"query {SERVICE_NAME}", ct);
+            var state = ScStateRegex.Match(status).Groups[2].Value;
+            if (state == "RUNNING" && IsWinwsRunning())
+            {
+                Log("StartAsync: служба запущена, winws продолжает работать");
+                return true;
+            }
+
+            var exitCode = ScServiceExitRegex.Match(status);
+            uint.TryParse(exitCode.Groups["code"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint serviceError);
+            if (serviceError != FilterInUse && unchecked((uint)code) != FilterInUse)
+            {
+                LastError = serviceError != 0
+                    ? $"Служба Zapret завершилась с кодом 0x{serviceError:X8}."
+                    : accepted ? $"Служба Zapret не поднялась (состояние: {(state.Length == 0 ? "неизвестно" : state)})."
+                        : $"Не удалось запустить службу Zapret (код {code}). {FirstMeaningfulLine(output)}";
+                break;
+            }
+
+            bool foreignDriver = DriverServiceNames.Any(driver => ServiceExists(driver) && !IsDriverFromZapretFolder(driver));
+            if (foreignDriver || attempt == maxAttempts)
+            {
+                LastError = foreignDriver
+                    ? "WinDivert используется другой установкой (0x8032000A). Остановите её и повторите запуск Zapret. Если драйвер остался загружен, перезагрузите Windows."
+                    : "Windows удерживает фильтры WinDivert (0x8032000A). Перезагрузите Windows и повторите запуск Zapret.";
+                break;
+            }
+
+            Log($"Запуск {attempt}: Windows удерживает фильтры WinDivert. Повторяю запуск.");
+            await UnloadDriversIfUnusedAsync(ct);
+            await Task.Delay(TimeSpan.FromMilliseconds(750 * attempt), ct);
         }
-        Log($"StartAsync: итог started={started}{(LastError is null ? "" : $", ошибка: {LastError}")}");
-        return started;
+        Log($"StartAsync: служба не запустилась. {LastError}");
+        return false;
     }
 
     private static void KillWinws()
     {
         foreach (var name in WinwsProcessNames)
         {
-            foreach (var p in Process.GetProcessesByName(name))
+            foreach (var p in ForkIdentity.OwnedProcesses(name))
             {
                 try
                 {
@@ -324,7 +443,7 @@ public static class ZapretServiceController
             var oem = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
             using var proc = Process.Start(new ProcessStartInfo
             {
-                FileName = "sc",
+                FileName = Path.Combine(Environment.SystemDirectory, "sc.exe"),
                 Arguments = args,
                 UseShellExecute = false,
                 CreateNoWindow = true,

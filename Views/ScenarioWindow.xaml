@@ -62,7 +62,7 @@
                     <WrapPanel x:Name="StopFlow" Orientation="Horizontal"/>
 
                     <TextBlock Text="ВКЛЮЧАТЬСЯ САМОЙ" Style="{StaticResource SchemeHeader}" Margin="0,10,0,0"/>
-                    <TextBlock Text="Вы запускаете Discord, а NetFix сам включает обход, если он ещё выключен. Выберите программы, при запуске которых это нужно." Style="{StaticResource SchemeHint}"/>
+                    <TextBlock Text="Вы запускаете Discord, а Nespamfix сам включает обход, если он ещё выключен. Выберите программы, при запуске которых это нужно." Style="{StaticResource SchemeHint}"/>
                     <WrapPanel x:Name="TriggerFlow" Orientation="Horizontal"/>
                 </StackPanel>
             </ScrollViewer>

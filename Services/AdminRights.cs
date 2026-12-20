@@ -5,7 +5,7 @@ namespace NetFix.Services;
 public static class AdminRights
 {
     public const string NotElevatedAdvice =
-        "NetFix запущен без прав администратора. Закройте NetFix и запустите его от имени администратора";
+        "Nespamfix запущен без прав администратора. Закройте Nespamfix и запустите его от имени администратора";
 
     private static readonly Lazy<bool> _isElevated = new(CheckElevated);
 

@@ -9,6 +9,7 @@ public sealed record ZapretMatch(bool Handled, string Reason);
 
 public static class ZapretTrafficMatcher
 {
+    private static readonly HashSet<string> SteamImageDomains = new(SteamRules.Images.Split(','), StringComparer.OrdinalIgnoreCase);
     private static readonly object Sync = new();
     private static readonly TimeSpan ReloadCheckInterval = TimeSpan.FromSeconds(20);
     private static readonly Regex WfTcpRegex = new(@"--wf-tcp=([^\s""]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -43,12 +44,18 @@ public static class ZapretTrafficMatcher
             return new(false, $"порт {remotePort}/{(udp ? "UDP" : "TCP")} стратегия не перехватывает");
 
         bool hasDomain = !string.IsNullOrEmpty(domain);
-        if (hasDomain && MatchesDomain(_excludedDomains, domain))
-            return new(false, $"{domain} в списке исключений Zapret");
 
         IPAddress.TryParse(remoteIp, out var ip);
         if (ip is not null && _excludedIps.Contains(ip))
             return new(false, "адрес в исключениях IPSet");
+
+        var steam = !udp && remotePort == 443 && hasDomain ? SteamRules.GetMode(zapretDir) : SteamMode.Off;
+        if (steam.HasFlag(SteamMode.Media) && MatchesDomain(SteamImageDomains, domain))
+            return new(true, "изображения Steam");
+        if (hasDomain && MatchesDomain(_excludedDomains, domain))
+            return new(false, $"{domain} в списке исключений Zapret");
+        if (steam.HasFlag(SteamMode.Cloud) && domain.Equals(SteamRules.Cloud, StringComparison.OrdinalIgnoreCase))
+            return new(true, "Steam Cloud");
 
         if (hasDomain && MatchesDomain(_domains, domain))
             return new(true, $"домен {domain} есть в списках Zapret");

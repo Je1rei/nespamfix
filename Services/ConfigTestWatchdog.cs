@@ -20,7 +20,7 @@ public sealed class ConfigTestWatchdog : IDisposable
     private bool _configSeen;
 
     public static string LogPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetFix", "config_test.log");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nespamfix", "config_test.log");
 
     public ConfigTestWatchdog(Process process, Regex configLine)
     {

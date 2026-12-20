@@ -170,7 +170,7 @@ public static class ModActivator
                 }
 
                 currentLines.Add("");
-                currentLines.Add("# --- NETFIX HOSTS MODS START ---");
+                currentLines.Add("# --- NESPAMFIX HOSTS MODS START ---");
 
                 foreach (var mod in activeHosts)
                 {
@@ -190,7 +190,7 @@ public static class ModActivator
                     }
                 }
 
-                currentLines.Add("# --- NETFIX HOSTS MODS END ---");
+                currentLines.Add("# --- NESPAMFIX HOSTS MODS END ---");
             }
 
             File.WriteAllLines(hostsPath, currentLines);
@@ -203,8 +203,8 @@ public static class ModActivator
         }
     }
 
-    private const string HostsModsStart = "# --- NETFIX HOSTS MODS START ---";
-    private const string HostsModsEnd = "# --- NETFIX HOSTS MODS END ---";
+    private const string HostsModsStart = "# --- NESPAMFIX HOSTS MODS START ---";
+    private const string HostsModsEnd = "# --- NESPAMFIX HOSTS MODS END ---";
 
     private static void RemoveHostsModBlocks(List<string> lines)
     {
