@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using NetFix.Models;
 using NetFix.Services;
 using NetFix.Services.Vpn;
@@ -48,10 +49,12 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     private static readonly int[] SubscriptionIntervals = [1, 2, 6, 12];
 
     public event EventHandler? CloseRequested;
+    public event EventHandler? PageChanged;
     public Func<bool, CancellationToken, Task<string>>? ApplyKillSwitch { get; set; }
     public Func<CancellationToken, Task<string>>? ReleaseKillSwitch { get; set; }
     public CancellationToken Lifetime { get; set; }
     public bool IsBusy => _busy;
+    internal string CurrentTitle => _page switch { Page.Tunnel => "Туннель", Page.Apps => "Приложения", _ => "Настройки VPN" };
 
     public VpnSettingsPanel() => InitializeComponent();
 
@@ -96,8 +99,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         ProxyRules.Text = string.Join(Environment.NewLine, options.Proxy);
         BlockRules.Text = string.Join(Environment.NewLine, options.Block);
         SplitApps.IsChecked = options.AppMode != VpnAppMode.All;
-        OnlySelected.IsChecked = !_editingDirect;
-        ExceptSelected.IsChecked = _editingDirect;
+        UpdateAppModeSegment(false);
         AppSearch.Clear();
         SetFeedback("");
         ShowPage(Page.General);
@@ -140,7 +142,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     };
 
     private VpnAppMode AppMode => SplitApps.IsChecked != true ? VpnAppMode.All
-        : ExceptSelected.IsChecked == true ? VpnAppMode.ExceptSelected : VpnAppMode.OnlySelected;
+        : _editingDirect ? VpnAppMode.ExceptSelected : VpnAppMode.OnlySelected;
 
     private static string[] Rules(string text) => text.Split(
         ['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -207,10 +209,10 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         Tunnel.Visibility = page == Page.Tunnel ? Visibility.Visible : Visibility.Collapsed;
         Scroll.Visibility = page == Page.Apps ? Visibility.Collapsed : Visibility.Visible;
         Apps.Visibility = page == Page.Apps ? Visibility.Visible : Visibility.Collapsed;
-        PageTitle.Text = page switch { Page.Tunnel => "Туннель", Page.Apps => "Приложения", _ => "Настройки VPN" };
-        AppModeSummary.Text = ModeLabel(AppMode) + "  ›";
+        AppModeSummary.Text = ModeLabel(AppMode);
         RenderProtection();
         Scroll.ScrollToTop();
+        PageChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void UpdateProtection(bool connected, bool armed)
@@ -287,10 +289,11 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         await LoadAppsAsync();
     }
 
-    private void Back_Click(object sender, RoutedEventArgs e)
+    internal bool TryNavigateBack()
     {
-        if (_page == Page.General) GoServers_Click(sender, e);
-        else ShowPage(_page == Page.Apps ? Page.Tunnel : Page.General);
+        if (_page == Page.General) return false;
+        ShowPage(_page == Page.Apps ? Page.Tunnel : Page.General);
+        return true;
     }
 
     private void BuildAppRows()
@@ -398,10 +401,10 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase));
     }
 
-    private void AppMode_Changed(object sender, RoutedEventArgs e)
+    private void AppModeChoice_Click(object sender, RoutedEventArgs e)
     {
-        if (sender != SplitApps) SplitApps.IsChecked = true;
-        bool direct = ExceptSelected.IsChecked == true;
+        SplitApps.IsChecked = true;
+        bool direct = sender == ExceptSelected;
         if (direct != _editingDirect)
         {
             var previous = CaptureSelection();
@@ -411,8 +414,32 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
             BuildAppRows();
             RenderApps();
         }
-        AppModeSummary.Text = ModeLabel(AppMode) + "  ›";
+        UpdateAppModeSegment(true);
+        AppModeSummary.Text = ModeLabel(AppMode);
         RenderProtection();
+    }
+
+    private void AppMode_Changed(object sender, RoutedEventArgs e)
+    {
+        AppModeSummary.Text = ModeLabel(AppMode);
+        RenderProtection();
+    }
+
+    private void AppModeSegment_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateAppModeSegment(false);
+
+    private void UpdateAppModeSegment(bool animate)
+    {
+        if (AppModeSegment is null || AppModeSegmentShift is null) return;
+        double target = _editingDirect ? 0 : AppModeSegment.ActualWidth / 2;
+        double current = AppModeSegmentShift.X;
+        AppModeSegmentShift.BeginAnimation(TranslateTransform.XProperty, null);
+        AppModeSegmentShift.X = current;
+        if (animate)
+            AppModeSegmentShift.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(160)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+        else AppModeSegmentShift.X = target;
+        DirectModeLabel.Foreground = (System.Windows.Media.Brush)FindResource(_editingDirect ? "BrushOnPrimary" : "BrushTextSecondary");
+        VpnModeLabel.Foreground = (System.Windows.Media.Brush)FindResource(_editingDirect ? "BrushTextSecondary" : "BrushOnPrimary");
     }
 
     private void AppSearch_Changed(object sender, RoutedEventArgs e)

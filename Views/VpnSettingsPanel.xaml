@@ -58,45 +58,67 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <Style x:Key="VpnSettingsExpander" TargetType="Expander">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Expander">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <ToggleButton x:Name="HeaderToggle" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                              IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                              Foreground="{TemplateBinding Foreground}" Background="Transparent" BorderThickness="0"
+                                              Cursor="Hand" HorizontalContentAlignment="Stretch">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="HeaderSurface" Background="Transparent" BorderBrush="Transparent"
+                                                    BorderThickness="1" CornerRadius="10" Padding="8,4" MinHeight="40">
+                                            <Grid Background="Transparent">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions>
+                                                <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                  HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                                <Viewbox x:Name="HeaderArrow" Grid.Column="1" Width="19" Height="19" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                         RenderTransformOrigin="0.5,0.5">
+                                                    <Viewbox.RenderTransform><RotateTransform Angle="0"/></Viewbox.RenderTransform>
+                                                    <Path Data="{StaticResource LucideChevronRight}" Width="24" Height="24"
+                                                          Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="2.4"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                </Viewbox>
+                                            </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource Nb_12FFFFFF}"/>
+                                                    <Setter TargetName="HeaderSurface" Property="BorderBrush" Value="{DynamicResource Nb_24FFFFFF}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="HeaderArrow" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                </ToggleButton>
+                                <ContentPresenter x:Name="ExpandSite" Grid.Row="1" ContentSource="Content" Visibility="Collapsed"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsExpanded" Value="True"><Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </UserControl.Resources>
         <Grid Margin="16,14,16,14">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <DockPanel Margin="0,0,0,17">
-                <Button Content="←" DockPanel.Dock="Left" Style="{StaticResource OutlinePillButton}" Click="Back_Click"
-                        AutomationProperties.Name="Назад" Margin="0,0,11,0"/>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="PageTitle" Text="Настройки VPN" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    <Button x:Name="AppsHelp" Style="{StaticResource IconButton}" Margin="5,0,0,0" Focusable="True"
-                            Visibility="{Binding Visibility, ElementName=Apps}" Click="AppsHelp_Click" MouseLeave="AppsHelp_Close" LostKeyboardFocus="AppsHelp_Close" Unloaded="AppsHelp_Close"
-                            AutomationProperties.Name="Как работает выбор приложений" ToolTipService.InitialShowDelay="200"
-                            ToolTipService.ShowDuration="20000" ToolTipService.ShowsToolTipOnKeyboardFocus="True">
-                        <Button.ToolTip>
-                            <ToolTip Style="{StaticResource NfRichToolTip}" MaxWidth="310">
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource NfToolTipTitle}" Text="Как работает выбор группы"/>
-                                    <TextBlock Style="{StaticResource NfToolTipBody}" Text="Переключатель задаёт маршрут для всей группы. Нажмите стрелку, чтобы посмотреть дочерние процессы."/>
-                                    <TextBlock Style="{StaticResource NfToolTipBody}" Margin="0,6,0,0" Text="Помощники из папки приложения получают тот же маршрут после запуска. Общие процессы и программы из других папок добавьте отдельно."/>
-                                </StackPanel>
-                            </ToolTip>
-                        </Button.ToolTip>
-                        <Viewbox Width="17" Height="17">
-                            <Path Data="{StaticResource LucideCircleQuestionMark}" Width="24" Height="24" StrokeThickness="2"
-                                  Stroke="{DynamicResource BrushTextSecondary}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        </Viewbox>
-                    </Button>
-                </StackPanel>
-            </DockPanel>
-            <Border x:Name="DeferredSettingsNotice" Grid.Row="1" Visibility="Collapsed" CornerRadius="10"
+            <Border x:Name="DeferredSettingsNotice" Grid.Row="0" Visibility="Collapsed" CornerRadius="10"
                     Background="{DynamicResource BrushInputBackground}" Padding="10,8" Margin="0,0,0,12">
                 <TextBlock Text="Изменения туннеля, DNS и киллсвитча применятся при следующем подключении VPN."
                            FontSize="12.5" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap"/>
             </Border>
-            <ScrollViewer Grid.Row="2" x:Name="Scroll" Style="{StaticResource GutterScrollViewer}"
+            <ScrollViewer Grid.Row="1" x:Name="Scroll" Style="{StaticResource GutterScrollViewer}"
                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <Grid>
                     <StackPanel x:Name="General">
@@ -104,8 +126,10 @@
                             <Button x:Name="TunnelButton" Style="{StaticResource VpnSettingsRow}"
                                     HorizontalContentAlignment="Stretch" AutomationProperties.Name="Туннель" Click="GoTunnel_Click">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="›" Foreground="{DynamicResource BrushTextSecondary}"
-                                               FontSize="12.5" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    <Viewbox DockPanel.Dock="Right" Width="20" Height="20" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <Path Data="{StaticResource LucideChevronRight}" Width="24" Height="24" Stroke="{DynamicResource BrushTextSecondary}"
+                                              StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Viewbox>
                                     <StackPanel>
                                         <TextBlock Text="Туннель" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
                                         <TextBlock Text="Приложения, маршруты и параметры TUN" Foreground="{DynamicResource BrushTextSecondary}"
@@ -191,6 +215,10 @@
                                 <Button x:Name="AppsButton" Style="{StaticResource VpnSettingsRow}"
                                         HorizontalContentAlignment="Stretch" AutomationProperties.Name="Раздельное туннелирование" Click="GoApps_Click">
                                     <DockPanel>
+                                        <Viewbox DockPanel.Dock="Right" Width="20" Height="20" VerticalAlignment="Center" Margin="8,0,0,0">
+                                            <Path Data="{StaticResource LucideChevronRight}" Width="24" Height="24" Stroke="{DynamicResource BrushTextSecondary}"
+                                                  StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                        </Viewbox>
                                         <TextBlock DockPanel.Dock="Right" x:Name="AppModeSummary" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5"
                                                    VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="110"/>
                                         <StackPanel>
@@ -200,11 +228,11 @@
                                     </DockPanel>
                                 </Button>
                                 <Border BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0">
-                                    <Expander Foreground="{DynamicResource BrushTextPrimary}" Padding="0,10">
+                                    <Expander x:Name="RoutingExpander" Style="{StaticResource VpnSettingsExpander}" Foreground="{DynamicResource BrushTextPrimary}" Padding="0,10">
                                         <Expander.Header>
-                                            <StackPanel>
+                                            <StackPanel HorizontalAlignment="Left">
                                                 <TextBlock Text="Правила маршрутизации" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
-                                                <TextBlock x:Name="RoutingSummary" Foreground="{DynamicResource BrushTextSecondary}" TextTrimming="CharacterEllipsis" MaxWidth="260" FontSize="12"/>
+                                                <TextBlock x:Name="RoutingSummary" HorizontalAlignment="Left" Foreground="{DynamicResource BrushTextSecondary}" TextTrimming="CharacterEllipsis" MaxWidth="260" FontSize="12"/>
                                             </StackPanel>
                                         </Expander.Header>
                                         <StackPanel>
@@ -224,7 +252,7 @@
                                                          TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Данные профиля маршрутизации"/>
                                                 <Button Content="Импортировать" Style="{StaticResource OutlinePillButton}" Click="ImportRouting_Click" HorizontalAlignment="Left" Margin="0,6,0,0"/>
                                             </StackPanel>
-                                            <Expander Header="Свои правила" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,0,8">
+                                            <Expander x:Name="CustomRulesExpander" Header="Свои правила" Style="{StaticResource VpnSettingsExpander}" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,0,8">
                                                 <StackPanel>
                                                     <UniformGrid Columns="1" Margin="0,5,0,9">
                                                 <StackPanel Margin="0,0,8,0"><TextBlock Text="Напрямую" Margin="0,0,0,4"/><TextBox x:Name="DirectRules" Style="{StaticResource NfTextBox}" Height="94" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Правила напрямую"/></StackPanel>
@@ -265,7 +293,7 @@
                     </StackPanel>
                 </Grid>
             </ScrollViewer>
-            <Grid x:Name="Apps" Grid.Row="2" Visibility="Collapsed">
+            <Grid x:Name="Apps" Grid.Row="1" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -276,21 +304,47 @@
                                 <CheckBox x:Name="SplitApps" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitchRow}" Click="AppMode_Changed"
                                           AutomationProperties.Name="Раздельное туннелирование"/>
                                 <StackPanel>
-                                    <TextBlock Text="Раздельное туннелирование" FontWeight="SemiBold"/>
+                                    <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Раздельное туннелирование" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <Button x:Name="AppsHelp" Style="{StaticResource IconButton}" Margin="5,0,0,0" Focusable="True"
+                                            Click="AppsHelp_Click" MouseLeave="AppsHelp_Close" LostKeyboardFocus="AppsHelp_Close" Unloaded="AppsHelp_Close"
+                                            AutomationProperties.Name="Как работает выбор приложений" ToolTipService.InitialShowDelay="200"
+                                            ToolTipService.ShowDuration="20000" ToolTipService.ShowsToolTipOnKeyboardFocus="True">
+                                        <Button.ToolTip>
+                                            <ToolTip Style="{StaticResource NfRichToolTip}" MaxWidth="310">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource NfToolTipTitle}" Text="Как работает выбор группы"/>
+                                                    <TextBlock Style="{StaticResource NfToolTipBody}" Text="Переключатель задаёт маршрут для всей группы. Нажмите стрелку, чтобы посмотреть дочерние процессы."/>
+                                                    <TextBlock Style="{StaticResource NfToolTipBody}" Margin="0,6,0,0" Text="Помощники из папки приложения получают тот же маршрут после запуска. Общие процессы и программы из других папок добавьте отдельно."/>
+                                                </StackPanel>
+                                            </ToolTip>
+                                        </Button.ToolTip>
+                                        <Viewbox Width="17" Height="17"><Path Data="{StaticResource LucideCircleQuestionMark}" Width="24" Height="24"
+                                            StrokeThickness="2" Stroke="{DynamicResource BrushTextSecondary}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Viewbox>
+                                    </Button>
+                                    </StackPanel>
                                     <TextBlock Text="Когда выключено, все приложения идут через VPN." Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" Margin="0,3,0,0"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
-                        <UniformGrid Columns="2" Margin="0,8,0,8">
-                            <RadioButton x:Name="ExceptSelected" Style="{StaticResource VpnModeChoice}" GroupName="TunnelMode" Margin="0,0,4,0"
-                                         ToolTip="Отмеченные приложения подключаются напрямую. Все остальные идут через VPN." Click="AppMode_Changed">
-                                <TextBlock Text="Напрямую" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            </RadioButton>
-                            <RadioButton x:Name="OnlySelected" Style="{StaticResource VpnModeChoice}" GroupName="TunnelMode" Margin="4,0,0,0"
-                                         ToolTip="Только отмеченные приложения идут через VPN. Остальные подключаются напрямую." Click="AppMode_Changed">
-                                <TextBlock Text="Через VPN" Foreground="{DynamicResource BrushTextPrimary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            </RadioButton>
-                        </UniformGrid>
+                        <Border Background="{DynamicResource Nb_FF161616}" BorderBrush="{DynamicResource Nb_14FFFFFF}"
+                                BorderThickness="1" CornerRadius="19" Padding="3" Height="42" Margin="0,8,0,8">
+                            <Grid x:Name="AppModeSegment" SizeChanged="AppModeSegment_SizeChanged">
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <Border x:Name="AppModeSegmentThumb" Grid.Column="0" Background="{DynamicResource BrushPrimaryFill}"
+                                        CornerRadius="16" IsHitTestVisible="False">
+                                    <Border.RenderTransform><TranslateTransform x:Name="AppModeSegmentShift"/></Border.RenderTransform>
+                                </Border>
+                                <Button x:Name="ExceptSelected" Grid.Column="0" Style="{StaticResource SegmentOption}" Click="AppModeChoice_Click"
+                                        ToolTip="Отмеченные приложения подключаются напрямую. Все остальные идут через VPN.">
+                                    <TextBlock x:Name="DirectModeLabel" Text="Напрямую" FontWeight="SemiBold"/>
+                                </Button>
+                                <Button x:Name="OnlySelected" Grid.Column="1" Style="{StaticResource SegmentOption}" Click="AppModeChoice_Click"
+                                        ToolTip="Только отмеченные приложения идут через VPN. Остальные подключаются напрямую.">
+                                    <TextBlock x:Name="VpnModeLabel" Text="Через VPN" FontWeight="SemiBold"/>
+                                </Button>
+                            </Grid>
+                        </Border>
                         <TextBox x:Name="AppSearch" Style="{StaticResource NfTextBox}" Height="40" Tag="Найти приложение или .exe" AutomationProperties.Name="Найти приложение" TextChanged="AppSearch_Changed"/>
                         <DockPanel Margin="0,10,0,8">
                             <Button Content="+ Добавить .exe" DockPanel.Dock="Right" Style="{StaticResource OutlinePillButton}" Click="BrowseApp_Click" Margin="6,0,0,0"/>
@@ -365,7 +419,7 @@
                     </DockPanel>
                 </Border>
             </Grid>
-            <DockPanel Grid.Row="3" Margin="0,12,4,0">
+            <DockPanel Grid.Row="2" Margin="0,12,4,0">
                 <Button x:Name="DoneButton" DockPanel.Dock="Right" Content="Готово" Style="{StaticResource OutlinePillButton}"
                         Background="{DynamicResource BrushSurfaceHover}" Click="Done_Click" Margin="12,0,0,0"/>
                 <TextBlock x:Name="Feedback" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>

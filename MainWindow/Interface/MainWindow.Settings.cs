@@ -44,7 +44,7 @@ public partial class MainWindow
         }
         else StopDonateHeartbeat();
 
-        SlideSidePanel(SettingsPanel, SettingsTrans, SettingsBackdrop, open, "Настройки", () =>
+        SlideSidePanel(SettingsPanelHost, SettingsTrans, SettingsBackdrop, open, "Настройки", () =>
         {
             if (_settingsOpen != open) return;
             if (!open) FinishSettingsClose();
@@ -60,9 +60,9 @@ public partial class MainWindow
     {
         SettingsLayer.Visibility = Visibility.Collapsed;
         UpdateHomeBackgroundPause();
-        SettingsPanel.CacheMode = null;
+        SettingsPanelHost.CacheMode = null;
         SettingsTrans.BeginAnimation(TranslateTransform.XProperty, null);
-        SettingsTrans.X = ServicesPanelWidth;
+        SettingsTrans.X = SettingsPanelHost.Width;
         SettingsBackdrop.BeginAnimation(OpacityProperty, null);
         SettingsBackdrop.Opacity = 0;
         StopDonateHeartbeat();
@@ -71,6 +71,44 @@ public partial class MainWindow
         AnimateExpander(AboutMorePanel, false, animate: false);
         AboutMoreChevronTurn.BeginAnimation(RotateTransform.AngleProperty, null);
         AboutMoreChevronTurn.Angle = 0;
+    }
+
+    private void SettingsNav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out var index)) return;
+        var sections = new FrameworkElement[]
+        {
+            SettingsSectionServices, SettingsSectionStartup, SettingsSectionAppearance,
+            SettingsSectionInterface, SettingsSectionData, SettingsSectionAbout
+        };
+        if (index < 0 || index >= sections.Length) return;
+        var section = sections[index];
+        var offset = section.TransformToAncestor(SettingsScroll).Transform(new System.Windows.Point(0, 0)).Y
+                     + SettingsScroll.VerticalOffset - 10;
+        SettingsScroll.ScrollToVerticalOffset(Math.Max(0, offset));
+        UpdateSettingsNavIndicator(index);
+    }
+
+    private void SettingsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange == 0) return;
+        var sections = new FrameworkElement[]
+        {
+            SettingsSectionServices, SettingsSectionStartup, SettingsSectionAppearance,
+            SettingsSectionInterface, SettingsSectionData, SettingsSectionAbout
+        };
+        var active = 0;
+        for (var i = 1; i < sections.Length; i++)
+        {
+            if (sections[i].TransformToAncestor(SettingsScroll).Transform(new System.Windows.Point(0, 0)).Y <= 56)
+                active = i;
+        }
+        UpdateSettingsNavIndicator(active);
+    }
+
+    private void UpdateSettingsNavIndicator(int index)
+    {
+        SettingsNavIndicator.Margin = new Thickness(0, 13 + index * 38, 0, 0);
     }
 
     private void UpdateFixModeVisual(FixMode mode)

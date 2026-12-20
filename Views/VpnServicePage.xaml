@@ -187,8 +187,8 @@
                                                             <ControlTemplate TargetType="ToggleButton">
                                                                 <Border x:Name="Bg" Background="Transparent" CornerRadius="10" Padding="3,5">
                                                                     <Grid>
-                                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="23"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                                                        <Viewbox x:Name="GroupArrow" Width="13" Height="13" HorizontalAlignment="Left"
+                                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                                        <Viewbox x:Name="GroupArrow" Width="18" Height="18" HorizontalAlignment="Left"
                                                                                  VerticalAlignment="Center" RenderTransformOrigin=".5,.5">
                                                                             <Path Data="{StaticResource LucideChevronRight}" Style="{StaticResource VpnIcon}"/>
                                                                         </Viewbox>

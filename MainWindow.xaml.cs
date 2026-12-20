@@ -785,6 +785,7 @@ public partial class MainWindow : Window
 
     private void ResetServicesPanelViews()
     {
+        ResetVpnPanelExpansion();
         ServicesPanel.Width = ServicesPanelWidth;
         _vpnPageOpen = false;
         MainServicesView.Visibility = Visibility.Visible;
@@ -7088,6 +7089,7 @@ public partial class MainWindow : Window
         Grid? labels = thumb == SteamSegmentThumb ? SteamSegmentLabels
             : thumb == GfSegmentThumb ? GfSegmentLabels
             : thumb == ConnModeThumb ? ConnModeLabels
+            : thumb == HomeLayoutThumb ? HomeLayoutLabels
             : thumb == FixModeSegmentThumb ? FixModeSegmentLabels
             : thumb == JournalSegmentThumb ? null
             : thumb == YoutubeWsThumb ? YoutubeWsLabels

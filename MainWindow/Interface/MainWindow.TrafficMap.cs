@@ -20,6 +20,27 @@ public partial class MainWindow
     private sealed record MapGroup(Country Country, int Count, string Details, int Direct = 0, int Vpn = 0, int Unknown = 0, bool DirectMoving = false, bool VpnMoving = false, bool UnknownMoving = false);
     private sealed record MapSample(MapGroup[] Groups, Country? Server);
     private Country? _mapServer;
+    private string? _mapLabel;
+    private string? _profileCountry;
+    private Country? _peerCountry;
+
+    private void UpdateMapServerLabel(string label)
+    {
+        if (_mapLabel == label) return;
+        _mapLabel = label;
+        var display = Views.VpnServerLabel.ForMap(label);
+        MapServerName.Text = display.Name;
+        _profileCountry = display.Code;
+        _peerCountry = null;
+        UpdateMapFlag();
+    }
+
+    private void UpdateMapFlag()
+    {
+        var code = _profileCountry ?? _peerCountry?.Code;
+        MapServerFlag.Source = code == null ? null : Views.VpnServerLabel.Read(code).Flag;
+        MapServerFlag.Visibility = MapServerFlag.Source == null ? Visibility.Collapsed : Visibility.Visible;
+    }
     private readonly HomeTrafficTracker _mapTraffic = new();
     private readonly HomeRelayTracker _mapRelay = new();
     private int _mapSampleNumber;
@@ -136,8 +157,13 @@ public partial class MainWindow
             bool measureTraffic = !_settings.MaxPerformance;
             var sample = await Task.Run(() => ReadHomeMap(generation, measureTraffic));
             if (generation != _mapGeneration) return;
-            bool changedServer = _mapServer != sample.Server;
-            _mapServer = sample.Server;
+            var server = sample.Server;
+            if (server != null && _profileCountry != null)
+                server = HomeCountryIndex.Shared.Value.ByCode(_profileCountry) ?? server;
+            bool changedServer = _mapServer != server || _peerCountry != sample.Server;
+            _mapServer = server;
+            _peerCountry = sample.Server;
+            if (changedServer) UpdateMapFlag();
             ShowMap(sample.Groups, changedServer);
         }
         catch (Exception ex) when (ex is System.IO.IOException or System.ComponentModel.Win32Exception or System.IO.InvalidDataException)
@@ -215,7 +241,9 @@ public partial class MainWindow
         {
             Canvas.SetLeft(MapServer, peer.X - 10);
             Canvas.SetTop(MapServer, peer.Y - 10);
-            MapServer.ToolTip = $"VPN-сервер · {_mapServer!.Name} (страна по IP)";
+            MapServer.ToolTip = _peerCountry != null && _peerCountry != _mapServer
+                ? $"По профилю: {_mapServer!.Name}\nВходной узел по IP: {_peerCountry.Name}"
+                : $"VPN-сервер · {_mapServer!.Name}";
         }
         foreach (var group in groups.Reverse())
         {
@@ -290,15 +318,15 @@ public partial class MainWindow
         if (selected == null) _selectedCountry = null;
         MapSummary.Text = selected != null
             ? $"{selected.Country.Name} · TCP: {selected.Count} · {selected.Details.Split('\n')[0]}"
-            : _groupsOnMap.Length == 0 ? "Нет внешних TCP-соединений с известной страной"
-            : _mapServer == null && _groupsOnMap.Any(g => g.Vpn > 0) ? "Страна VPN-сервера не подтверждена"
-            : $"Соединений TCP на карте: {_groupsOnMap.Sum(g => g.Count)}   ·   Стран: {_groupsOnMap.Length}";
-        MapSummary.ToolTip = selected?.Details ?? "Страна определена приблизительно по IP. Видимый адрес может принадлежать прокси или VPN. Зелёный — напрямую, голубой — VPN, жёлтый — выход не подтверждён. VPN-линии показаны через подтверждённый сервер, если известна его страна.";
+            : string.Empty;
+        MapSummary.ToolTip = selected?.Details;
     }
 
     private void HomeLayout_Click(object sender, RoutedEventArgs e)
     {
-        _settings.ClassicHomeLayout = ClassicLayoutChoice.IsChecked == true;
+        if (sender is not Button choice) return;
+        HideSegmentHover(choice);
+        _settings.ClassicHomeLayout = choice == ClassicLayoutChoice;
         SettingsService.Save(_settings);
         ApplyHomeLayout();
         UpdateHomeBackgroundPause();
@@ -307,7 +335,8 @@ public partial class MainWindow
     private void ApplyHomeLayout()
     {
         bool map = !_settings.ClassicHomeLayout;
-        ClassicLayoutChoice.IsChecked = !map;
+        MoveSegmentThumb(HomeLayoutThumb, HomeLayoutShift, map ? 1 : 0);
+        ClassicHomeOptions.Visibility = map ? Visibility.Collapsed : Visibility.Visible;
         LocationOptions.Visibility = map ? Visibility.Visible : Visibility.Collapsed;
         ClassicHome.Visibility = map ? Visibility.Collapsed : Visibility.Visible;
         TrafficHome.Visibility = map ? Visibility.Visible : Visibility.Collapsed;

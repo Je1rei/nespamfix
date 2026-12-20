@@ -102,7 +102,7 @@ public partial class MainWindow
         if (VpnDetails.IsBusy) return;
         if (VpnDetails.InSettings)
         {
-            await VpnDetails.CloseSettingsAsync();
+            await VpnDetails.NavigateSettingsBackAsync();
             return;
         }
 
@@ -285,6 +285,12 @@ public partial class MainWindow
         await ToggleVpnAsync();
     }
 
+    private void ResetVpnPanelExpansion()
+    {
+        VpnPanelExpansion.BeginAnimation(TranslateTransform.XProperty, null);
+        VpnPanelExpansion.X = 0;
+    }
+
     private void VpnDetails_StateChanged(object? sender, EventArgs e)
     {
         if (sender is not VpnServicePage page || VpnServiceToggle is null) return;
@@ -292,6 +298,7 @@ public partial class MainWindow
         double panelWidth = page.InSettings ? VpnSettingsPanelWidth : ServicesPanelWidth;
         if (_servicesOpen && _vpnPageOpen && ServicesPanel.Width != panelWidth)
         {
+            ResetVpnPanelExpansion();
             ServicesPanel.Width = panelWidth;
             VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
             VpnViewTrans.X = 0;
@@ -302,7 +309,9 @@ public partial class MainWindow
                 MainViewTrans.X = -ServicesPanelWidth;
                 if (SystemParameters.ClientAreaAnimation)
                 {
-                    VpnViewTrans.X = panelWidth;
+                    // Keep the panel edge at its old position while WPF lays out the wider view.
+                    VpnPanelExpansion.X = panelWidth - ServicesPanelWidth;
+                    VpnViewTrans.X = ServicesPanelWidth;
                     // Allow layout at the final width before starting the animation clock.
                     Dispatcher.InvokeAsync(() =>
                     {
@@ -315,6 +324,11 @@ public partial class MainWindow
                             VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
                         };
                         StartSlideProbe("Настройки VPN: открытие", () => VpnViewTrans.X, slide.Duration.TimeSpan);
+                        var expand = CreateServicesViewSlide(0);
+                        expand.From = VpnPanelExpansion.X;
+                        expand.FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop;
+                        VpnPanelExpansion.X = 0;
+                        VpnPanelExpansion.BeginAnimation(TranslateTransform.XProperty, expand);
                         VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, slide);
                     }, DispatcherPriority.Loaded);
                 }
@@ -324,6 +338,7 @@ public partial class MainWindow
         VpnSelectedServer.Text = page.ServiceServer;
         VpnSelectedServer.ToolTip = page.ServiceServerHint;
         HomeVpnServerName.Text = page.ServiceServer;
+        UpdateMapServerLabel(page.MapServerLabel);
         HomeVpnServerButton.ToolTip = page.ServiceServerHint;
         VpnServiceToggle.Tag = page.WantsConnection ? "On" : "Off";
         VpnServiceToggle.IsEnabled = _settings.EnableVpn && page.CanToggleConnection;
@@ -356,7 +371,7 @@ public partial class MainWindow
             : page.IsArmed ? "BrushWarning" : "Nb_FFA1A1AA");
         ShowServiceGlow(VpnServiceGlow, page.IsConnected, needsUpdate: false);
         VpnServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
-        VpnPageTitle.Text = page.InSettings ? "Настройки VPN" : "VPN";
+        VpnPageTitle.Text = page.InSettings ? page.SettingsTitle : "VPN";
         UpdateServicesCard();
         var state = (Connected: page.IsConnected, TrafficBlocked: !page.IsConnected && page.IsArmed);
         UpdateSpeedTestRoute(page);

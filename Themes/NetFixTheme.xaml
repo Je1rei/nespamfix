@@ -1635,7 +1635,7 @@
                 <ControlTemplate TargetType="ToggleButton">
                     <Border x:Name="HitArea" CornerRadius="7" Background="{TemplateBinding Background}"
                             BorderThickness="1" BorderBrush="Transparent">
-                        <Viewbox Width="16" Height="16">
+                        <Viewbox Width="19" Height="19">
                             <Path x:Name="Chevron" Data="{StaticResource LucideChevronRight}" Width="24" Height="24"
                                   Stroke="{TemplateBinding Foreground}" StrokeThickness="2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>

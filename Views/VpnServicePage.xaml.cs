@@ -121,7 +121,9 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     public bool SplitTunnelingEnabled =>
         (IsConnected ? _runtime.ConnectedAppMode ?? _settings.AppMode : _settings.AppMode) != VpnAppMode.All;
     public bool InSettings => SettingsPage.Visibility == Visibility.Visible;
+    public string SettingsTitle => SettingsPage.CurrentTitle;
     public string ServiceStatus { get; private set; } = "Выключен";
+    internal string MapServerLabel { get; private set; } = "не выбран";
     public string ServiceServer { get; private set; } = "не выбран";
     public string ServiceServerHint { get; private set; } = "не выбран";
     public string Notice => Feedback.Text;
@@ -131,6 +133,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     {
         InitializeComponent();
         SettingsPage.Lifetime = _lifetime.Token;
+        SettingsPage.PageChanged += (_, _) => StateChanged?.Invoke(this, EventArgs.Empty);
         SettingsPage.ApplyKillSwitch = ApplyKillSwitchAsync;
         SettingsPage.ReleaseKillSwitch = ReleaseKillSwitchAsync;
         _subscriptionTimer.Tick += async (_, _) => await AutoRefreshAsync();
@@ -218,7 +221,9 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         var connectedServer = connected ? _runtime.ConnectedServer : null;
         var nextServer = _settings.ActiveServer;
         bool serverPending = connectedServer is not null && nextServer != connectedServer;
-        ServiceServer = ServerName(connectedServer ?? nextServer);
+        var currentServer = connectedServer ?? nextServer;
+        ServiceServer = ServerName(currentServer);
+        MapServerLabel = currentServer.Length == 0 ? ServiceServer : VpnProfiles.DisplayName(currentServer);
         ServiceServerHint = serverPending
             ? $"Сейчас подключён: {ServiceServer}\nПосле переподключения: {ServerName(nextServer)}"
             : ServiceServer;
@@ -376,6 +381,12 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         if (!SaveSettings()) return;
         ResetPage();
         await RefreshProtectionAsync();
+    }
+
+    public async Task NavigateSettingsBackAsync()
+    {
+        if (!InSettings) return;
+        if (!SettingsPage.TryNavigateBack()) await CloseSettingsAsync();
     }
 
     private void Search_Changed(object sender, TextChangedEventArgs e) => RefreshServers();

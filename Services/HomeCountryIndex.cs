@@ -35,6 +35,9 @@ internal sealed class HomeCountryIndex
         gzip.ReadExactly(_v6);
     }
 
+    internal Country? ByCode(string code) =>
+        Array.Find(_countries, country => country?.Code == code);
+
     internal Country? Lookup(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
