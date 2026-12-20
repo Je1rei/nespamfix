@@ -1270,7 +1270,8 @@ public static class ConnectionAnalysisService
 
     #region Win32 IP Helper P/Invoke
 
-    internal record RawSocketInfo(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress, int RemotePort, string State, int ProcessId, ulong BytesIn = 0, ulong BytesOut = 0);
+    internal record RawSocketInfo(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress, int RemotePort, string State, int ProcessId, ulong BytesIn = 0, ulong BytesOut = 0)
+    { public bool TrafficMeasured { get; init; } }
 
     internal static ILookup<(string Address, int Port), (string Adapter, string State)> ReadTcpEgress(int pid)
     {
@@ -1305,6 +1306,29 @@ public static class ConnectionAnalysisService
         return result;
     }
 
+    internal static VpnEgress HomeSocketEgress(RawSocketInfo socket, List<NetworkAdapterInfo> adapters,
+        Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> observed, string executable, string processName)
+    {
+        if (TryObservedExit(socket, observed) is { } exit) return exit;
+        if (!IPAddress.TryParse(socket.LocalAddress, out var address)) return VpnEgress.Unknown;
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        var adapter = adapters.FirstOrDefault(a => a.Addresses.Contains(address));
+        if (adapter is null || adapter.IsVpn || VpnRuntime.IsOwnAdapter(adapter.Name))
+            return VpnEgress.Unknown;
+        if (VpnRuntime.Instance.IsConnected && (string.IsNullOrEmpty(processName) ||
+            VpnRuntime.Instance.ExpectsRelayRoute(executable, processName)))
+            return VpnEgress.Unknown;
+        return VpnEgress.Direct;
+    }
+    internal static List<RawSocketInfo> HomeTcpConnections(bool measureTraffic = false, int relayPort = 0, int relayPid = 0, int sampleNumber = 0)
+    {
+        var sockets = new List<RawSocketInfo>();
+        GetTcpConnections(AF_INET, null, sockets, passive: true, homeTrafficBudget: measureTraffic ? 256 : 0, relayPort: relayPort, relayPid: relayPid, homeOffset: sampleNumber / 2 * 256);
+        if (System.Net.Sockets.Socket.OSSupportsIPv6)
+            GetTcpConnections(AF_INET6, null, sockets, passive: true, homeTrafficBudget: measureTraffic ? 256 : 0, relayPort: relayPort, relayPid: relayPid, homeOffset: sampleNumber / 2 * 256);
+        return sockets;
+    }
+
     internal static List<RawSocketInfo> GameSockets(HashSet<int> pids)
     {
         var sockets = new List<RawSocketInfo>();
@@ -1318,7 +1342,7 @@ public static class ConnectionAnalysisService
         return sockets;
     }
 
-    private static void GetTcpConnections(uint af, HashSet<int>? targetPids, List<RawSocketInfo> result, bool passive = false)
+    private static void GetTcpConnections(uint af, HashSet<int>? targetPids, List<RawSocketInfo> result, bool passive = false, int homeTrafficBudget = 0, int relayPort = 0, int relayPid = 0, int homeOffset = 0)
     {
         int size = 0;
         uint status = GetExtendedTcpTable(IntPtr.Zero, ref size, true, af, TCP_TABLE_CLASS.TCP_TABLE_OWNER_PID_ALL, 0);
@@ -1329,6 +1353,11 @@ public static class ConnectionAnalysisService
         try
         {
             status = GetExtendedTcpTable(buffer, ref size, true, af, TCP_TABLE_CLASS.TCP_TABLE_OWNER_PID_ALL, 0);
+            for (int attempt = 0; passive && status == 122 && size > 0 && attempt < 2; attempt++)
+            {
+                buffer = Marshal.ReAllocHGlobal(buffer, (IntPtr)size);
+                status = GetExtendedTcpTable(buffer, ref size, true, af, TCP_TABLE_CLASS.TCP_TABLE_OWNER_PID_ALL, 0);
+            }
             if (status != 0 && passive) throw new IOException("Не удалось прочитать TCP-соединения.");
             if (status != 0) return;
 
@@ -1340,6 +1369,7 @@ public static class ConnectionAnalysisService
                 int rowSize = Marshal.SizeOf<MIB_TCPROW_OWNER_PID>();
                 for (int i = 0; i < numEntries; i++)
                 {
+                    if (homeOffset > 0) rowPtr = IntPtr.Add(buffer, 4 + ((i + homeOffset) % numEntries) * rowSize);
                     var row = Marshal.PtrToStructure<MIB_TCPROW_OWNER_PID>(rowPtr);
                     int pid = (int)row.dwOwningPid;
                     if (targetPids == null || targetPids.Contains(pid))
@@ -1350,9 +1380,15 @@ public static class ConnectionAnalysisService
                         int remotePort = (ushort)IPAddress.NetworkToHostOrder((short)row.dwRemotePort);
                         string state = GetTcpStateString(row.dwState);
 
-                        var (bytesIn, bytesOut) = passive ? (0UL, 0UL) : QueryTcpStats(ref row);
+                        bool measured = false;
+                        bool measure = !passive || homeTrafficBudget > 0 && CanReadTcpStats &&
+                            state == "ESTABLISHED" && IPAddress.TryParse(remoteIp, out var peer) &&
+                            (HomeCountryIndex.Shared.Value.Lookup(peer) != null ||
+                            relayPort > 0 && pid == relayPid && localPort == relayPort && IPAddress.IsLoopback(peer));
+                        if (measure && passive) homeTrafficBudget--;
+                        var (bytesIn, bytesOut) = measure ? QueryTcpStats(ref row, out measured) : (0UL, 0UL);
 
-                        result.Add(new RawSocketInfo("TCP", localIp, localPort, remoteIp, remotePort, state, pid, bytesIn, bytesOut));
+                        result.Add(new RawSocketInfo("TCP", localIp, localPort, remoteIp, remotePort, state, pid, bytesIn, bytesOut) { TrafficMeasured = measured });
                     }
                     rowPtr = IntPtr.Add(rowPtr, rowSize);
                 }
@@ -1362,6 +1398,7 @@ public static class ConnectionAnalysisService
                 int rowSize = Marshal.SizeOf<MIB_TCP6ROW_OWNER_PID>();
                 for (int i = 0; i < numEntries; i++)
                 {
+                    if (homeOffset > 0) rowPtr = IntPtr.Add(buffer, 4 + ((i + homeOffset) % numEntries) * rowSize);
                     var row = Marshal.PtrToStructure<MIB_TCP6ROW_OWNER_PID>(rowPtr);
                     int pid = (int)row.dwOwningPid;
                     if (targetPids == null || targetPids.Contains(pid))
@@ -1372,9 +1409,15 @@ public static class ConnectionAnalysisService
                         int remotePort = (ushort)IPAddress.NetworkToHostOrder((short)row.dwRemotePort);
                         string state = GetTcpStateString(row.dwState);
 
-                        var (bytesIn, bytesOut) = passive ? (0UL, 0UL) : QueryTcp6Stats(ref row);
+                        bool measured = false;
+                        bool measure = !passive || homeTrafficBudget > 0 && CanReadTcpStats &&
+                            state == "ESTABLISHED" && IPAddress.TryParse(remoteIp, out var peer) &&
+                            (HomeCountryIndex.Shared.Value.Lookup(peer) != null ||
+                            relayPort > 0 && pid == relayPid && localPort == relayPort && IPAddress.IsLoopback(peer));
+                        if (measure && passive) homeTrafficBudget--;
+                        var (bytesIn, bytesOut) = measure ? QueryTcp6Stats(ref row, out measured) : (0UL, 0UL);
 
-                        result.Add(new RawSocketInfo("TCPv6", localIp, localPort, remoteIp, remotePort, state, pid, bytesIn, bytesOut));
+                        result.Add(new RawSocketInfo("TCPv6", localIp, localPort, remoteIp, remotePort, state, pid, bytesIn, bytesOut) { TrafficMeasured = measured });
                     }
                     rowPtr = IntPtr.Add(rowPtr, rowSize);
                 }
@@ -1392,8 +1435,9 @@ public static class ConnectionAnalysisService
         new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
             .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
 
-    private static (ulong BytesIn, ulong BytesOut) QueryTcpStats(ref MIB_TCPROW_OWNER_PID ownerRow)
+    private static (ulong BytesIn, ulong BytesOut) QueryTcpStats(ref MIB_TCPROW_OWNER_PID ownerRow, out bool measured)
     {
+        measured = false;
         if (!CanReadTcpStats) return (0, 0);
         var row = new MIB_TCPROW
         {
@@ -1439,6 +1483,7 @@ public static class ConnectionAnalysisService
                 var rod = Marshal.PtrToStructure<TCP_ESTATS_DATA_ROD_v0>(rodPtr);
                 if (rod.DataBytesIn < MaxPlausibleConnectionBytes && rod.DataBytesOut < MaxPlausibleConnectionBytes)
                 {
+                    measured = true;
                     return (rod.DataBytesIn, rod.DataBytesOut);
                 }
             }
@@ -1452,8 +1497,9 @@ public static class ConnectionAnalysisService
         return (0, 0);
     }
 
-    private static (ulong BytesIn, ulong BytesOut) QueryTcp6Stats(ref MIB_TCP6ROW_OWNER_PID ownerRow)
+    private static (ulong BytesIn, ulong BytesOut) QueryTcp6Stats(ref MIB_TCP6ROW_OWNER_PID ownerRow, out bool measured)
     {
+        measured = false;
         if (!CanReadTcpStats) return (0, 0);
         var row = new MIB_TCP6ROW
         {
@@ -1501,6 +1547,7 @@ public static class ConnectionAnalysisService
                 var rod = Marshal.PtrToStructure<TCP_ESTATS_DATA_ROD_v0>(rodPtr);
                 if (rod.DataBytesIn < MaxPlausibleConnectionBytes && rod.DataBytesOut < MaxPlausibleConnectionBytes)
                 {
+                    measured = true;
                     return (rod.DataBytesIn, rod.DataBytesOut);
                 }
             }

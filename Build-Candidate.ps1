@@ -47,7 +47,7 @@ foreach ($file in $driverFiles.Keys) {
     }
 }
 $relayFiles = @{
-    'ProxyBridgeCore.dll' = '0e94dd60c1eab81f37c8f571e31b7d410de0187b5d053b78844c17e0bb68f2e3'
+    'ProxyBridgeCore.dll' = '8c32768dbfa2b89f13f36e038205617d11eea81d871351987a7f0c35c7d63465'
     'WinDivert.dll' = 'c1e060ee19444a259b2162f8af0f3fe8c4428a1c6f694dce20de194ac8d7d9a2'
     'WinDivert64.sys' = '8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2'
 }

@@ -98,17 +98,40 @@ public static class UpdateService
         using var downloadTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         downloadTimeout.CancelAfter(TimeSpan.FromMinutes(10));
         using var downloadClient = CreateClient(TimeSpan.FromMinutes(10));
-        ServiceDebugLog.Write("update", $"Получен архив {asset.Name}, размер {asset.Size} Б.");
-        onStatus?.Invoke("Подключаюсь к GitHub…");
+        return await GetArchiveAsync(downloadClient, asset, Path.Combine(ForkIdentity.DataRoot, "Updates"),
+            downloadTimeout.Token, onProgress, onBytes, onStatus).ConfigureAwait(false);
+    }
 
-        var directory = Directory.CreateDirectory(Path.Combine(ForkIdentity.DataRoot, "Updates"));
+    internal static async Task<VerifiedDownload> GetArchiveAsync(HttpClient downloadClient, ReleaseAsset asset,
+        string folder, CancellationToken token, Action<int>? onProgress = null,
+        Action<long, long>? onBytes = null, Action<string>? onStatus = null)
+    {
+        token.ThrowIfCancellationRequested();
+        var directory = Directory.CreateDirectory(folder);
         var archivePath = Path.Combine(directory.FullName, asset.Name);
+        if (File.Exists(archivePath))
+        {
+            onStatus?.Invoke("Проверяю скачанный архив…");
+            await using var cached = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                bufferSize: 65536, useAsync: true);
+            if (cached.Length == asset.Size && CryptographicOperations.FixedTimeEquals(
+                await SHA256.HashDataAsync(cached, token).ConfigureAwait(false), asset.Sha256))
+            {
+                token.ThrowIfCancellationRequested();
+                ServiceDebugLog.Write("update", $"{asset.Name}: SHA-256 совпадает, использован сохранённый архив.");
+                onBytes?.Invoke(asset.Size, asset.Size);
+                onProgress?.Invoke(100);
+                return new VerifiedDownload(archivePath, asset.Sha256);
+            }
+            ServiceDebugLog.Write("update", $"{asset.Name}: размер или SHA-256 не совпадает, скачиваем заново.");
+        }
+        onStatus?.Invoke("Подключаюсь к GitHub…");
         var stagingPath = Path.Combine(directory.FullName, $"{Guid.NewGuid():N}.part");
         try
         {
             await WriteVerifiedArchiveAsync(downloadClient, asset, stagingPath, onProgress, onBytes, onStatus,
-                downloadTimeout.Token, TimeSpan.FromSeconds(12)).ConfigureAwait(false);
-            downloadTimeout.Token.ThrowIfCancellationRequested();
+                token, TimeSpan.FromSeconds(12)).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
             File.Move(stagingPath, archivePath, overwrite: true);
             ServiceDebugLog.Write("update", $"{asset.Name}: загрузка завершена, SHA-256 совпадает.");
             return new VerifiedDownload(archivePath, asset.Sha256);

@@ -133,8 +133,18 @@ public partial class MainWindow
     private void VpnSettings_Click(object sender, RoutedEventArgs e)
     {
         if (VpnDetails.IsBusy || !_settings.EnableVpn) return;
-        if (!_vpnPageOpen) ShowVpnWindow();
-        if (_vpnPageOpen) VpnDetails.OpenSettings();
+        if (!_servicesOpen || VpnDetails.InSettings) return;
+        // Both gears lead straight to settings. Do not start a server-list slide first.
+        bool fromServices = !_vpnPageOpen;
+        if (fromServices)
+        {
+            _vpnPageOpen = true;
+            HideServiceSubViews();
+            HeaderMainView.Visibility = Visibility.Collapsed;
+            VpnServicesView.Visibility = Visibility.Visible;
+        }
+        VpnDetails.OpenSettings();
+        if (fromServices) _ = VpnDetails.RefreshProtectionAsync(refreshServers: false);
     }
 
     internal async Task ResumeUpgradedServicesAsync(bool zapret, bool vpn)
@@ -293,13 +303,20 @@ public partial class MainWindow
                 if (SystemParameters.ClientAreaAnimation)
                 {
                     VpnViewTrans.X = panelWidth;
-                    var slideIn = CreateServicesViewSlide(0);
-                    slideIn.Completed += (_, _) =>
+                    // Allow layout at the final width before starting the animation clock.
+                    Dispatcher.InvokeAsync(() =>
                     {
-                        VpnViewTrans.X = 0;
-                        VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
-                    };
-                    VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, slideIn);
+                        if (!_servicesOpen || !_vpnPageOpen || !page.InSettings || VpnViewTrans.HasAnimatedProperties)
+                            return;
+                        var slide = CreateServicesViewSlide(0);
+                        slide.Completed += (_, _) =>
+                        {
+                            VpnViewTrans.X = 0;
+                            VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
+                        };
+                        StartSlideProbe("Настройки VPN: открытие", () => VpnViewTrans.X, slide.Duration.TimeSpan);
+                        VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, slide);
+                    }, DispatcherPriority.Loaded);
                 }
             }
         }
@@ -392,6 +409,8 @@ public partial class MainWindow
             : phase.Length > 0 ? phase
             : page.IsConnected ? (latency is long milliseconds ? $"{milliseconds} ms" : "Нет замера")
             : page.IsArmed ? "Блокировка" : "VPN выключен";
+        MapVpnTitle.Text = _settings.EnableVpn && phase.Length == 0 && page.IsConnected
+            ? "VPN подключён" : status;
         HomeVpnStatus.Text = status;
         HomeVpnStatus.Visibility = latency.HasValue ? Visibility.Collapsed : Visibility.Visible;
         HomeVpnLatency.Text = latency.HasValue ? status : "";

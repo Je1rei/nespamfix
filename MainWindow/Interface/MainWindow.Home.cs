@@ -145,6 +145,7 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(UpdateGlobePlacement, System.Windows.Threading.DispatcherPriority.Loaded);
 
         InitOrbAura();
+        InitHomeMap();
         ApplyActivityFeedMode();
         StateChanged += (_, _) =>
         {

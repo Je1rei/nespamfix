@@ -586,6 +586,34 @@ using (var releaseJson = System.Text.Json.JsonDocument.Parse("""{"draft":false,"
     var order=(Task)orderType.GetMethod("Test")!.Invoke(null,[Service("TgProxyTests"),(Action<bool,string>)Check])!;
     await order;
 }
+var location = Service("HomeLocation");
+var defaultCity = location.GetField("Default", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+Check((string?)defaultCity.GetType().GetProperty("City")!.GetValue(defaultCity) == "Москва", "Moscow default location");
+var cities = (Array)location.GetField("Cities", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+Check(cities.Length >= 50 && cities.Cast<object>().All(city =>
+    (bool)city.GetType().GetProperty("Valid")!.GetValue(city)!), "local city list contains valid coordinates");
+var observationsType = Service("Vpn.VpnObservedRoutes");
+var observations = Activator.CreateInstance(observationsType, nonPublic: true)!;
+void RecordRoute(string line) => observationsType.GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(observations, [line]);
+RecordRoute("from tcp:127.0.0.1:53101 accepted tcp:1.1.1.1:443 [local-app-relay -> proxy]");
+RecordRoute("from tcp:127.0.0.1:53102 accepted tcp:1.1.1.1:443 [local-app-relay -> direct]");
+RecordRoute("from tcp:127.0.0.1:53103 accepted tcp:example.org:443 [local-app-relay -> proxy]");
+var observed = observationsType.GetMethod("Snapshot", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(observations, null)!;
+Check(((System.Collections.IDictionary)observed).Count == 2, "relay observations require numeric remote and retain separate client ports");
+var rawType = Service("ConnectionAnalysisService+RawSocketInfo");
+object SocketRow(int port, int pid) => Activator.CreateInstance(rawType,
+    ["TCP", "127.0.0.1", 10801, "127.0.0.1", port, "ESTABLISHED", pid, 0UL, 0UL])!;
+var rows = Array.CreateInstance(rawType, 3);
+rows.SetValue(SocketRow(53101, 123), 0);
+rows.SetValue(SocketRow(53102, 123), 1);
+rows.SetValue(SocketRow(53103, 999), 2);
+var relayTracker = Activator.CreateInstance(Service("HomeRelayTracker"), nonPublic: true)!;
+var readRelay = relayTracker.GetType().GetMethod("Read", BindingFlags.Instance | BindingFlags.NonPublic)!;
+var relayRoutes = (Array)readRelay.Invoke(relayTracker, [rows, observed, 123, 10801, 1])!;
+Check(relayRoutes.Length == 2, "only exact established Xray SOCKS rows accepted");
+var exits = relayRoutes.Cast<object>().Select(r => r.GetType().GetProperty("Exit")!.GetValue(r)!.ToString()).ToHashSet();
+Check(exits.SetEquals(["Direct", "Proxy"]), "same destination preserves different relay exit tags");
+Check(((Array)readRelay.Invoke(relayTracker, [rows, observed, 124, 10801, 2])!).Length == 0, "new core PID cannot inherit relay routes");
 Console.WriteLine($"Passed {passed} checks.");
 
 sealed class SequenceFixture<T>

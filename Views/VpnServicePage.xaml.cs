@@ -324,6 +324,14 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         return "Текущая блокировка снята.";
     }
 
+    internal void PrewarmSettings(double width, double height)
+    {
+        if (SettingsPage.Visibility != Visibility.Collapsed) return;
+        SettingsPage.Visibility = Visibility.Hidden;
+        try { SettingsPage.Measure(new System.Windows.Size(width, height)); }
+        finally { SettingsPage.Visibility = Visibility.Collapsed; }
+    }
+
     internal void OpenSettings()
     {
         if (IsBusy || InSettings) return;

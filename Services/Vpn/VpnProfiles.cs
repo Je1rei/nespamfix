@@ -27,10 +27,19 @@ internal sealed record VpnSubscription(string Source, string[] Servers, string[]
 internal sealed record VpnRoutingProfile(string Name, string? GeoIp, string? GeoSite, string DomainStrategy,
     string[] Order, bool GlobalProxy, string[] Direct, string[] Proxy, string[] Block);
 
+internal sealed record VpnAppSelection(string[] Applications, Dictionary<string, string> Files,
+    Dictionary<string, VpnAppPreview> Previews);
+
 internal sealed record VpnOptions(
     string ActiveServer, VpnSubscription[] Subscriptions, VpnAppMode AppMode, string[] Applications,
     string[] Direct, string[] Proxy, string[] Block)
 {
+    // Keep the active selection in the original fields for the runtime and older settings.
+    public VpnAppSelection? OtherSelection { get; init; }
+    public bool DirectSelectedWhenDisabled { get; init; }
+    internal bool EditingDirect => AppMode == VpnAppMode.ExceptSelected ||
+        (AppMode == VpnAppMode.All && DirectSelectedWhenDisabled);
+
     public static VpnOptions Empty { get; } = new("", [], VpnAppMode.All, [], [], [], []);
     public VpnDnsProvider DnsProvider { get; init; }
     public int TunnelMtu { get; init; } = 1500;

@@ -352,6 +352,7 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_, args) => { if (TryCloseLogDrawerByEscape(args.Key)) args.Handled = true; };
         _settingsLoaded = true;
         UpgradeAutostartTask();
+        InitNetworkMonitor();
         await CheckStartupConflictsAsync();
         await CheckTgProxyConflictsAsync();
         if (_settings.EnableVpn)
@@ -403,7 +404,7 @@ public partial class MainWindow : Window
                 CheckForUpdatesBackgroundAsync();
             }
         }
-        InitNetworkMonitor();
+
 
         if (_settings.AutoEacBypass)
         {
@@ -3859,7 +3860,7 @@ public partial class MainWindow : Window
         _monitorTimer = new DispatcherTimer { Interval = StatusInterval };
         _monitorTimer.Tick += (_, _) =>
         {
-            RefreshServiceStatus();
+            RefreshServiceStatus(allowRecent: true);
             if (++_monitorTickCount % NetworkCheckEveryTicks == 0)
                 RefreshNetworkStatus();
         };
@@ -3873,12 +3874,12 @@ public partial class MainWindow : Window
         RefreshNetworkStatus();
     }
 
-    private void RefreshServiceStatus()
+    private void RefreshServiceStatus(bool allowRecent = false)
     {
         int requestId = Interlocked.Increment(ref _statusRequestCounter);
         Task.Run(() =>
         {
-            var st = DiagnosticsEngine.CheckAppStatus();
+            var st = DiagnosticsEngine.ReadAppStatus(allowRecent);
 
             Dispatcher.Invoke(() =>
             {

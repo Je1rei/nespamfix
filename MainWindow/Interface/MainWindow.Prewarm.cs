@@ -33,7 +33,12 @@ public partial class MainWindow
         if (layer.Visibility != Visibility.Collapsed || HomeCovered) return;
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        if (layer == ServicesLayer) PreparePanel(ServicesPanel);
+        if (layer == ServicesLayer)
+        {
+            PreparePanel(ServicesPanel);
+            if (_settings.EnableVpn && !_vpnPageOpen)
+                VpnDetails.PrewarmSettings(VpnSettingsPanelWidth, Math.Max(0, ActualHeight - 54));
+        }
         if (layer == SettingsLayer) PreparePanel(SettingsPanel);
         layer.Visibility = Visibility.Hidden;
         layer.UpdateLayout();

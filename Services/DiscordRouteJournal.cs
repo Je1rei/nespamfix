@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.IO;
 using System.Net;
 using NetFix.Models;
 using NetFix.Services.Vpn;
@@ -47,24 +47,19 @@ internal static class ServiceRouteJournal
                     var pids = new List<int>();
                     int browsers = 0, discord = 0, telegram = 0;
                     bool tgProxy = false;
-                    foreach (var process in Process.GetProcesses())
+                    foreach (var (pidValue, executable) in VpnProcessTree.ProcessNames())
                     {
-                        using (process)
+                        string name = Path.GetFileNameWithoutExtension(executable);
+                        string? service = ServiceRouteLog.ProcessService(name);
+                        if (service == ServiceRouteLog.Discord) discord++;
+                        else if (service == ServiceRouteLog.Telegram)
                         {
-                            string name;
-                            try { name = process.ProcessName; }
-                            catch (InvalidOperationException) { continue; }
-                            string? service = ServiceRouteLog.ProcessService(name);
-                            if (service == ServiceRouteLog.Discord) discord++;
-                            else if (service == ServiceRouteLog.Telegram)
-                            {
-                                telegram++;
-                                tgProxy |= name.Equals("TgWsProxy", StringComparison.OrdinalIgnoreCase);
-                            }
-                            else if (ServiceRouteLog.Browser(name)) browsers++;
-                            else if (service is null && !CodexFamily.IsMember(name)) continue;
-                            pids.Add(process.Id);
+                            telegram++;
+                            tgProxy |= name.Equals("TgWsProxy", StringComparison.OrdinalIgnoreCase);
                         }
+                        else if (ServiceRouteLog.Browser(name)) browsers++;
+                        else if (service is null && !CodexFamily.IsMember(name)) continue;
+                        pids.Add(pidValue);
                     }
                     string context = $"Zapret={(zapret ? "включён" : "выключен")}; стратегия={config}; VPN={mode}; Xray PID={corePid}; " +
                         $"DNS ETW={(dns.IsRunning ? "включён" : "недоступен")}; Discord={discord > 0}; Telegram={telegram > 0}; " +

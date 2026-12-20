@@ -1101,7 +1101,7 @@
                 </Grid>
             </Border>
             <Grid Grid.Row="1" x:Name="ContentGrid" Panel.ZIndex="1">
-                <Grid x:Name="MainPageContainer" ClipToBounds="True" Background="{DynamicResource Nb_FF161616}">
+                <Grid x:Name="MainPageContainer" ClipToBounds="True" Background="{DynamicResource Nb_FF161616}" MouseEnter="MapInfoMouseChanged" MouseLeave="MapInfoMouseChanged">
                     <Grid x:Name="GlobeHost">
                         <Grid x:Name="GlobeSlot">
                             <controls:GlobeBackground x:Name="HomeGlobe" RadiusFraction="0.72" Visibility="{Binding Visibility, ElementName=MainPage}"/>
@@ -1188,6 +1188,8 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
+                                <Grid x:Name="ClassicHome" Grid.RowSpan="3" Visibility="Collapsed">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                 <Grid x:Name="MainCoreBlock" Grid.Row="0" Grid.RowSpan="2" Panel.ZIndex="0">
                                     <StackPanel x:Name="ActivityFeed" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                 Width="230" Margin="0,104,0,0" Opacity="0" IsHitTestVisible="False"/>
@@ -1511,6 +1513,212 @@
                                         </StackPanel>
                                     </Button>
                                 </Grid>
+                                </Grid>
+                                <Grid x:Name="TrafficHome" Grid.RowSpan="3">
+                                    <Grid.Resources>
+                                        <Style x:Key="MapServiceCard" TargetType="Border" BasedOn="{StaticResource CardBorder}">
+                                            <Setter Property="Padding" Value="0"/>
+                                        </Style>                                        <Style x:Key="MapCardAction" TargetType="Button">
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                            <Setter Property="Padding" Value="14,0,76,0"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Grid Background="Transparent">
+                                                            <Border x:Name="CardActionSurface" Background="Transparent" CornerRadius="{StaticResource RadiusCard}" IsHitTestVisible="False"/>
+                                                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="CardActionSurface" Property="Background" Value="{DynamicResource BrushSurfaceHover}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsPressed" Value="True">
+                                                                <Setter TargetName="CardActionSurface" Property="Background" Value="{DynamicResource BrushSurfacePressed}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                        <Style x:Key="MapCardSwitch" TargetType="Button">
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                            <Setter Property="Width" Value="68"/>
+                                            <Setter Property="Height" Value="54"/>
+                                            <Setter Property="HorizontalAlignment" Value="Right"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="Margin" Value="0,0,2,0"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Grid Background="Transparent">
+                                                            <Button x:Name="SwitchVisual" Style="{StaticResource ServiceSwitch}" Tag="{TemplateBinding Tag}"
+                                                                    IsHitTestVisible="False" Focusable="False" IsTabStop="False" RenderTransformOrigin="0.5,0.5">
+                                                                <Button.RenderTransform><ScaleTransform ScaleX="1.12" ScaleY="1.12"/></Button.RenderTransform>
+                                                            </Button>
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="SwitchVisual" Property="Opacity" Value=".85"/>
+                                                                <Setter TargetName="SwitchVisual" Property="Effect">
+                                                                    <Setter.Value><DropShadowEffect Color="#90FFFFFF" BlurRadius="10" ShadowDepth="0" Opacity=".45"/></Setter.Value>
+                                                                </Setter>
+                                                            </Trigger>
+                                                            <Trigger Property="IsPressed" Value="True">
+                                                                <Setter TargetName="SwitchVisual" Property="Opacity" Value=".7"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                        <Style x:Key="MapPinStyle" TargetType="Button">
+                                            <Setter Property="Width" Value="20"/>
+                                            <Setter Property="Height" Value="20"/>
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                            <Setter Property="ToolTipService.InitialShowDelay" Value="80"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Grid Background="Transparent">
+                                                            <Ellipse x:Name="Halo" Fill="{TemplateBinding Foreground}" Opacity="0.22" Margin="2"/>
+                                                            <Ellipse Width="8" Height="8" Fill="{TemplateBinding Foreground}" Stroke="{DynamicResource BrushTextPrimary}" StrokeThickness="1"/>
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Halo" Property="Opacity" Value=".6"/></Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </Grid.Resources>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="64"/><RowDefinition Height="*"/><RowDefinition Height="34"/><RowDefinition Height="82"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" ClipToBounds="True">
+                                        <DockPanel x:Name="MapVpnInfoBar" Margin="0,6,0,0" Opacity="0" IsHitTestVisible="False"
+                                                   Background="Transparent">
+                                            <DockPanel.RenderTransform><TranslateTransform x:Name="MapVpnInfoShift" Y="-24"/></DockPanel.RenderTransform>
+                                        <Button DockPanel.Dock="Right" x:Name="MapSpeedRefresh" Style="{StaticResource IconButton}"
+                                                IsEnabled="{Binding IsEnabled, ElementName=RescanBtn}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                ToolTip="Измерить скорость и пинг" Click="RescanBtn_Click" AutomationProperties.Name="Обновить скорость и пинг">
+                                            <Viewbox x:Name="MapSpeedRefreshIcon" Width="15" Height="15" RenderTransformOrigin="0.5,0.5">
+                                                <Path Data="{StaticResource LucideRotateCw}" Width="24" Height="24" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="2"/>
+                                            </Viewbox>
+                                        </Button>
+                                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0"
+                                                    ToolTip="{Binding ToolTip, ElementName=SpeedCard}">
+                                            <TextBlock Foreground="{DynamicResource BrushTextPrimary}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right">
+                                                <Run Text="↓ "/><Run Text="{Binding Text, ElementName=DownloadLbl, Mode=OneWay}"/><Run Text="   ↑ "/><Run Text="{Binding Text, ElementName=UploadLbl, Mode=OneWay}"/>
+                                            </TextBlock>
+                                            <TextBlock Text="Мбит/с" Foreground="{DynamicResource BrushTextSecondary}" HorizontalAlignment="Right"/>
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding Text, ElementName=HomeVpnElapsed}" Visibility="{Binding Visibility, ElementName=HomeVpnElapsed}" Foreground="{DynamicResource BrushTextPrimary}" HorizontalAlignment="Right" FontSize="15" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Text, ElementName=HomeVpnLatency}" Foreground="{DynamicResource BrushTextSecondary}" HorizontalAlignment="Right"/>
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="MapVpnTitle" Text="VPN выключен" FontFamily="{StaticResource FontDisplay}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
+                                            <Button Style="{StaticResource ServiceRowButton}" HorizontalAlignment="Left" Padding="0,2" Height="24" Click="HomeVpnServer_Click" ToolTip="Выбрать сервер VPN">
+                                                <TextBlock Text="{Binding Text, ElementName=HomeVpnServerName, StringFormat='Сервер: {0}'}" MaxWidth="460" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                            </Button>
+                                        </StackPanel>
+                                        </DockPanel>
+                                    </Grid>
+                                    <Viewbox x:Name="MapHoverArea" Grid.Row="1" Stretch="Uniform">
+                                        <Grid x:Name="MapSurface" Width="800" Height="334" Background="Transparent" PreviewMouseLeftButtonDown="MapSurface_Down">
+                                            <Image x:Name="MapDots" Width="800" Height="334" Stretch="Fill" Opacity="0.55" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="LowQuality"/>
+                                            <Path x:Name="MapArcs" Stroke="{DynamicResource BrushSuccess}" Opacity=".65" StrokeThickness="1.45" IsHitTestVisible="False"/>
+                                            <Path x:Name="MapVpnArcs" Stroke="#FF64B5FF" Opacity=".85" StrokeThickness="1.6" IsHitTestVisible="False"/>
+                                            <Path x:Name="MapVpnLink" Stroke="#FF64B5FF" Opacity=".95" StrokeThickness="2.2" IsHitTestVisible="False"/>
+                                            <Path x:Name="MapUnknownArcs" Stroke="#FFE3B55C" Opacity=".65" StrokeThickness="1.2" StrokeDashArray="3,3" IsHitTestVisible="False"/>
+                                            <controls:MapTrafficParticles x:Name="MapParticles" IsHitTestVisible="False"/>
+                                            <controls:MapHolidayFlight x:Name="MapHoliday" IsHitTestVisible="False" ClipToBounds="True"/>
+                                            <Canvas x:Name="MapPins"/>
+                                            <Canvas>
+                                                <Button x:Name="MapServer" Visibility="Collapsed" Width="20" Height="20" Background="Transparent" Foreground="#FF64B5FF" Click="HomeVpnServer_Click" AutomationProperties.Name="VPN-сервер" Cursor="Hand">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Grid Background="Transparent">
+                                                                <Ellipse Fill="#4064B5FF" Width="20" Height="20"/>
+                                                                <Ellipse Stroke="#FF64B5FF" StrokeThickness="2" Width="15" Height="15" Fill="{DynamicResource BrushSurface}"/>
+                                                                <Ellipse Fill="#FF64B5FF" Width="6" Height="6"/>
+                                                            </Grid>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </Canvas>
+                                            <Canvas x:Name="MapOrigin" Visibility="Collapsed" IsHitTestVisible="False">
+                                                <Ellipse x:Name="PcMarker" Width="15" Height="15" Fill="#FF3389FF" Stroke="White" StrokeThickness="2"/>
+                                            </Canvas>
+                                        </Grid>
+                                    </Viewbox>
+                                    <Grid Grid.Row="2" ClipToBounds="True">
+                                        <DockPanel x:Name="MapInfoBar" Margin="0,0,0,8" Opacity="0" IsHitTestVisible="False"
+                                                   Background="Transparent">
+                                            <DockPanel.RenderTransform><TranslateTransform x:Name="MapInfoShift" Y="34"/></DockPanel.RenderTransform>
+                                        <Button DockPanel.Dock="Left" x:Name="PickOrigin" Style="{StaticResource OutlinePillButton}" Content="Указать ПК" Margin="0,0,10,0" Click="ChooseMapOrigin_Click"/>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
+                                            <TextBlock Text="● Напрямую" Foreground="{DynamicResource BrushSuccess}" FontSize="11" Margin="0,0,10,0"/>
+                                            <TextBlock Text="● VPN" Foreground="#FF64B5FF" FontSize="11" Margin="0,0,10,0"/>
+                                            <TextBlock Text="● Неизвестно" Foreground="#FFE3B55C" FontSize="11"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="MapSummary" Text="Проверяю соединения…" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                        </DockPanel>
+                                    </Grid>
+                                    <Grid Grid.Row="3">
+                                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                        <Border Grid.Column="4" Style="{StaticResource MapServiceCard}" Height="82">
+                                            <Grid>
+                                                <Button Style="{StaticResource MapCardAction}" Click="HomeVpnServer_Click">
+                                                    <DockPanel>
+                                                        <Viewbox Width="21" Height="21" Margin="0,0,10,0"><Path Width="24" Height="24" Data="{StaticResource LucideShield}" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Viewbox>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="VPN" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
+                                                            <TextBlock Text="{Binding Text,ElementName=HomeVpnServerName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BrushTextSecondary}" FontSize="12" Margin="0,4,0,0"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource MapCardSwitch}" Tag="{Binding Tag, ElementName=HomeVpnToggle}" IsEnabled="{Binding IsEnabled, ElementName=HomeVpnToggle}" ToolTip="{Binding ToolTip, ElementName=HomeVpnToggle}" AutomationProperties.Name="VPN" VerticalAlignment="Center" Click="VpnToggle_Click"/>
+                                                <controls:SnowCap VerticalAlignment="Top" Height="40" Margin="0,-12,0,0" IsHitTestVisible="False" Visibility="{DynamicResource NfSnowCapVisibility}"/>
+                                            </Grid>
+                                        </Border>
+                                        <Border Grid.Column="0" Style="{StaticResource MapServiceCard}" Height="82">
+                                            <Grid>
+                                                <Button Style="{StaticResource MapCardAction}" Click="StrategyCard_Click">
+                                                    <DockPanel>
+                                                        <Viewbox Width="21" Height="21" Margin="0,0,10,0"><Path Width="24" Height="24" Data="{StaticResource LucideZap}" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Viewbox>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="Zapret" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
+                                                            <TextBlock Text="{Binding Text,ElementName=StrategyNameLbl, StringFormat='Стратегия: {0}'}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BrushTextSecondary}" FontSize="12" Margin="0,4,0,0"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource MapCardSwitch}" Tag="{Binding Tag, ElementName=ZapretToggleBtn}" IsEnabled="{Binding IsEnabled, ElementName=ZapretToggleBtn}" ToolTip="{Binding ToolTip, ElementName=ZapretToggleBtn}" AutomationProperties.Name="Zapret" VerticalAlignment="Center" Click="ZapretToggle_Click"/>
+                                                <controls:SnowCap VerticalAlignment="Top" Height="40" Margin="0,-12,0,0" IsHitTestVisible="False" Visibility="{DynamicResource NfSnowCapVisibility}"/>
+                                            </Grid>
+                                        </Border>
+                                        <Border Grid.Column="2" Style="{StaticResource MapServiceCard}" Height="82">
+                                            <Grid>
+                                                <Button Style="{StaticResource MapCardAction}" Click="ServicesBtn_Click">
+                                                    <DockPanel>
+                                                        <Viewbox Width="21" Height="21" Margin="0,0,10,0"><Path Width="24" Height="24" Data="{StaticResource LucideSend}" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Viewbox>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="TgWsProxy" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
+                                                            <TextBlock Text="{Binding Text,ElementName=TgWsStatusLbl}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BrushTextSecondary}" FontSize="12" Margin="0,4,0,0"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource MapCardSwitch}" Tag="{Binding Tag, ElementName=TgWsToggleBtn}" IsEnabled="{Binding IsEnabled, ElementName=TgWsToggleBtn}" ToolTip="{Binding ToolTip, ElementName=TgWsToggleBtn}" AutomationProperties.Name="TgWsProxy" VerticalAlignment="Center" Click="TgWsToggle_Click"/>
+                                                <controls:SnowCap VerticalAlignment="Top" Height="40" Margin="0,-12,0,0" IsHitTestVisible="False" Visibility="{DynamicResource NfSnowCapVisibility}"/>
+                                            </Grid>
+                                        </Border>
+                                    </Grid>
+                                </Grid>
+
                                 <Button x:Name="MainLogBlock" Grid.Row="3" Margin="0,12,0,0" Panel.ZIndex="1"
                                         Height="42" Style="{StaticResource LogBarButton}"
                                         Click="LogBar_Click">
@@ -3818,7 +4026,7 @@
                         <TranslateTransform x:Name="SettingsTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
                     </Border.RenderTransform>
                     <DockPanel>
-                        <Border DockPanel.Dock="Top" Height="54" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
+                        <Border DockPanel.Dock="Top" Height="54" Background="Transparent" MouseLeftButtonDown="Header_Drag" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
                             <Grid Margin="22,0,14,0">
                                 <TextBlock Text="Настройки" FontFamily="{StaticResource FontAccent}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                                 <Button HorizontalAlignment="Right" Style="{StaticResource CloseIconButton}" Width="34" Height="34"
@@ -4056,6 +4264,37 @@
                                     </StackPanel>
                                 </Border>
 
+                                <TextBlock Text="ОФОРМЛЕНИЕ" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="8,14,0,7"/>
+                                <StackPanel x:Name="HomeAppearance" Margin="0,0,0,10">
+                                    <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
+                                        <StackPanel>
+                                            <CheckBox x:Name="ClassicLayoutChoice" Style="{StaticResource SettingsSwitchRow}" Click="HomeLayout_Click">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Left"><Path Data="{StaticResource LucideGlobe}" Width="24" Height="24" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="2"/></Viewbox>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="Старый вид главной" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextPrimary}"/>
+                                                        <TextBlock Text="Большая кнопка вместо карты соединений" TextWrapping="Wrap" FontSize="12.5" Margin="0,2,0,0" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </CheckBox>
+                                            <StackPanel x:Name="LocationOptions" Margin="12,0,12,10">
+                                                <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,0,0,10"/>
+                                                <TextBlock Text="Положение ПК на карте" Foreground="{DynamicResource BrushTextPrimary}" FontSize="14" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="LocationStatus" TextWrapping="Wrap" Margin="0,3,0,9" Foreground="{DynamicResource BrushTextSecondary}" FontSize="12.5"/>
+
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource OutlinePillButton}" Content="Выбрать" Click="SaveCity_Click" Margin="6,0,0,0" Height="32"/>
+                                                    <ComboBox Style="{StaticResource DarkGlassComboBox}" x:Name="CityChoice" DisplayMemberPath="City" IsTextSearchEnabled="True" Height="32" AutomationProperties.Name="Город"/>
+                                                </DockPanel>
+                                                <UniformGrid Columns="2">
+                                                    <Button Style="{StaticResource OutlinePillButton}" Content="Указать на карте" Click="ChooseMapOrigin_Click" Margin="0,0,3,0" Height="32"/>
+                                                    <Button Style="{StaticResource OutlinePillButton}" Content="Через Windows" Click="AutoMapOrigin_Click" Margin="3,0,0,0" Height="32"/>
+                                                </UniformGrid>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                                 <TextBlock Text="ИНТЕРФЕЙС" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="8,14,0,7"/>
                                 <Grid Margin="15,0,15,0" MinHeight="40">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -4074,7 +4313,7 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                         <Viewbox x:Name="NewYearIcon" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="NewYearIconPath" Data="{StaticResource LucideSnowflake}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="NewYearTitle" Text="Новогодняя атмосфера" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/><TextBlock Text="Снег, гирлянда и шары. Сама включится 15 декабря и выключится после 14 января" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="NewYearTitle" Text="Новогодняя атмосфера" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/><TextBlock Text="Снег, гирлянда, шары и Санта на карте. Включается с 15 декабря по 14 января" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
                                     </Grid>
                                 </CheckBox>
                                 <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
@@ -4477,7 +4716,7 @@
                                 <TranslateTransform x:Name="MainViewTrans" X="0"/>
                             </Grid.RenderTransform>
                             <DockPanel>
-                            <Border DockPanel.Dock="Top" Height="54" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
+                            <Border DockPanel.Dock="Top" Height="54" Background="Transparent" MouseLeftButtonDown="Header_Drag" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
                                 <Grid x:Name="HeaderMainView" Margin="22,0,14,0">
                                     <TextBlock Text="Сервисы" FontFamily="{StaticResource FontAccent}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                                     <Button HorizontalAlignment="Right" Style="{StaticResource CloseIconButton}" Width="34" Height="34"
@@ -4756,7 +4995,7 @@
                                 <TranslateTransform x:Name="DnsViewTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
                             </Grid.RenderTransform>
                             <DockPanel>
-                                <Border DockPanel.Dock="Top" Height="54" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
+                                <Border DockPanel.Dock="Top" Height="54" Background="Transparent" MouseLeftButtonDown="Header_Drag" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
                                     <Grid x:Name="HeaderDnsView" Margin="14,0,14,0" Visibility="Collapsed">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Style="{StaticResource IconButton}" Width="34" Height="34" Margin="0,0,8,0"
@@ -4849,7 +5088,7 @@
                         <Grid x:Name="VpnServicesView" Visibility="Collapsed">
                             <Grid.RenderTransform><TranslateTransform x:Name="VpnViewTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/></Grid.RenderTransform>
                             <DockPanel>
-                                <Border DockPanel.Dock="Top" Height="54" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
+                                <Border DockPanel.Dock="Top" Height="54" Background="Transparent" MouseLeftButtonDown="Header_Drag" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
                                     <Grid Margin="10,0,14,0">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Style="{StaticResource IconButton}" Width="34" Height="34" Margin="0,0,4,0" ToolTip="Назад"
@@ -4887,7 +5126,7 @@
                                 <TranslateTransform x:Name="ExtraFeaturesViewTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
                             </Grid.RenderTransform>
                             <DockPanel>
-                                <Border DockPanel.Dock="Top" Height="54" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
+                                <Border DockPanel.Dock="Top" Height="54" Background="Transparent" MouseLeftButtonDown="Header_Drag" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
                                     <Grid x:Name="HeaderExtraFeaturesView" Margin="10,0,14,0" Visibility="Collapsed">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Style="{StaticResource IconButton}" Width="34" Height="34" Margin="0,0,4,0" ToolTip="Назад"
@@ -5143,7 +5382,7 @@
                                 <TranslateTransform x:Name="BackupViewTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
                             </Grid.RenderTransform>
                             <DockPanel>
-                                <Border DockPanel.Dock="Top" Height="54" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
+                                <Border DockPanel.Dock="Top" Height="54" Background="Transparent" MouseLeftButtonDown="Header_Drag" BorderBrush="{DynamicResource Nb_1AFFFFFF}" BorderThickness="0,0,0,1">
                                     <Grid x:Name="HeaderBackupView" Margin="14,0,14,0" Visibility="Collapsed">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Style="{StaticResource IconButton}" Width="34" Height="34" Margin="0,0,8,0"

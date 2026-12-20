@@ -18,7 +18,7 @@ internal sealed class VpnAppRelay : IDisposable
     private const string CoreName = "ProxyBridgeCore.dll";
     private static readonly (string Name, string Sha256)[] Package =
     [
-        (CoreName, "0E94DD60C1EAB81F37C8F571E31B7D410DE0187B5D053B78844C17E0BB68F2E3"),
+        (CoreName, "8C32768DBFA2B89F13F36E038205617D11EEA81D871351987A7F0C35C7D63465"),
         ("WinDivert.dll", "C1E060EE19444A259B2162F8AF0F3FE8C4428A1C6F694DCE20DE194AC8D7D9A2"),
         ("WinDivert64.sys", "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2"),
     ];

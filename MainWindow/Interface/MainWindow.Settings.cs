@@ -495,7 +495,7 @@ public partial class MainWindow
             throw new InvalidOperationException("Дождитесь завершения текущей операции и повторите обновление.");
 
         var work = await UpdateInstaller.StageAsync(download, token);
-        bool workerReady = false;
+        using var worker = new System.Diagnostics.Process();
         bool resumeVpn = VpnDetails.WantsConnection;
         bool resumeZapret = ZapretServiceController.IsOwnServiceRegistered() && ZapretServiceController.IsWinwsRunning();
         try
@@ -505,15 +505,16 @@ public partial class MainWindow
             IsEnabled = false;
             if (resumeVpn)
                 await Services.Vpn.VpnRuntime.Instance.DisconnectAsync(release: false);
-            await UpdateInstaller.StartAsync(work, resumeVpn, resumeZapret);
-            workerReady = true;
+            await UpdateInstaller.StartAsync(worker, work, resumeVpn, resumeZapret);
             _forceClose = true;
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             System.Windows.Application.Current.Shutdown();
         }
-        catch
+        catch (Exception failure)
         {
+            ServiceDebugLog.Write("update", $"Ошибка запуска установки: {ServiceDebugLog.Compact(failure.Message)}");
+            await UpdateInstaller.CancelStartAsync(worker, work);
             _exitInProgress = false;
             IsEnabled = true;
             if (resumeVpn && !Services.Vpn.VpnRuntime.Instance.IsConnected)
@@ -522,10 +523,6 @@ public partial class MainWindow
                 catch (Exception error) { ServiceDebugLog.Write("update", $"VPN не возобновлён: {error.GetType().Name}."); }
             }
             throw;
-        }
-        finally
-        {
-            if (!workerReady) UpdateInstaller.DeleteWork(work);
         }
     }
 

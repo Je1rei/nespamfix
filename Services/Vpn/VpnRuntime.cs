@@ -61,6 +61,8 @@ internal sealed class VpnRuntime
         public VpnNativeBypass? NativeBypass { get; } = nativeBypass;
         public VpnObservedRoutes Routes { get; } = new();
         public Action? ObserveServerPeer { get; set; }
+        public Task<IPAddress[]>? MapPeerCandidates { get; set; }
+        public int MapRelayPort { get; set; }
         public string Mode => Options.AppMode switch
         {
             VpnAppMode.OnlySelected => "only",
@@ -92,6 +94,24 @@ internal sealed class VpnRuntime
     private volatile SpeedSession? _speedSession;
     internal SpeedSession? CurrentSpeedSession => IsConnected ? _speedSession : null;
     internal int? ActiveCorePid => IsConnected ? _core?.Id : null;
+    internal IPAddress? FindMapServer(IReadOnlyList<ConnectionAnalysisService.RawSocketInfo> sockets)
+    {
+        if (!IsConnected || _connection is not { } connection || ActiveCorePid is not int pid ||
+            !Uri.TryCreate(connection.Options.ActiveServer, UriKind.Absolute, out var endpoint)) return null;
+        static IPAddress Normalize(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        IPAddress[] candidates;
+        if (IPAddress.TryParse(endpoint.Host.Trim('[', ']'), out var literal)) candidates = [literal];
+        else if (connection.MapPeerCandidates is { IsCompletedSuccessfully: true } lookup) candidates = lookup.Result;
+        else if (_lastVerifiedPeer is { } peer && peer.Server == ConnectedServer && peer.ExpiresAt > Environment.TickCount64)
+            candidates = [peer.Address];
+        else return null;
+        var expected = candidates.Select(Normalize).ToHashSet();
+        var matches = sockets.Where(socket => socket.ProcessId == pid && socket.RemotePort == endpoint.Port && socket.State == "ESTABLISHED")
+            .Select(socket => IPAddress.TryParse(socket.RemoteAddress, out var address) ? Normalize(address) : null)
+            .OfType<IPAddress>().Where(expected.Contains).Distinct().Take(2).ToArray();
+        return matches.Length == 1 && ReferenceEquals(connection, _connection) && ActiveCorePid == pid ? matches[0] : null;
+    }
+    internal int MapRelayPort => IsConnected ? _connection?.MapRelayPort ?? 0 : 0;
     internal string? FindConnectedProbeUplink() => VpnRouteConflict.FindProbeUplink(_probeUplink);
     internal Dictionary<VpnObservedRoutes.Socket, VpnObservedRoutes.Observation> ReadObservedRoutes() =>
         _connection?.Routes.Snapshot() ?? [];
@@ -305,7 +325,14 @@ internal sealed class VpnRuntime
                 ServiceDebugLog.Write("vpn", $"Правила приложений: {route}; имён {applications.Length} ({names}); " +
                     $"дочерние пути {DescribeHelpers(descendants)}; маршрут подписки по умолчанию: {fallback}.");
             }
-            var connection = _connection = new ConnectionPolicy(options, corePath, applications, tracker, descendants, _nativeBypass);
+            var connection = _connection = new ConnectionPolicy(options, corePath, applications, tracker, descendants, _nativeBypass) { MapRelayPort = relayPort };
+            // Resolve the configured server once during the existing connection attempt,
+            // before the tunnel starts. Do not query DNS under an armed kill switch.
+            if (previousPeer is not null) connection.MapPeerCandidates = Task.FromResult<IPAddress[]>([previousPeer]);
+            else if (resolved is not null) connection.MapPeerCandidates = resolved;
+            else if (!preserveBlock && Uri.TryCreate(options.ActiveServer, UriKind.Absolute, out var mapEndpoint)
+                && mapEndpoint.HostNameType == UriHostNameType.Dns)
+                connection.MapPeerCandidates = ResolvePeerCandidatesAsync(mapEndpoint.IdnHost, token);
             var document = VpnProfiles.BuildConfig(options, _probePort, useTun: !useApplicationRelay, descendants,
                 useApplicationRelay ? relayPort : null);
             if (previousPeer is not null && endpoint is not null && document["dns"] is JsonObject dns)

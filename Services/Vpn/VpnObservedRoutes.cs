@@ -11,19 +11,22 @@ internal sealed class VpnObservedRoutes
     internal readonly record struct Observation(VpnEgress Egress, DateTime SeenAt);
 
     private static readonly Regex AccessLine = new(
-        @"\bfrom (?:tcp:|udp:)?(?<local>\S+) accepted (?<protocol>tcp|udp):(?<remote>\S+) \[windows-tun (?:->|>>|==>) (?<tag>direct|proxy|block)\]",
+        @"\bfrom (?:tcp:|udp:)?(?<local>\S+) accepted (?<protocol>tcp|udp):(?<remote>\S+) \[(?<inbound>windows-tun|local-app-relay) (?:->|>>|==>) (?<tag>direct|proxy|block)\]",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     private readonly Dictionary<Socket, Observation> _routes = [];
 
     internal void Record(string line)
     {
-        if (!line.Contains("[windows-tun ", StringComparison.Ordinal)) return;
+        if (!line.Contains("[windows-tun ", StringComparison.Ordinal) &&
+            !line.Contains("[local-app-relay ", StringComparison.Ordinal)) return;
         var match = AccessLine.Match(line);
         if (!match.Success || !IPEndPoint.TryParse(match.Groups["local"].Value, out var local) ||
             !IPEndPoint.TryParse(match.Groups["remote"].Value, out var remote)) return;
 
-        var socket = new Socket(match.Groups["protocol"].Value.ToUpperInvariant(), Normalize(local), Normalize(remote));
+        bool relay = match.Groups["inbound"].Value == "local-app-relay";
+        if (relay && (match.Groups["protocol"].Value != "tcp" || !IPAddress.IsLoopback(local.Address))) return;
+        var socket = new Socket(relay ? "RELAY-TCP" : match.Groups["protocol"].Value.ToUpperInvariant(), Normalize(local), Normalize(remote));
         var egress = match.Groups["tag"].Value switch
         {
             "direct" => VpnEgress.Direct,

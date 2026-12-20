@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 
@@ -186,6 +186,21 @@ public sealed class NewYearLayer : FrameworkElement
         }
     }
 
+    // The full festive composition is retained on the map, with a calmer
+    // refresh rate after its opening animation.
+    public bool LimitMapFrames
+    {
+        get => _limitMapFrames;
+        set
+        {
+            if (_limitMapFrames == value) return;
+            _limitMapFrames = value;
+            if (_frameTimer != null)
+                _frameTimer.Interval = value ? TimeSpan.FromMilliseconds(33) : FrameInterval;
+        }
+    }
+
+    private bool _limitMapFrames;
     public bool Reduced
     {
         get => _reduced;
@@ -403,7 +418,7 @@ public sealed class NewYearLayer : FrameworkElement
 
     private System.Windows.Threading.DispatcherTimer CreateFrameTimer()
     {
-        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = FrameInterval };
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = _limitMapFrames ? TimeSpan.FromMilliseconds(33) : FrameInterval };
         timer.Tick += OnFrame;
         return timer;
     }

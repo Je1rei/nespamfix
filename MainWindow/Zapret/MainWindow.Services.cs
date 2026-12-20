@@ -60,7 +60,8 @@ public partial class MainWindow
 
     private void UpdateHomeBackgroundPause()
     {
-        bool covered = HomeCovered || IsWindowIdle;
+        UpdateMapActivity();
+        bool covered = HomeCovered || IsWindowIdle || TrafficHome.Visibility == Visibility.Visible;
         HomeShape.Paused = covered;
         if (covered)
         {

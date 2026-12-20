@@ -70,6 +70,26 @@ using (var http = new HttpClient(feed))
     finally { File.Delete(path); }
     Console.WriteLine("PASS 33 -> offered 34 -> new 35 -> reconfirm 35, three checks, one archive");
 
+    var folder = Directory.CreateTempSubdirectory("update-check-").FullName;
+    try
+    {
+        var asset = confirmed.Asset!;
+        Task<UpdateService.VerifiedDownload> Fetch() =>
+            UpdateService.GetArchiveAsync(http, asset, folder, CancellationToken.None);
+        var first = await Fetch();
+        var retry = await Fetch();
+        if (retry.Path != first.Path || feed.Downloads != 2) throw new Exception("Repeated download");
+        File.WriteAllBytes(first.Path, new byte[bytes.Length]);
+        await Fetch();
+        if (feed.Downloads != 3) throw new Exception("Accepted wrong hash");
+        File.WriteAllBytes(first.Path, bytes[..cut]);
+        await Fetch();
+        if (feed.Downloads != 4 || !File.ReadAllBytes(first.Path).SequenceEqual(bytes))
+            throw new Exception("Accepted truncated file");
+        Console.WriteLine("PASS cached retry, wrong hash, truncated archive");
+    }
+    finally { Directory.Delete(folder, recursive: true); }
+
     feed.Version = "1.2.1.36";
     if ((await Check()).Matches(changed.Url)) throw new Exception("Second replacement");
     feed.Version = "1.2.1.33";
@@ -95,7 +115,7 @@ using (var http = new HttpClient(feed))
         var bad = await Check();
         if (bad.Error.Length == 0 || bad.Matches(confirmed.Url) || bad.Asset != null) throw new Exception(fault);
     }
-    if (feed.Downloads != 1) throw new Exception("Unexpected archive");
+    if (feed.Downloads != 4) throw new Exception("Unexpected archive");
     Console.WriteLine("PASS replacement, withdrawal, release channels, drafts, asset URL, SHA, server error and invalid JSON");
 }
 

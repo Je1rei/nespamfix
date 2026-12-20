@@ -19,7 +19,15 @@ internal static class VpnApplications
 {
     private static readonly string[] DiscordEditions = ["Discord", "DiscordCanary", "DiscordPTB"];
 
+    private sealed record InstalledCatalog(long Created, VpnApplication[] Apps);
+    private static volatile InstalledCatalog? _displayCatalog;
+
+    // Routing always gets a fresh scan. Only the picker may reuse installed applications.
     public static (VpnApplication[] Applications, ProcessItemModel[] Running, ILookup<int, VpnProcessTree.ChildProcess> Children) List(IEnumerable<string> additionalFiles)
+        => Scan(additionalFiles, false, false, null);
+
+    internal static (VpnApplication[] Applications, ProcessItemModel[] Running, ILookup<int, VpnProcessTree.ChildProcess> Children) Scan(
+        IEnumerable<string> additionalFiles, bool forDisplay, bool refresh, Action<ProcessItemModel[]>? onRunning)
     {
         var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in additionalFiles)
@@ -32,18 +40,28 @@ internal static class VpnApplications
             foreach (var path in group.ExecutablePaths.Where(path => IsLocalExecutable(path) && !IsWindowsBinary(path)))
                 images.Add(path);
         }
-        AddRegisteredApplications(images);
-        var shortcutNames = AddStartMenuApplications(images);
-        AddInstalledApplications(images, shortcutNames);
-        if (CodexFamily.InstalledRoot() is { } codex) images.Add(codex);
-        foreach (var edition in DiscordEditions) AddDiscordFamily(images, edition);
-        var applications = images.Select(path =>
+        var catalog = _displayCatalog;
+        if (!forDisplay || refresh || catalog is null || Environment.TickCount64 - catalog.Created >= 300_000)
+        {
+            onRunning?.Invoke(running);
+            var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            AddRegisteredApplications(installed);
+            var shortcutNames = AddStartMenuApplications(installed);
+            AddInstalledApplications(installed, shortcutNames);
+            if (CodexFamily.InstalledRoot() is { } codex) installed.Add(codex);
+            foreach (var edition in DiscordEditions) AddDiscordFamily(installed, edition);
+            var apps = installed.Select(path =>
             {
                 var app = Describe(path);
                 return shortcutNames.TryGetValue(path, out var label)
                     ? app with { DisplayName = label }
                     : app;
-            })
+            }).ToArray();
+            catalog = new(Environment.TickCount64, apps);
+            if (forDisplay) _displayCatalog = catalog;
+        }
+        foreach (var app in catalog.Apps) images.Remove(app.Image);
+        var applications = catalog.Apps.Concat(images.Select(Describe))
             .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(item => item.Image, StringComparer.CurrentCultureIgnoreCase).ToArray();
         return (applications, running, VpnProcessTree.ReadLiveChildren());

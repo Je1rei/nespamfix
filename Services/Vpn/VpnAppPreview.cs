@@ -11,7 +11,7 @@ internal sealed record VpnAppPreview(string Label, byte[]? IconPng, string[] Hel
         IEnumerable<string> helpers, VpnAppPreview? previous)
     {
         byte[]? png = previous?.IconPng;
-        if (icon is BitmapSource bitmap)
+        if (png is null && icon is BitmapSource bitmap)
         {
             try
             {

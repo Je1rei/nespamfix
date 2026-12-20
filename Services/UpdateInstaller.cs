@@ -74,7 +74,7 @@ internal static class UpdateInstaller
         }
     }
 
-    internal static async Task StartAsync(string work, bool resumeVpn, bool resumeZapret)
+    internal static async Task StartAsync(Process worker, string work, bool resumeVpn, bool resumeZapret)
     {
         using var parent = Process.GetCurrentProcess();
         var start = new ProcessStartInfo(Path.Combine(work, "Nespamfix.exe"))
@@ -89,13 +89,16 @@ internal static class UpdateInstaller
         start.ArgumentList.Add(Environment.ProcessPath!);
         if (resumeVpn) start.ArgumentList.Add(ResumeVpnArgument);
         if (resumeZapret) start.ArgumentList.Add(ResumeZapretArgument);
-        using var worker = Process.Start(start) ?? throw new IOException("Не удалось запустить установщик обновления.");
+        worker.StartInfo = start;
+        if (!worker.Start()) throw new IOException("Не удалось запустить установщик обновления.");
         var deadline = Stopwatch.StartNew();
         var ready = Path.Combine(work, "ready");
         while (!File.Exists(ready))
         {
-            if (worker.HasExited || deadline.Elapsed > TimeSpan.FromSeconds(10))
-                throw new IOException("Установщик обновления не подтвердил готовность.");
+            if (worker.HasExited)
+                throw new IOException($"Установщик завершился до начала установки (код {worker.ExitCode}).");
+            if (deadline.Elapsed > TimeSpan.FromSeconds(60))
+                throw new IOException("Установщик не подтвердил готовность за 60 секунд.");
             await Task.Delay(100);
         }
     }
@@ -266,6 +269,24 @@ internal static class UpdateInstaller
         catch (ArgumentException) { return; }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)
         { return; }
+        DeleteWork(work);
+    }
+
+    internal static async Task CancelStartAsync(Process worker, string work)
+    {
+        // The runtime may still be loading DLLs from work when startup times out.
+        try
+        {
+            if (!worker.HasExited) worker.Kill();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await worker.WaitForExitAsync(timeout.Token);
+        }
+        catch (InvalidOperationException) { } // Never started or already exited.
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or OperationCanceledException)
+        {
+            ServiceDebugLog.Write("update", $"Остановка установщика не подтверждена, файлы сохранены: {ex.Message}");
+            return;
+        }
         DeleteWork(work);
     }
 

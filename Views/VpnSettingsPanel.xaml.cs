@@ -55,19 +55,28 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
 
     public VpnSettingsPanel() => InitializeComponent();
 
-    public void Open(VpnOptions options)
+    private bool _editingDirect;
+    private VpnAppSelection _otherSelection = new([], [], []);
+
+    private void LoadSelection(VpnAppSelection selection)
     {
         _selectedApps.Clear();
-        _selectedApps.UnionWith(options.Applications);
+        _selectedApps.UnionWith(selection.Applications);
         _applicationFiles.Clear();
-        foreach (var (name, path) in options.ApplicationFiles)
+        foreach (var (name, path) in selection.Files)
         {
             if (_selectedApps.Contains(name) && VpnApplications.IsLocalExecutable(path) &&
                 string.Equals(name, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase))
                 _applicationFiles[name] = path;
         }
-        _previews = new(options.AppPreviews ?? [], StringComparer.OrdinalIgnoreCase);
-        _catalog = [];
+        _previews = new(selection.Previews ?? [], StringComparer.OrdinalIgnoreCase);
+    }
+
+    public void Open(VpnOptions options)
+    {
+        _editingDirect = options.EditingDirect;
+        _otherSelection = options.OtherSelection ?? new([], [], []);
+        LoadSelection(new(options.Applications, options.ApplicationFiles, options.AppPreviews));
         _appRows = [];
         _running = [];
         _children = null;
@@ -87,8 +96,8 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         ProxyRules.Text = string.Join(Environment.NewLine, options.Proxy);
         BlockRules.Text = string.Join(Environment.NewLine, options.Block);
         SplitApps.IsChecked = options.AppMode != VpnAppMode.All;
-        OnlySelected.IsChecked = options.AppMode != VpnAppMode.ExceptSelected;
-        ExceptSelected.IsChecked = options.AppMode == VpnAppMode.ExceptSelected;
+        OnlySelected.IsChecked = !_editingDirect;
+        ExceptSelected.IsChecked = _editingDirect;
         AppSearch.Clear();
         SetFeedback("");
         ShowPage(Page.General);
@@ -102,16 +111,15 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
             throw new InvalidDataException("Выберите хотя бы одно приложение для режима «Выбранные через VPN».");
         }
 
-        var selectedGroups = _selectedApps.Select(GroupKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        RememberSelectedRows(selectedGroups);
+        var selection = CaptureSelection();
         return current with
         {
-            AppPreviews = _previews.Where(pair => selectedGroups.Contains(pair.Key))
-                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase),
             AppMode = AppMode,
-            Applications = _selectedApps.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
-            ApplicationFiles = _applicationFiles.Where(item => _selectedApps.Contains(item.Key))
-                .ToDictionary(item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase),
+            DirectSelectedWhenDisabled = AppMode == VpnAppMode.All && _editingDirect,
+            OtherSelection = _otherSelection,
+            Applications = selection.Applications,
+            ApplicationFiles = selection.Files,
+            AppPreviews = selection.Previews,
             Direct = Rules(DirectRules.Text), Proxy = Rules(ProxyRules.Text), Block = Rules(BlockRules.Text),
             DnsProvider = Dns.SelectedIndex == 1 ? VpnDnsProvider.Google : VpnDnsProvider.Cloudflare,
             TunnelMtu = Mtu.SelectedIndex == 1 ? 1280 : 1500,
@@ -353,7 +361,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     private static string AppLabel(VpnApplication app) => string.IsNullOrWhiteSpace(app.DisplayName)
         ? Path.GetFileNameWithoutExtension(app.Name) : app.DisplayName;
 
-    private async Task LoadAppsAsync()
+    private async Task LoadAppsAsync(bool refresh = false)
     {
         if (_loadingApps) return;
         _loadingApps = true;
@@ -362,8 +370,16 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         try
         {
             RememberSelectedRows(_selectedApps.Select(GroupKey).ToHashSet(StringComparer.OrdinalIgnoreCase));
-            var files = _applicationFiles.Values.ToArray();
-            (_catalog, _running, _children) = await Task.Run(() => VpnApplications.List(files), Lifetime);
+            var files = _applicationFiles.Values.Concat(_otherSelection.Files.Values).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            void ShowRunning(ProcessItemModel[] running) => Dispatcher.InvokeAsync(() =>
+            {
+                if (!_loadingApps || Lifetime.IsCancellationRequested || _page != Page.Apps) return;
+                _running = running;
+                BuildAppRows();
+                RenderApps();
+            });
+            (_catalog, _running, _children) = await Task.Run(
+                () => VpnApplications.Scan(files, true, refresh, ShowRunning), Lifetime);
             BuildAppRows();
         }
         catch (OperationCanceledException) { }
@@ -371,9 +387,30 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         finally { _loadingApps = false; RefreshAppsButton.IsEnabled = true; RenderApps(); }
     }
 
+    private VpnAppSelection CaptureSelection()
+    {
+        var selectedGroups = _selectedApps.Select(GroupKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        RememberSelectedRows(selectedGroups);
+        return new(_selectedApps.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
+            _applicationFiles.Where(item => _selectedApps.Contains(item.Key))
+                .ToDictionary(item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase),
+            _previews.Where(pair => selectedGroups.Contains(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase));
+    }
+
     private void AppMode_Changed(object sender, RoutedEventArgs e)
     {
         if (sender != SplitApps) SplitApps.IsChecked = true;
+        bool direct = ExceptSelected.IsChecked == true;
+        if (direct != _editingDirect)
+        {
+            var previous = CaptureSelection();
+            LoadSelection(_otherSelection);
+            _otherSelection = previous;
+            _editingDirect = direct;
+            BuildAppRows();
+            RenderApps();
+        }
         AppModeSummary.Text = ModeLabel(AppMode) + "  ›";
         RenderProtection();
     }
@@ -382,7 +419,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
     {
         if (_page == Page.Apps) RenderApps();
     }
-    private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await LoadAppsAsync();
+    private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await LoadAppsAsync(refresh: true);
 
     private void AppsHelp_Click(object sender, RoutedEventArgs e)
     {

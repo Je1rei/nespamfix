@@ -1,0 +1,121 @@
+diff --git a/Windows/src/ProxyBridge.c b/Windows/src/ProxyBridge.c
+index 8635ccb..8734ec2 100644
+--- a/Windows/src/ProxyBridge.c
++++ b/Windows/src/ProxyBridge.c
+@@ -116,6 +116,49 @@ static BOOL is_proxy_server_endpoint(UINT32 dst_ip, UINT16 dst_port)
+     return FALSE;
+ }
+ 
++// Windows can attribute a retransmitted SYN to System. Keep the original
++// decision only for the same flow and initial sequence, never for port reuse.
++typedef struct {
++    UINT8 source[16], destination[16];
++    UINT32 sequence;
++    UINT16 destination_port;
++    UINT8 address_size;
++    RuleAction action;
++    ULONGLONG started;
++} SynDecision;
++static SynDecision syn_decisions[65536];
++static SRWLOCK syn_lock = SRWLOCK_INIT;
++
++static BOOL repeated_syn(UINT16 port, const void *source, const void *destination,
++                         UINT8 size, const WINDIVERT_TCPHDR *tcp, RuleAction *action)
++{
++    SynDecision *entry = &syn_decisions[port];
++    AcquireSRWLockExclusive(&syn_lock);
++    BOOL repeat = entry->address_size == size && entry->sequence == tcp->SeqNum &&
++        entry->destination_port == tcp->DstPort && GetTickCount64() - entry->started < 90000 &&
++        !memcmp(entry->source, source, size) && !memcmp(entry->destination, destination, size) &&
++        port_is_decided(port);
++    if (repeat) *action = entry->action;
++    else entry->address_size = 0;
++    ReleaseSRWLockExclusive(&syn_lock);
++    return repeat;
++}
++
++static void remember_syn(UINT16 port, const void *source, const void *destination,
++                         UINT8 size, const WINDIVERT_TCPHDR *tcp, RuleAction action)
++{
++    if (!tcp->Syn || tcp->Ack) return;
++    AcquireSRWLockExclusive(&syn_lock);
++    SynDecision *entry = &syn_decisions[port];
++    entry->address_size = size;
++    memcpy(entry->source, source, size);
++    memcpy(entry->destination, destination, size);
++    entry->sequence = tcp->SeqNum;
++    entry->destination_port = tcp->DstPort;
++    entry->action = action;
++    entry->started = GetTickCount64();
++    ReleaseSRWLockExclusive(&syn_lock);
++}
+ static void reset_stale_tcp_state(UINT16 sp, BOOL is_ipv6)
+ {
+     if (sp == g_local_relay_port) return;   // never our own relay's port
+@@ -367,8 +410,19 @@ DWORD WINAPI packet_processor(LPVOID arg)
+                 UINT16 dp = ntohs(tcp_header->DstPort);
+ 
+                 if (tcp_header->Syn && !tcp_header->Ack)
+-                    reset_stale_tcp_state(sp, TRUE);
++                {
++                    RuleAction previous;
++                    if (repeated_syn(sp, &ipv6_header->SrcAddr, &ipv6_header->DstAddr, 16, tcp_header, &previous))
++                    {
++                        if (previous == RULE_ACTION_BLOCK) continue;
++                        if (previous == RULE_ACTION_PROXY && !is_connection_tracked(sp, FALSE, TRUE)) continue;
++                    }
++                    else
++                    {
+ 
++                        reset_stale_tcp_state(sp, TRUE);
++                    }
++                }
+                 if (port_is_decided(sp))
+                 {
+                     BOOL was_direct = port_is_direct(sp);   // see the IPv4 path: clear on FIN/RST, then send untouched
+@@ -504,6 +558,7 @@ DWORD WINAPI packet_processor(LPVOID arg)
+                     }
+                 }
+ 
++                remember_syn(sp, &ipv6_header->SrcAddr, &ipv6_header->DstAddr, 16, tcp_header, action6);
+                 if (action6 == RULE_ACTION_DIRECT)
+                 {
+                     port_set_direct(sp);
+@@ -783,10 +838,18 @@ DWORD WINAPI packet_processor(LPVOID arg)
+                 // up to PID_CACHE_TTL_MS after a port is recycled).
+                 if (tcp_header->Syn && !tcp_header->Ack)
+                 {
+-                    remove_cached_pid(ip_header->SrcAddr, sp, FALSE);
+-                    reset_stale_tcp_state(sp, FALSE);
++                    RuleAction previous;
++                    if (repeated_syn(sp, &ip_header->SrcAddr, &ip_header->DstAddr, 4, tcp_header, &previous))
++                    {
++                        if (previous == RULE_ACTION_BLOCK) continue;
++                        if (previous == RULE_ACTION_PROXY && !is_connection_tracked(sp, FALSE, FALSE)) continue;
++                    }
++                    else
++                    {
++                        remove_cached_pid(ip_header->SrcAddr, sp, FALSE);
++                        reset_stale_tcp_state(sp, FALSE);
++                    }
+                 }
+-
+                 if (port_is_decided(sp))
+                 {
+                     // A FIN/RST on a DIRECT flow ends that decision: clear it and send the packet
+@@ -939,6 +1002,7 @@ DWORD WINAPI packet_processor(LPVOID arg)
+                     }
+                 }
+ 
++                remember_syn(src_port, &ip_header->SrcAddr, &ip_header->DstAddr, 4, tcp_header, action);
+                 if (action == RULE_ACTION_DIRECT)
+                 {
+                     // Cache this decision so all subsequent packets from this port
+@@ -1459,6 +1523,7 @@ PROXYBRIDGE_API BOOL ProxyBridge_Stop(void)
+ 
+     // Reset per-port decision cache so stale entries don't carry over
+     // if ProxyBridge is stopped and restarted with different rules.
++    memset(syn_decisions, 0, sizeof(syn_decisions));
+     memset((void*)port_decided_bitmap, 0, sizeof(port_decided_bitmap));
+     memset((void*)port_direct_bitmap,  0, sizeof(port_direct_bitmap));
+ 

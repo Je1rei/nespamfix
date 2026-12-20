@@ -113,6 +113,7 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
         if (_rootNames.Count == 0) return [];
         GetSystemTimePreciseAsFileTime(out long snapshotTime);
         var entries = Snapshot();
+        _latestStatus = new(Environment.TickCount64, entries.Values.Select(p => p.Name).ToArray());
         var resolved = new Dictionary<uint, Member?>();
         var images = new Dictionary<uint, Image?>();
 
@@ -234,18 +235,48 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
 
     private static Dictionary<uint, Entry> Snapshot()
     {
+        var result = new Dictionary<uint, Entry>();
+        foreach (var entry in EnumerateProcesses())
+            result[entry.Pid] = new Entry(entry.Pid, entry.ParentPid, entry.Executable);
+        return result;
+    }
+
+    // Only the periodic status display may reuse a snapshot. Routing and explicit
+    // service checks always enumerate current processes.
+    private sealed record StatusSnapshot(long Created, string[] Names);
+    private static volatile StatusSnapshot? _latestStatus;
+
+    internal static string[] StatusNames(bool allowRecent)
+    {
+        var recent = _latestStatus;
+        if (allowRecent && recent != null && Environment.TickCount64 - recent.Created < 800)
+            return recent.Names;
+        return EnumerateProcesses().Select(p => p.Executable).ToArray();
+    }
+
+    internal static IEnumerable<(int Id, string Executable)> ProcessNames()
+    {
+        var names = new List<string>();
+        long started = Environment.TickCount64;
+        foreach (var entry in EnumerateProcesses())
+        {
+            names.Add(entry.Executable);
+            yield return ((int)entry.Pid, entry.Executable);
+        }
+        _latestStatus = new(started, names.ToArray());
+    }
+
+    private static IEnumerable<ProcessEntry> EnumerateProcesses()
+    {
         using var snapshot = CreateToolhelp32Snapshot(SnapshotProcesses, 0);
         if (snapshot.IsInvalid) throw new Win32Exception();
-        var result = new Dictionary<uint, Entry>();
         var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf<ProcessEntry>() };
         if (!Process32First(snapshot, ref entry)) throw new Win32Exception();
         do
         {
-            if (entry.Pid != 0)
-                result[entry.Pid] = new Entry(entry.Pid, entry.ParentPid, entry.Executable);
+            if (entry.Pid != 0) yield return entry;
         } while (Process32Next(snapshot, ref entry));
         if (Marshal.GetLastPInvokeError() != NoMoreFiles) throw new Win32Exception();
-        return result;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

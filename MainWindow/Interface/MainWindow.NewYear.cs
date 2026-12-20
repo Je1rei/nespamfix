@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -28,8 +28,9 @@ public partial class MainWindow
             || (today.Month == NewYearSeasonEndMonth && today.Day <= NewYearSeasonEndDay);
         int season = today.Month == NewYearSeasonStartMonth ? today.Year : today.Year - 1;
 
-        if (inSeason && _settings.NewYearSeasonStarted != season)
+        if (inSeason && (_settings.NewYearSeasonStarted != season || !_settings.NewYearMapDefaultApplied))
         {
+            _settings.NewYearMapDefaultApplied = true;
             _settings.NewYearSeasonStarted = season;
             _settings.NewYearAtmosphere = true;
             SettingsService.Save(_settings);
@@ -55,6 +56,7 @@ public partial class MainWindow
     private void ApplyNewYear()
     {
         bool enabled = _settings.NewYearAtmosphere;
+        UpdateMapHoliday();
         System.Windows.Application.Current.Resources[SnowCapVisibilityKey] = enabled ? Visibility.Visible : Visibility.Collapsed;
 
         if (_newYearLayer is null)
@@ -66,12 +68,23 @@ public partial class MainWindow
             MainGrid.Children.Add(_newYearLayer);
         }
 
+        _newYearLayer.LimitMapFrames = TrafficHome.IsVisible;
         _newYearLayer.Reduced = _settings.MaxPerformance || _settings.PerformanceMode;
         bool turningOn = enabled && !_newYearLayer.Running;
         _newYearLayer.Running = enabled;
         if (turningOn) PlayNewYearIntro(TimeSpan.Zero);
     }
 
+    private void UpdateMapHoliday()
+    {
+        if (MapHoliday == null) return;
+        bool map = TrafficHome.IsVisible;
+        if (_newYearLayer != null)
+            _newYearLayer.LimitMapFrames = map;
+        MapHoliday.SetState(_settings.NewYearAtmosphere && map,
+            IsVisible && !IsWindowIdle && !HomeCovered && !OnboardLayer.IsVisible &&
+            !_settings.MaxPerformance && SystemParameters.ClientAreaAnimation);
+    }
     private void PlayNewYearIntro(TimeSpan delay)
     {
         if (_newYearLayer is not { Running: true }) return;

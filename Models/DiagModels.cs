@@ -141,8 +141,10 @@ public class AppSettings
     public bool AutoRepair { get; set; } = false;
     public string Theme { get; set; } = NetFix.Services.ThemeService.FollowSystem;
     public string HomeBackground { get; set; } = "Globe";
+    public bool ClassicHomeLayout { get; set; }
     public bool MouseTrail { get; set; }
     public bool NewYearAtmosphere { get; set; }
+    public bool NewYearMapDefaultApplied { get; set; }
     public int NewYearSeasonStarted { get; set; }
     public int NewYearSeasonEnded { get; set; }
     public int ZapretV2SuccessfulStarts { get; set; }

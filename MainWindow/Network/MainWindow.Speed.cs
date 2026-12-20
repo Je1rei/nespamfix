@@ -12,11 +12,17 @@ public partial class MainWindow
     private bool _speedReady, _speedTestPostponed, _speedPaused;
     private VpnRuntime.SpeedSession? _speedRoute;
     private CancellationTokenSource? _speedTest;
-    private HomeSpeedTest.Result? _systemSpeed;
+    private long? _lastSpeedStart;
 
     private void RunStartupSpeedTest()
     {
         _speedReady = true;
+        Activated += (_, _) =>
+        {
+            if (_settings.MaxPerformance || _speedTestPostponed || !IsVisible || VpnDetails.IsBusy) return;
+            if (_lastSpeedStart is long last && Environment.TickCount64 - last < 300_000) return;
+            _ = RunSpeedTestOnceAsync();
+        };
         Closed += (_, _) => { _speedReady = false; _speedTest?.Cancel(); };
         _speedRoute = VpnRuntime.Instance.CurrentSpeedSession;
         if (_settings.MaxPerformance)
@@ -53,7 +59,8 @@ public partial class MainWindow
         _speedRoute = route;
         if (route is null)
         {
-            ShowSpeed(_systemSpeed, false);
+            ShowSpeed(null, false);
+            if (!_settings.MaxPerformance && !_speedTestPostponed) _ = RunSpeedTestOnceAsync();
             return;
         }
         _speedTestPostponed = false;
@@ -89,14 +96,17 @@ public partial class MainWindow
         _speedRoute = route;
         using var run = CancellationTokenSource.CreateLinkedTokenSource(route?.Lifetime ?? CancellationToken.None);
         _speedTest = run;
+        _lastSpeedStart = Environment.TickCount64;
         bool Current() => _speedReady && !run.IsCancellationRequested && ReferenceEquals(run, _speedTest)
             && ReferenceEquals(route, VpnRuntime.Instance.CurrentSpeedSession);
         string label = route is null ? "система" : "VPN";
         void Log(string message) => ServiceDebugLog.Write("speed", $"{label} · {message}");
+        Log("Начало замера скорости");
         RescanBtn.IsEnabled = false;
         var spin = new RotateTransform();
         SpeedRefreshIcon.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
         SpeedRefreshIcon.RenderTransform = spin;
+        MapSpeedRefreshIcon.RenderTransform = spin;
         spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
             { RepeatBehavior = RepeatBehavior.Forever });
         SpeedTitle.Text = route is null ? "СКОРОСТЬ" : "VPN";
@@ -107,7 +117,7 @@ public partial class MainWindow
             var result = await Task.Run(() => HomeSpeedTest.RunAsync(route?.Port, run.Token, down =>
                 Dispatcher.InvokeAsync(() => { if (Current()) DownloadLbl.Text = SpeedNumber(down); }), Log), run.Token);
             if (!Current()) return;
-            if (route is null) _systemSpeed = result;
+
             ShowSpeed(result, route is not null);
             if (result.Download == null || result.Upload == null)
                 AppendLog("Не удалось измерить " + (result.Download == null && result.Upload == null ? "скорость" :
@@ -126,6 +136,7 @@ public partial class MainWindow
             {
                 _speedTest = null;
                 SpeedRefreshIcon.RenderTransform = null;
+                MapSpeedRefreshIcon.RenderTransform = null;
                 RescanBtn.IsEnabled = true;
             }
         }
