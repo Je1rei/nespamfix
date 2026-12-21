@@ -21,7 +21,7 @@ internal static class ServiceRouteLog
     ];
     private static readonly ConcurrentDictionary<string, (string Label, long Until)> Hints = new();
     private static readonly Regex Access = new(
-        @"\baccepted (?<proto>tcp|udp):(?<host>\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+):(?<port>\d{1,5}) \[(?<input>windows-tun|local-app-relay) (?:->|>>|==>) (?<tag>direct|proxy|block|app-dns)\]",
+        @"\baccepted (?<proto>tcp|udp):(?<host>\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+):(?<port>\d{1,5}) \[(?<input>windows-tun|local-app-relay) (?:->|>>|==>) (?<tag>direct|proxy|block|app-dns|tun-dns-tcp)\]",
         RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
 
     internal static string? Classify(string host)
@@ -73,7 +73,7 @@ internal static class ServiceRouteLog
         if (label is null && !numeric) return null;
         string decision = match.Groups["tag"].Value switch
         {
-            "proxy" => "через VPN", "direct" => "напрямую", "app-dns" => "DNS через VPN", _ => "блокировка",
+            "proxy" => "через VPN", "direct" => "напрямую", "app-dns" or "tun-dns-tcp" => "DNS через VPN", _ => "блокировка",
         };
         string evidence = numeric ? $"по DNS-кэшу {address}" : "домен Xray";
         string details = $" · {evidence} · Xray {match.Groups["input"].Value} {match.Groups["proto"].Value} " +

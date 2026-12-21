@@ -57,11 +57,26 @@ internal sealed record VpnOptions(
 internal static class VpnProfiles
 {
     private const int MaxSubscriptionBytes = 2 * 1024 * 1024;
-    internal static readonly string[] DirectComponentPaths = new[]
+    private sealed record ComponentPaths(string ProxyPath, string[] Paths);
+    private static volatile ComponentPaths? _components;
+    internal static string[] DirectComponentPaths
+    {
+        get
+        {
+            string proxy = TgProxyConflicts.Expected;
+            var cached = _components;
+            if (cached?.ProxyPath == proxy) return cached.Paths;
+            var paths = BuildComponentPaths(proxy);
+            _components = new(proxy, paths);
+            return paths;
+        }
+    }
+
+    private static string[] BuildComponentPaths(string proxy) => new[]
     {
         Path.Combine(ZapretPaths.RootV1, "bin", ZapretPaths.BinaryNameFor(ZapretPaths.GenerationV1)),
         Path.Combine(ZapretPaths.RootV2, "bin", ZapretPaths.BinaryNameFor(ZapretPaths.GenerationV2)),
-        Path.Combine(ZapretPaths.RootV1, "TgWsProxy.exe"),
+        proxy,
     }.Select(path => path.Replace('\\', '/'))
         .SelectMany(path => new[] { path, path.ToLowerInvariant(), char.ToUpperInvariant(path[0]) + path[1..].ToLowerInvariant() })
         .Distinct(StringComparer.Ordinal).ToArray();
@@ -360,7 +375,13 @@ internal static class VpnProfiles
 
     internal static JsonObject BuildConfig(VpnOptions options, int localPort, bool useTun, string[] descendantPaths,
         int? applicationRelayPort = null)
+        => BuildConfig(options, localPort, useTun, descendantPaths, applicationRelayPort, tunnelDnsOverTcp: false);
+
+    internal static JsonObject BuildConfig(VpnOptions options, int localPort, bool useTun, string[] descendantPaths,
+        int? applicationRelayPort, bool tunnelDnsOverTcp)
     {
+        tunnelDnsOverTcp &= useTun ? options.AppMode == VpnAppMode.All :
+            applicationRelayPort is not null && options.AppMode == VpnAppMode.ExceptSelected;
         var proxy = ParseServer(options.ActiveServer);
         string[] dnsServers = TunnelDnsAddresses(options.DnsProvider);
         bool onlySelected = options.AppMode == VpnAppMode.OnlySelected;
@@ -401,7 +422,7 @@ internal static class VpnProfiles
             dns["port"] = "53";
             rules.Add(dns);
             // Forward all query types with the configured DNS transport, including Windows TCP retries.
-            outbounds.Add(new JsonObject
+            outbounds.Add(tunnelDnsOverTcp ? TcpDnsOutbound("app-dns", dnsServers[0]) : new JsonObject
             {
                 ["tag"] = "app-dns", ["protocol"] = "freedom",
                 ["settings"] = new JsonObject { ["redirect"] = dnsServers[0] + ":53" },
@@ -419,9 +440,14 @@ internal static class VpnProfiles
             throw new InvalidDataException("Добавьте хотя бы одно приложение для режима «Только выбранные».");
         if (useTun)
         {
-            var dns = Rule("proxy", "ip", dnsServers);
+            var dns = Rule(tunnelDnsOverTcp ? "tun-dns-tcp" : "proxy", "ip", dnsServers);
             dns["port"] = "53";
             rules.Add(dns);
+            if (tunnelDnsOverTcp)
+            {
+                dns["inboundTag"] = new JsonArray("windows-tun");
+                outbounds.Add(TcpDnsOutbound("tun-dns-tcp", dnsServers[0]));
+            }
             // In the default modes, use the direct outbound for the bundled services' sockets.
             // WinDivert's packets still belong to the applications whose traffic it processes.
             if (options.AppMode != VpnAppMode.OnlySelected)
@@ -491,6 +517,22 @@ internal static class VpnProfiles
             }
         }
     }
+
+    // Forward the entire message (including non-A/AAAA queries). "direct" here skips
+    // the built-in resolver. The TCP dial itself must go through the VPN.
+    private static JsonObject TcpDnsOutbound(string tag, string resolver) => new()
+    {
+        ["tag"] = tag, ["protocol"] = "dns",
+        ["settings"] = new JsonObject
+        {
+            ["rewriteNetwork"] = "tcp", ["rewriteAddress"] = resolver, ["rewritePort"] = 53,
+            ["rules"] = new JsonArray(new JsonObject { ["action"] = "direct" }),
+        },
+        ["streamSettings"] = new JsonObject
+        {
+            ["sockopt"] = new JsonObject { ["dialerProxy"] = "proxy" },
+        },
+    };
 
     private static JsonObject Rule(string tag, string field, string[] values) =>
         new() { ["type"] = "field", ["outboundTag"] = tag, [field] = JsonSerializer.SerializeToNode(values) };

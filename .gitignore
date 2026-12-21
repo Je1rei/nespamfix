@@ -388,4 +388,5 @@ Assets/Fallback/tgwsproxy-fallback.exe
 /opencode.json
 /Tools/*
 !/Tools/UpdateChecks/
+!/Tools/VpnStartupChecks/
 /artifacts/

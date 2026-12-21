@@ -21,10 +21,17 @@ internal static class VpnRouteConflict
     private static readonly uint FirstDestination = ToNativeAddress("104.16.0.1");
     private static readonly uint SecondDestination = ToNativeAddress("142.250.0.1");
 
-    public static bool RoutesBypassAdapter(int interfaceIndex) =>
-        OperatingSystem.IsWindows() &&
-        GetBestInterface(FirstDestination, out uint firstIndex) == 0 && firstIndex != interfaceIndex &&
-        GetBestInterface(SecondDestination, out uint secondIndex) == 0 && secondIndex != interfaceIndex;
+    internal static bool TunnelRoutesReady(int index, string? resolver)
+    {
+        uint Lookup(uint destination) => GetBestInterface(destination, out uint best) == 0 ? best : 0;
+        return RoutesReady(index, Lookup(FirstDestination), Lookup(SecondDestination),
+            resolver is null ? null : Lookup(ToNativeAddress(resolver)));
+    }
+
+    // A specific route can override one sample. Never treat a failed lookup as a working route.
+    internal static bool RoutesReady(int index, uint first, uint second, uint? dns) =>
+        index > 0 && first != 0 && second != 0 && (first == index || second == index) &&
+        (dns is null || dns == index);
 
     public static string? FindActiveVpn(string ownAdapterName)
     {

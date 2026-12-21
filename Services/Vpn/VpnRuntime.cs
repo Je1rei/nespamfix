@@ -34,6 +34,7 @@ internal sealed class VpnRuntime
     private volatile PowerState _power = new(false, 0, 0);
     private volatile CancellationTokenSource? _recovery;
     private Process? _core;
+    private bool _coreUsesTun;
     private Process? _permit;
     private EngineJob? _coreJob;
     private CancellationTokenSource? _health;
@@ -45,6 +46,7 @@ internal sealed class VpnRuntime
     private VpnNativeBypass? _nativeBypass;
     private VpnAppRelay? _appRelay;
     private string? _probeUplink;
+    private (string Server, VpnDnsProvider Provider, bool Relay, string Uplink)? _verifiedTcpDns;
     private volatile VerifiedPeer? _lastVerifiedPeer;
     private sealed record VerifiedPeer(string Server, IPAddress Address, long ExpiresAt);
 
@@ -74,7 +76,7 @@ internal sealed class VpnRuntime
     public static VpnRuntime Instance { get; } = new();
     internal static bool HasBundledVpn => File.Exists(Guard) && File.Exists(BundledCore) &&
         File.Exists(Path.Combine(Path.GetDirectoryName(BundledCore)!, "wintun.dll"));
-    internal static bool HasActiveTun => FindTun() is not null;
+    internal static bool HasActiveTun => ReadTunIndex() is > 0;
     internal static bool IsOwnAdapter(string name) => string.Equals(name, AdapterName, StringComparison.OrdinalIgnoreCase);
     internal static string? FindExternalVpn() => VpnRouteConflict.FindActiveVpn(AdapterName);
     public bool IsConnected => ConnectedServer is not null && _core is { HasExited: false } &&
@@ -165,7 +167,8 @@ internal sealed class VpnRuntime
             VpnAppMode.ExceptSelected => "все, кроме выбранных приложений",
             _ => "все приложения",
         };
-        ServiceDebugLog.Write("vpn", $"Включение VPN, режим: {mode}.");
+        ServiceDebugLog.Write("vpn", $"Включение VPN, режим: {mode}. TgWsProxy Nespamfix: " +
+            (ForkIdentity.IsOwnedRunning("TgWsProxy") ? "запущен." : "не обнаружен."));
         bool releaseOnFailure = false;
         var previousPolicy = _connection;
         try
@@ -190,25 +193,40 @@ internal sealed class VpnRuntime
                 throw new IOException("Windows не подтвердила активную блокировку киллсвитча.");
             releaseOnFailure = !preserveBlock;
             var coreVersion = ReadVersion(VersionFile);
-            bool retriedTun = false;
+            var uplink = verifySystemRoute ? VpnRouteConflict.FindProbeUplink() : null;
+            var recovery = new StartupRecovery(uplink is not null &&
+                _verifiedTcpDns == (options.ActiveServer, options.DnsProvider, useApplicationRelay, uplink));
+            if (recovery.TcpDns)
+                ServiceDebugLog.Write("vpn", "Использую DNS по TCP через VPN, проверенный при предыдущем подключении.");
+            bool keepBlock = preserveBlock;
             async Task StartCoreAsync(string executable, IPAddress? previousAddress = null)
             {
-                try
+                while (true)
                 {
-                    await ConnectWithCoreAsync(executable, options, preserveBlock, useApplicationRelay, token, previousAddress);
-                }
-                catch (TunStartupException) when (!retriedTun && !token.IsCancellationRequested)
-                {
-                    retriedTun = true;
+                    try
+                    {
+                        await ConnectWithCoreAsync(executable, options, keepBlock, useApplicationRelay, token,
+                            previousAddress, recovery.TcpDns);
+                        return;
+                    }
+                    catch (TunStartupException) when (!token.IsCancellationRequested)
+                    {
+                        if (!recovery.TryRestartTun()) throw;
+                        ServiceDebugLog.Write("vpn", "Повторяю запуск того же ядра после сбоя Windows при настройке TUN.");
+                        StatusChanged?.Invoke("Повторный запуск туннеля…");
+                    }
+                    catch (TunnelDnsException) when (!token.IsCancellationRequested)
+                    {
+                        _verifiedTcpDns = null;
+                        if (!recovery.TrySwitchDns()) throw;
+                        string transport = recovery.TcpDns ? "по TCP" : "в обычном режиме";
+                        ServiceDebugLog.Write("vpn", $"SOCKS работает, обе проверки Windows не разрешили имена. Повторяю с DNS {options.DnsProvider} {transport} через VPN.");
+                        StatusChanged?.Invoke($"Проверяю DNS {transport} через VPN…");
+                    }
                     await StopProcessesAsync(keepDescendantWatch: requireArmed);
-                    ServiceDebugLog.Write("vpn", "Повторяю запуск того же ядра после сбоя Windows при настройке TUN.");
-                    StatusChanged?.Invoke("Повторный запуск туннеля…");
-                    await Task.Delay(TimeSpan.FromSeconds(1), token);
+                    keepBlock |= options.UsesKillSwitch;
+                    token.ThrowIfCancellationRequested();
                     if (FindExternalVpn() is { } competingVpn) throw new VpnConflictException(competingVpn);
-
-                    // The first attempt already armed the kill switch. Keep that block during the retry.
-                    await ConnectWithCoreAsync(executable, options, preserveBlock || options.UsesKillSwitch,
-                        useApplicationRelay, token, previousAddress);
                 }
             }
             try
@@ -220,7 +238,7 @@ internal sealed class VpnRuntime
                 {
                     await StartCoreAsync(FindCore(coreVersion), address);
                 }
-                catch (Exception ex) when (address is not null && ex is not (OperationCanceledException or VpnConflictException) && !token.IsCancellationRequested)
+                catch (Exception ex) when (address is not null && ex is not (OperationCanceledException or VpnConflictException or TunnelDnsException) && !token.IsCancellationRequested)
                 {
                     await StopProcessesAsync(keepDescendantWatch: requireArmed);
                     _lastVerifiedPeer = null;
@@ -228,7 +246,8 @@ internal sealed class VpnRuntime
                     await StartCoreAsync(FindCore(coreVersion));
                 }
             }
-            catch (Exception ex) when (coreVersion is not null && !useApplicationRelay && ex is not (OperationCanceledException or VpnConflictException))
+            catch (Exception ex) when (coreVersion is not null && !useApplicationRelay && !token.IsCancellationRequested &&
+                ex is not (OperationCanceledException or VpnConflictException or TunnelDnsException))
             {
                 await StopProcessesAsync(keepDescendantWatch: requireArmed);
                 var previous = ReadVersion(PreviousFile);
@@ -240,6 +259,10 @@ internal sealed class VpnRuntime
                 StatusChanged?.Invoke("Возвращаю предыдущее ядро Xray");
                 await StartCoreAsync(FindCore(previous));
             }
+            // Only reuse a transport that passed both independent checks. Do not persist it to disk.
+            if (verifySystemRoute)
+                _verifiedTcpDns = recovery.TcpDns && _probeUplink is { } verifiedUplink
+                    ? (options.ActiveServer, options.DnsProvider, useApplicationRelay, verifiedUplink) : null;
             ConnectedServer = options.ActiveServer;
             ConnectedAppMode = options.AppMode;
             ResumeConnectedTime();
@@ -273,30 +296,53 @@ internal sealed class VpnRuntime
     private long? _lastTunStop;
     private const int TunRestartGraceMs = 3000;
     private sealed class TunStartupException(string message) : IOException(message);
+    private sealed class TunnelDnsException() : IOException("Сервер VPN ответил, но Windows не смогла разрешить имена сайтов через VPN. Проверьте «DNS через VPN».");
+
+    // One restart per DNS transport, one transport change per connection. A Windows
+    // DNS failure means the previous TUN was up, so the next start has its own retry.
+    internal sealed class StartupRecovery(bool tcpDns)
+    {
+        internal bool TcpDns { get; private set; } = tcpDns;
+        private bool _restarted;
+        private bool _switched;
+
+        internal bool TryRestartTun()
+        {
+            if (_restarted) return false;
+            _restarted = true;
+            return true;
+        }
+
+        internal bool TrySwitchDns()
+        {
+            if (_switched) return false;
+            _switched = true;
+            _restarted = false;
+            TcpDns = !TcpDns;
+            return true;
+        }
+    }
+
+    internal static bool IsTunSetupFailure(int exitCode, bool interfaceRetried, string? failure, long elapsedMs) =>
+        exitCode == -1 && failure is null && (interfaceRetried || elapsedMs >= 14_000);
+
+    internal static bool IsTunnelDnsFailure(VpnAppMode mode, bool useApplicationRelay, bool proxyOk, int dnsFailures) =>
+        proxyOk && dnsFailures == 2 &&
+        (useApplicationRelay ? mode == VpnAppMode.ExceptSelected : mode == VpnAppMode.All);
 
     private async Task ConnectWithCoreAsync(string corePath, VpnOptions options, bool preserveBlock,
-        bool useApplicationRelay, CancellationToken token, IPAddress? previousPeer = null)
+        bool useApplicationRelay, CancellationToken token, IPAddress? previousPeer, bool tunnelDnsOverTcp)
     {
         if (!File.Exists(corePath) || !File.Exists(Guard))
             throw new InvalidOperationException("В сборке отсутствуют Xray или сетевой фильтр.");
-        var sinceStop = _lastTunStop is long lastStop ? Environment.TickCount64 - lastStop : long.MaxValue;
-        bool fastRestart = !useApplicationRelay && sinceStop < TunRestartGraceMs;
-        if (fastRestart)
-        {
-            var wait = TunRestartGraceMs - sinceStop;
-            StatusChanged?.Invoke("Жду завершения предыдущего туннеля…");
-            ServiceDebugLog.Write("vpn", $"Быстрое переподключение: оставляю Windows {wait} мс на освобождение TUN.");
-            await Task.Delay(TimeSpan.FromMilliseconds(wait), token);
-            if (FindExternalVpn() is { } competingVpn) throw new VpnConflictException(competingVpn);
-        }
+        await WaitForPreviousTunnelAsync(useApplicationRelay, token);
+        if (FindExternalVpn() is { } competingVpn) throw new VpnConflictException(competingVpn);
 
         Directory.CreateDirectory(Folder);
         var configPath = Path.Combine(Folder, $"xray-{Guid.NewGuid():N}.json");
         var stage = Stopwatch.StartNew();
         try
         {
-            if (FindTun() is not null)
-                throw new InvalidOperationException("Адаптер Nespamfix уже активен. Завершите предыдущий запуск VPN.");
             if (!preserveBlock)
                 await RunCheckedAsync(Guard, ["disarm"], "Не удалось снять блокировку перед подключением", token);
             _probeUplink = VpnRouteConflict.FindProbeUplink();
@@ -334,7 +380,7 @@ internal sealed class VpnRuntime
                 && mapEndpoint.HostNameType == UriHostNameType.Dns)
                 connection.MapPeerCandidates = ResolvePeerCandidatesAsync(mapEndpoint.IdnHost, token);
             var document = VpnProfiles.BuildConfig(options, _probePort, useTun: !useApplicationRelay, descendants,
-                useApplicationRelay ? relayPort : null);
+                useApplicationRelay ? relayPort : null, tunnelDnsOverTcp);
             if (previousPeer is not null && endpoint is not null && document["dns"] is JsonObject dns)
             {
                 dns["hosts"] = new JsonObject { [$"full:{endpoint.IdnHost.TrimEnd('.')}"] = previousPeer.ToString() };
@@ -359,6 +405,7 @@ internal sealed class VpnRuntime
             if (assets is not null) startInfo.Environment["XRAY_LOCATION_ASSET"] = assets;
             _coreJob = new EngineJob();
             _core = Process.Start(startInfo) ?? throw new InvalidOperationException("Xray не запустился.");
+            _coreUsesTun = !useApplicationRelay;
             _coreJob.Attach(_core);
             int corePid = _core.Id;
             if (endpoint is not null && (resolved is not null || previousPeer is not null))
@@ -423,6 +470,9 @@ internal sealed class VpnRuntime
             else
             {
                 int interfaceIndex;
+                int? previousReadyIndex = null;
+                string? resolver = options.AppMode == VpnAppMode.All
+                    ? VpnProfiles.TunnelDnsAddresses(options.DnsProvider)[0] : null;
                 try
                 {
                     while (true)
@@ -441,20 +491,32 @@ internal sealed class VpnRuntime
                             string error = $"{detail} Код Xray: {exitCode}. Запуск занял {stage.ElapsedMilliseconds} мс.";
                             ServiceDebugLog.Write("vpn", error);
                             // Older cores can return only -1 after their 15-second Windows interface retry loop.
-                            if (exitCode == -1 && (interfaceFailure || fastRestart && failure is null && stage.Elapsed >= TimeSpan.FromSeconds(14)))
+                            if (IsTunSetupFailure(exitCode, interfaceFailure, failure, stage.ElapsedMilliseconds))
                                 throw new TunStartupException(error);
                             throw new InvalidOperationException(error);
                         }
-                        if (FindTun() is int index && !VpnRouteConflict.RoutesBypassAdapter(index))
+                        int? candidate = ReadTunIndex();
+                        if (candidate is > 0 && VpnRouteConflict.TunnelRoutesReady(candidate.Value, resolver))
                         {
-                            interfaceIndex = index;
-                            break;
+                            if (previousReadyIndex == candidate)
+                            {
+                                interfaceIndex = candidate.Value;
+                                break;
+                            }
+                            previousReadyIndex = candidate;
                         }
+                        else previousReadyIndex = null;
                         await Task.Delay(150, timeout.Token);
                     }
                 }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested && FindTun() is not null)
-                { throw new IOException("Windows создала адаптер, но не направила трафик через TUN."); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    string error = ReadTunIndex() is > 0
+                        ? "Windows не подтвердила маршруты туннеля за 25 секунд."
+                        : "Windows не подготовила адаптер VPN за 25 секунд.";
+                    ServiceDebugLog.Write("vpn", error);
+                    throw new TunStartupException(error);
+                }
                 ServiceDebugLog.Write("vpn", $"Адаптер VPN поднялся за {stage.ElapsedMilliseconds} мс.");
                 var permitInfo = StartInfo(Guard,
                     ["permit", interfaceIndex.ToString(CultureInfo.InvariantCulture), _core.Id.ToString(CultureInfo.InvariantCulture)]);
@@ -462,28 +524,50 @@ internal sealed class VpnRuntime
                 _permit = Process.Start(permitInfo) ?? throw new InvalidOperationException("Не удалось открыть интерфейс VPN.");
                 if (await _permit.StandardOutput.ReadLineAsync(timeout.Token) != "OK")
                     throw new InvalidOperationException("Windows не подтвердила настройку фильтров VPN.");
+                if (options.AppMode == VpnAppMode.All)
+                    await WaitForTunnelDnsAsync(interfaceIndex, options.DnsProvider, timeout.Token);
             }
 
             stage.Restart();
             StatusChanged?.Invoke("Проверка через VPN…");
-            using (var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
+            // Interface setup and reachability have independent budgets. Both follow user cancellation.
+            using (var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
                 probeTimeout.CancelAfter(TimeSpan.FromSeconds(15));
                 var proxy = LogStartupProbeAsync("SOCKS Xray", VpnProxyProbe.CheckAsync(_probePort, null,
                     probeTimeout.Token, connection.ObserveServerPeer));
+                int dnsFailures = 0;
                 var windows = options.AppMode == VpnAppMode.All ||
                     useApplicationRelay && options.AppMode == VpnAppMode.ExceptSelected
                     ? LogStartupProbeAsync("HTTPS из Windows", VpnProxyProbe.CheckWindowsTrafficAsync(probeTimeout.Token,
-                        (site, error) => ServiceDebugLog.Write("vpn", $"Windows HTTPS ({site}): {error}."))) : null;
+                        (site, error) =>
+                        {
+                            if (error == HttpRequestError.NameResolutionError) Interlocked.Increment(ref dnsFailures);
+                            ServiceDebugLog.Write("vpn", $"Windows HTTPS ({site}): {error}.");
+                        })) : null;
                 if (windows is not null)
                 {
                     var first = await Task.WhenAny(proxy, windows);
-                    if (await first is null) await probeTimeout.CancelAsync();
+                    // When Windows DNS fails first, give the independent SOCKS check its remaining budget.
+                    if (await first is null && (first == proxy || dnsFailures != 2)) await probeTimeout.CancelAsync();
                     await Task.WhenAll(proxy, windows);
+                    token.ThrowIfCancellationRequested();
+                    if (await windows is null && IsTunnelDnsFailure(options.AppMode, useApplicationRelay,
+                        await proxy is not null, dnsFailures))
+                    {
+                        var resolvers = VpnProfiles.TunnelDnsAddresses(options.DnsProvider).Select(IPAddress.Parse).ToArray();
+                        bool observed = useApplicationRelay ? Volatile.Read(ref relayDnsTransportsLogged) != 0 :
+                            connection.Routes.Snapshot().Keys.Any(s =>
+                            s.Remote.Port == 53 && resolvers.Contains(s.Remote.Address));
+                        ServiceDebugLog.Write("vpn", $"DNS {(useApplicationRelay ? "приложений" : "TUN")} {options.DnsProvider}, режим {(tunnelDnsOverTcp ? "TCP" : "обычный")}: " +
+                            (observed ? "Xray зарегистрировал запрос." : "В журнале Xray нет запроса к DNS туннеля."));
+                        throw new TunnelDnsException();
+                    }
                     if (first == windows && await windows is null)
                         throw new IOException("Windows не получила ответ через VPN. Подробности в журнале VPN.");
                 }
                 var result = await proxy;
+                token.ThrowIfCancellationRequested();
                 if (result is not { } check)
                     throw new IOException("Xray не получил HTTPS-ответ через VPN. Подробности в журнале VPN.");
                 if (windows is not null && await windows is null)
@@ -664,7 +748,6 @@ internal sealed class VpnRuntime
             catch (Exception e) { ServiceDebugLog.Write("vpn", $"Ошибка завершения маршрутизации приложений ({e.GetType().Name})."); }
             finally { relay.Dispose(); }
         }
-        bool hadTunnel = _permit is not null;
         if (_permit is { } permit)
         {
             _permit = null;
@@ -701,7 +784,9 @@ internal sealed class VpnRuntime
                     core.Kill(entireProcessTree: true);
                     await core.WaitForExitAsync();
                 }
-                if (hadTunnel) _lastTunStop = Environment.TickCount64;
+                // Xray may already have created a Wintun device when setup fails before permit.
+                if (_coreUsesTun) _lastTunStop = Environment.TickCount64;
+                _coreUsesTun = false;
             }
             finally
             {
@@ -1237,10 +1322,71 @@ internal sealed class VpnRuntime
         if (Interlocked.Exchange(ref _connectionLatency, milliseconds) != milliseconds) LatencyChanged?.Invoke();
     }
 
-    private static int? FindTun() => NetworkInterface.GetAllNetworkInterfaces()
-        .Where(adapter => adapter.Name == AdapterName && adapter.OperationalStatus == OperationalStatus.Up)
-        .Select(adapter => adapter.GetIPProperties().GetIPv4Properties()?.Index)
-        .FirstOrDefault(index => index.HasValue);
+    // Windows can publish routes before Dnscache sees the resolver on the new interface.
+    // Keep this wait bounded. The actual HTTPS checks still decide whether the VPN works.
+    private static async Task WaitForTunnelDnsAsync(int index, VpnDnsProvider provider, CancellationToken token)
+    {
+        var target = IPAddress.Parse(VpnProfiles.TunnelDnsAddresses(provider)[0]);
+        var timer = Stopwatch.StartNew();
+        while (timer.ElapsedMilliseconds < 2000)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var adapter = NetworkInterface.GetAllNetworkInterfaces()
+                    .FirstOrDefault(n => IsOwnAdapter(n.Name) && n.OperationalStatus == OperationalStatus.Up);
+                var properties = adapter?.GetIPProperties();
+                if (properties?.GetIPv4Properties()?.Index == index && properties.DnsAddresses.Contains(target))
+                {
+                    ServiceDebugLog.Write("vpn", $"Windows видит DNS {provider} на TUN за {timer.ElapsedMilliseconds} мс.");
+                    return;
+                }
+            }
+            catch (NetworkInformationException) { } // Adapter changed during the snapshot.
+            await Task.Delay(150, token);
+        }
+        ServiceDebugLog.Write("vpn", $"Windows пока не показала DNS {provider} на TUN. Проверяю HTTPS.");
+    }
+
+    // null = snapshot unavailable, zero = no active adapter, positive = interface index.
+    private static int? ReadTunIndex()
+    {
+        try
+        {
+            var adapter = NetworkInterface.GetAllNetworkInterfaces()
+                .FirstOrDefault(n => IsOwnAdapter(n.Name) && n.OperationalStatus == OperationalStatus.Up);
+            if (adapter is null) return 0;
+            var index = adapter.GetIPProperties().GetIPv4Properties()?.Index;
+            return index is > 0 ? index : null;
+        }
+        catch (NetworkInformationException) { return null; }
+    }
+
+    private async Task WaitForPreviousTunnelAsync(bool useApplicationRelay, CancellationToken token)
+    {
+        var elapsed = _lastTunStop is long last ? Environment.TickCount64 - last : long.MaxValue;
+        var grace = useApplicationRelay ? 0 : Math.Max(0, TunRestartGraceMs - elapsed);
+        if (grace == 0 && ReadTunIndex() == 0) return;
+        StatusChanged?.Invoke("Жду завершения предыдущего туннеля…");
+        ServiceDebugLog.Write("vpn", "Жду освобождения предыдущего TUN в Windows.");
+        if (grace > 0) await Task.Delay(TimeSpan.FromMilliseconds(grace), token);
+        await WaitForTunnelReleaseAsync(ReadTunIndex, token);
+    }
+
+    internal static async Task WaitForTunnelReleaseAsync(Func<int?> readIndex, CancellationToken token)
+    {
+        int? index = null;
+        for (int i = 0; i < 25; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            index = readIndex();
+            if (index == 0) return;
+            await Task.Delay(200, token);
+        }
+        throw new IOException(index is null
+            ? "Windows не подтвердила состояние предыдущего адаптера VPN."
+            : "Адаптер Nespamfix всё ещё активен. Завершите предыдущий запуск VPN.");
+    }
 
     internal static int PickLoopbackPort()
     {

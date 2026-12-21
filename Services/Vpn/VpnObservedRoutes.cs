@@ -11,7 +11,7 @@ internal sealed class VpnObservedRoutes
     internal readonly record struct Observation(VpnEgress Egress, DateTime SeenAt);
 
     private static readonly Regex AccessLine = new(
-        @"\bfrom (?:tcp:|udp:)?(?<local>\S+) accepted (?<protocol>tcp|udp):(?<remote>\S+) \[(?<inbound>windows-tun|local-app-relay) (?:->|>>|==>) (?<tag>direct|proxy|block)\]",
+        @"\bfrom (?:tcp:|udp:)?(?<local>\S+) accepted (?<protocol>tcp|udp):(?<remote>\S+) \[(?<inbound>windows-tun|local-app-relay) (?:->|>>|==>) (?<tag>direct|proxy|block|tun-dns-tcp)\]",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     private readonly Dictionary<Socket, Observation> _routes = [];
@@ -30,7 +30,7 @@ internal sealed class VpnObservedRoutes
         var egress = match.Groups["tag"].Value switch
         {
             "direct" => VpnEgress.Direct,
-            "proxy" => VpnEgress.Proxy,
+            "proxy" or "tun-dns-tcp" => VpnEgress.Proxy,
             _ => VpnEgress.Block,
         };
         lock (_routes)
