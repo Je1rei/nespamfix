@@ -9,6 +9,9 @@ internal enum SteamMode { Off = 0, Media = 1, Cloud = 2, All = Media | Cloud }
 internal static class SteamRules
 {
     internal const string GeneratedMarker = "rem Nespamfix Steam: ";
+    internal const string CommunityAssets = "community.fastly.steamstatic.com";
+    internal const string ChatUploadIp = "135.130.16.65";
+    internal const string Sweden = "steamcloudsweden.blob.core.windows.net";
     internal const string Cloud = "steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com";
     internal const string Sample = "amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com";
     private const string LegacyImages = "steamstatic.com,steamusercontent.com";
@@ -68,6 +71,96 @@ internal static class SteamRules
             ServiceDebugLog.Write("apply", $"Steam: {ex.Message}");
             return false;
         }
+    }
+
+    // Append only: non-default indices are part of saved recipes and file names.
+    private static readonly string[] CommunityMethods =
+    [
+        "multidisorder:pos=1,midsld",
+        "multisplit:pos=sniext+1",
+        "multidisorder:pos=sniext+4",
+        "multisplit:pos=64,128,256",
+        "fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld",
+        "hostfakesplit:midhost=midsld:nofake2:tcp_md5",
+        "multisplit:pos=host+1",
+        "multidisorder:pos=2",
+        "multisplit:pos=1,midsld,1220",
+        "fakedsplit:pos=sniext+1:tcp_md5",
+        "fakeddisorder:pos=midsld:tcp_md5",
+        "fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host+1"
+    ];
+    internal static int CommunityCount => CommunityMethods.Length;
+    internal static bool ValidCommunity(SteamMode mode, int variant) =>
+        variant == 0 || (mode.HasFlag(SteamMode.Media) && variant > 0 && variant < CommunityCount);
+
+    internal static string InsertSiteRules(string args, int video, string sites)
+    {
+        if (video == 0 && string.IsNullOrEmpty(sites)) return args;
+        int at = args.IndexOf("--name=\"Youtube\"", StringComparison.Ordinal);
+        // The stock WS profile already matches all of googlevideo.com. An exact override must win first.
+        int ws = args.IndexOf("--name=GooglevideoWS ", StringComparison.Ordinal);
+        if (video != 0 && ws >= 0 && (at < 0 || ws < at)) at = ws;
+        int domain = args.IndexOf("--name=\"Domain TLS\"", StringComparison.Ordinal);
+        if (at < 0 || domain >= 0 && domain < at) at = domain;
+        if (at < 0 || !args.Contains("zapret-antidpi.lua", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Конфигурация не поддерживает отдельные правила сайтов.");
+        string import = args[..at].Contains("--template=i ", StringComparison.Ordinal) ? "--import=i " : "";
+        var rules = DiagnosticProfiles.Decode(sites);
+        string Rule(string name, string hosts, int index) =>
+            $"--name={name} --filter-tcp=443 --hostlist-domains={hosts} {import}" +
+            $"--payload=tls_client_hello --lua-desync={CommunityMethods[index-1]} --new ";
+        string extra = video == 0 ? "" : Rule("YouTubeRedirect", "redirector.googlevideo.com", video);
+        foreach (var group in rules.GroupBy(x => x.Value))
+            extra += Rule("ServiceTLS" + group.Key, string.Join(",",group.Select(x=>x.Key)),group.Key);
+        return args.Insert(at, extra);
+    }
+
+    private const string CommunityName = "--name=SteamCommunityFastly ";
+    private static string CommunityProfile(int variant, string import) =>
+        $"{CommunityName}--filter-tcp=443 --hostlist-domains={CommunityAssets} {import}" +
+        $"--payload=tls_client_hello --lua-desync={CommunityMethods[variant]} --new ";
+
+    internal static string InsertCommunity(string args, int variant)
+    {
+        int images = args.IndexOf("--name=SteamImages ", StringComparison.Ordinal);
+        if (images < 0) throw new InvalidDataException("Не найден профиль изображений Steam.");
+        string import = args[..images].Contains("--template=i ", StringComparison.Ordinal) ? "--import=i " : "";
+        return args.Insert(images, CommunityProfile(variant, import));
+    }
+
+    // Old BATs have no embedded community rule. Accept only the exact profiles emitted by this generator.
+    internal static string StripCommunity(string args, SteamMode saved, out int variant)
+    {
+        variant = 0;
+        int at = args.IndexOf(CommunityName, StringComparison.Ordinal);
+        if (at < 0) return args;
+        for (int i = 1; i < CommunityCount && saved.HasFlag(SteamMode.Media); i++)
+        {
+            string profile = CommunityProfile(i, "");
+            if (!args.AsSpan(at).StartsWith(profile + "--name=SteamImages ", StringComparison.Ordinal)) continue;
+            string rest = args.Remove(at, profile.Length);
+            if (rest.Contains(CommunityName, StringComparison.Ordinal)) break;
+            variant = i;
+            return rest;
+        }
+        throw new InvalidDataException("Неизвестный или повторный профиль сообщества Steam.");
+    }
+
+    internal static string ApplyForLaunch(string args, SteamMode mode, bool testing, SteamMode alternate, int community = 0)
+    {
+        args = Apply(args, mode, testing, alternate);
+        // The general SteamImages rule matches all steamstatic.com subdomains. Match this CDN first.
+        if (mode.HasFlag(SteamMode.Media) && !args.Contains(CommunityName, StringComparison.Ordinal))
+            args = InsertCommunity(args, community);
+        if (!mode.HasFlag(SteamMode.Cloud)) return args;
+
+        // Stock strategies import h for both domain and IP rules. Generated BATs have no templates.
+        const string exclude = "--hostlist-exclude-domains=" + Sweden;
+        const string template = "--template=h ";
+        int at = args.IndexOf(template, StringComparison.Ordinal);
+        if (at >= 0) return args.Insert(at + template.Length, exclude + " ");
+        return Regex.Replace(args, @"(?<!\S)--filter-tcp=(?:\d+(?:-\d+)?,)*443(?:,\d+(?:-\d+)?)*(?=\s|$)",
+            match => match.Value + " " + exclude);
     }
 
     // Insert at a profile boundary. Never edit the user's BAT, hosts or exclusion lists.

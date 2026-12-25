@@ -843,7 +843,6 @@ public class ZapretConfigService
             }
             if (generation == ZapretPaths.GenerationV2)
             {
-                args = ZapretVpnCaptureFilter.Restrict(args, binPath);
                 args = Regex.Replace(args, "\"([^\"]*)\"", m => QuoteForServiceCommandLine(m.Groups[1].Value));
             }
             ServiceDebugLog.Write("apply", $"Аргументы winws ({args.Length} симв.): {ServiceDebugLog.Compact(args, 500)}");
@@ -884,8 +883,12 @@ public class ZapretConfigService
         }
     }
 
-    internal static async Task<string> ParseConfigArgsV2Async(string configPath, string zapretDir,
-        CancellationToken token = default, bool quoteForService = true, SteamMode? steamTest = null)
+    internal static Task<string> ParseConfigArgsV2Async(string configPath, string zapretDir,
+        CancellationToken token = default, bool quoteForService = true, SteamMode? steamTest = null) =>
+        BuildV2ArgumentsAsync(configPath, zapretDir, token, quoteForService, steamTest, null, null);
+
+    internal static async Task<string> BuildV2ArgumentsAsync(string configPath, string zapretDir, CancellationToken token,
+        bool quoteForService, SteamMode? steamTest, SteamMode? trialMode, SteamPreference? trial)
     {
         try
         {
@@ -928,6 +931,7 @@ public class ZapretConfigService
             if (state != 2) return "";
             var result = args.ToString();
             var alternate = SteamMode.Off;
+            int community = 0;
             // Only replace recognized Nespamfix profiles. The standalone BAT remains unchanged.
             var marker = lines.FirstOrDefault(l => l.StartsWith(SteamRules.GeneratedMarker, StringComparison.Ordinal));
             if (marker != null && GeneratedZapretStrategies.IsGeneratedName(Path.GetFileName(configPath)))
@@ -936,9 +940,25 @@ public class ZapretConfigService
                 if (parts.Length != 2 || !Enum.TryParse<SteamMode>(parts[0], out var saved) || !Enum.IsDefined(saved) ||
                     saved == SteamMode.Off || !Enum.TryParse(parts[1], out alternate) || (alternate & ~saved) != 0)
                     throw new InvalidDataException("Неверная отметка Steam в сгенерированном конфиге.");
+                result = SteamRules.StripCommunity(result, saved, out community);
                 result = SteamRules.RemoveGeneratedProfiles(result, saved, alternate);
             }
-            result = SteamRules.Apply(result, steamTest ?? SteamRules.GetMode(zapretDir), steamTest.HasValue, alternate);
+            var mode = trialMode ?? steamTest ?? SteamRules.GetMode(zapretDir);
+            if (!GeneratedZapretStrategies.IsGeneratedName(Path.GetFileName(configPath)))
+            {
+                if (trial == null && ZapretPaths.IsInsideV2(zapretDir))
+                {
+                    var key = SteamPreference.Key(configPath);
+                    trial = SteamPreference.Read(SteamPreference.Location(key)) ?? SteamPreference.Legacy(key);
+                }
+                result = SteamPreference.ApplyStock(result, mode, steamTest.HasValue, null, trial);
+            }
+            else
+            {
+                result = SteamRules.ApplyForLaunch(result, mode, steamTest.HasValue, alternate, community);
+                result = ZapretYoutubeWs.ApplyGenerated(result, zapretDir);
+            }
+            result = ZapretVpnCaptureFilter.Restrict(result, Path.Combine(zapretDir, "bin"), mode);
             if (quoteForService)
                 result = Regex.Replace(result, "\"([^\"]*)\"", m => QuoteForServiceCommandLine(m.Groups[1].Value));
             return System.Text.RegularExpressions.Regex.Replace(result, @"\s+", " ").Trim();

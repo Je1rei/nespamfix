@@ -14,7 +14,7 @@ using NetFix.Services.Vpn;
 
 namespace NetFix.Services;
 
-internal static class ExperimentalStrategyScan
+internal static partial class ExperimentalStrategyScan
 {
     private const int Repeats = 3;
     public const int SearchMinutes = 5;
@@ -45,7 +45,11 @@ internal static class ExperimentalStrategyScan
     private static int _running;
     public static bool IsRunning => Volatile.Read(ref _running) != 0;
 
-    public sealed record Check(string Service, int Round, bool Success, double? Milliseconds, string Detail, string? SteamId = null);
+    public sealed record Check(string Service, int Round, bool Success, double? Milliseconds, string Detail, string? SteamId = null)
+    {
+        public bool Measured { get; init; } = true;
+        internal string? SteamFirstFailure { get; init; }
+    }
 
     internal static int VisibleCount(SteamMode mode) => Endpoints.Length * Repeats + SteamScan.GroupCount(mode);
 
@@ -363,14 +367,14 @@ internal static class ExperimentalStrategyScan
     private static void TryCombination(List<ExperimentalStrategyCandidate> list, int index, List<Attempt> results,
         string domains, Action<string> log)
     {
-        if (list[index].Combined || list[index].Alternate != SteamMode.Off || results[index].Failure != null ||
-            list.Count(c => c.Combined && c.Alternate == SteamMode.Off) >= 3) return;
+        if (list[index].Combined || list[index].Adaptive || results[index].Failure != null ||
+            list.Count(c => c.Combined && !c.Adaptive) >= 3) return;
         static bool Passed(Attempt a, Endpoint e) =>
             a.Checks.Count(c => c.Service == e.Label && c.Success) == Repeats;
         var targets = Endpoints.Where(e => e.ApplyStrategy).ToArray();
         for (int j = 0; j < index; j++)
         {
-            if (list[j].Combined || list[j].Alternate != SteamMode.Off || results[j].Failure != null) continue;
+            if (list[j].Combined || list[j].Adaptive || results[j].Failure != null) continue;
             var missing = targets.Where(e => !Passed(results[index], e)).ToArray();
             if (missing.Length == 0 || missing.Length == targets.Length || !missing.All(e => Passed(results[j], e))) continue;
             var hosts = missing.Select(e => new Uri(e.Url).Host).ToArray();
@@ -384,15 +388,24 @@ internal static class ExperimentalStrategyScan
 
     private static void TrySteamAlternative(List<ExperimentalStrategyCandidate> list, int index, Attempt result)
     {
-        if (result.Failure != null || result.Mode == SteamMode.Off || list[index].Alternate != SteamMode.Off ||
-            result.Checks.Any(c => c.SteamId == null && !c.Success)) return;
-        var retry = SteamMode.Off;
+        if (result.Failure != null || result.Mode == SteamMode.Off ||
+            result.Checks.Any(c => !c.Measured || c.SteamId == null && !c.Success)) return;
+        var current = list[index];
+        var retry = current.Alternate;
+        int community = current.Community;
+        bool communityFailed = false;
         foreach (var check in result.Checks.Where(c => !c.Success))
         {
-            if (SteamScan.IsMedia(check.SteamId)) retry |= SteamMode.Media;
-            if (check.SteamId is "CloudS3" or "S3Transfer") retry |= SteamMode.Cloud;
+            if (check.SteamId is "CommunityStyles" or "CommunityScript") communityFailed = true;
+            else if (SteamScan.IsMedia(check.SteamId)) retry |= SteamMode.Media;
+            else if (check.SteamId is "CloudS3" or "S3Transfer") retry |= SteamMode.Cloud;
         }
-        if (retry != SteamMode.Off) list.Insert(index + 1, list[index].WithSteam(result.Mode, retry));
+        // Advance once even when both assets failed. Never multiply unrelated candidates.
+        if (communityFailed && result.Mode.HasFlag(SteamMode.Media) && community + 1 < SteamRules.CommunityCount)
+            community++;
+        if (retry == current.Alternate && community == current.Community) return;
+        var next = current.WithVariants(result.Mode, retry, community);
+        if (!list.Any(c => c.FileSlug == next.FileSlug)) list.Insert(index + 1, next);
     }
 
     private static void LogAttempt(Action<string> log, string phase, Attempt attempt) =>
@@ -486,6 +499,12 @@ internal static class ExperimentalStrategyScan
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
             bool success = response.StatusCode == endpoint.Expected;
+            if (success && request.RequestUri?.Host == "i.ytimg.com")
+            {
+                connection.Stage = ProbeStage.Http;
+                var image = await DiagnosticTargets.Body(response, endpoint.Url, deadline.Token).ConfigureAwait(false);
+                return Record(image.Ok, $"HTTP 200 · {image.Detail}");
+            }
             return Record(success, $"HTTP {(int)response.StatusCode}");
         }
         catch (OperationCanceledException)
@@ -518,6 +537,11 @@ internal static class ExperimentalStrategyScan
                 _ => "Ошибка HTTP",
             };
             return Record(false, reason);
+        }
+        catch (IOException)
+        {
+            token.ThrowIfCancellationRequested();
+            return Record(false, "Ответ получен не полностью");
         }
     }
 
@@ -612,6 +636,19 @@ internal static class ExperimentalStrategyScan
         public const uint Running = 4;
 
         public static OwnService? Open() => OpenWithAccess(4 | 16 | 32);
+        internal static OwnService? OpenForTuning() => OpenWithAccess(2 | 4 | 16 | 32);
+
+        // Update the executable arguments on the open service only. Leave its boot mode and account intact.
+        internal void SetCommand(string command)
+        {
+            if (!ChangeServiceConfig(handle, uint.MaxValue, uint.MaxValue, uint.MaxValue, command,
+                0, 0, 0, 0, 0, 0)) throw new Win32Exception();
+        }
+
+        [DllImport("advapi32.dll", EntryPoint = "ChangeServiceConfigW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool ChangeServiceConfig(ServiceHandle service, uint type, uint start, uint error,
+            string binaryPath, nint group, nint tag, nint dependencies, nint account, nint password, nint display);
 
         internal static uint? QueryState()
         {

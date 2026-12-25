@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using NetFix.Services;
@@ -16,6 +16,21 @@ public partial class MainWindow
         TimeSpan.FromSeconds(open ? 0.5 * Math.Max(0.55, remaining) : 0.42 * Math.Max(0.6, remaining));
 
     private bool _servicesOpen;
+
+    private readonly ServicePanelMotion _serviceMotion = new();
+
+    private void ResetServicePanelMotion() => _serviceMotion.Reset(ServicesPanel, VpnPanelExpansion);
+
+    private void ShowWideService(FrameworkElement page, TranslateTransform transform, double width, Action? ready = null)
+    {
+        MainViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
+        MainViewTrans.X = -ServicesPanelWidth;
+        MainServicesView.Visibility = Visibility.Collapsed;
+        transform.BeginAnimation(TranslateTransform.XProperty, null);
+        transform.X = 0;
+        page.Visibility = Visibility.Visible;
+        _serviceMotion.Move(ServicesPanel, VpnPanelExpansion, page, width, SystemParameters.ClientAreaAnimation, ready);
+    }
 
     private static DoubleAnimation SlideTo(double target, TimeSpan duration) =>
         new(target, SystemParameters.ClientAreaAnimation ? duration : TimeSpan.Zero)

@@ -72,8 +72,8 @@ internal sealed class GenerationSession
             .Select(n => n.Id + ":" + string.Join(",", n.Ip.GatewayAddresses.Select(g => g.Address).OrderBy(a => a.ToString())) +
                 ":" + string.Join(",", n.Ip.UnicastAddresses.Select(a => a.Address.ToString()).Order()))
             .Order().ToArray();
-        var key = string.Join("|", links) + $"|{mode}|{AppVersion.Current}|{ZapretOptionsService.GetGameFilterMode(ZapretPaths.RootV2)}|" +
-            string.Join(",", SteamScan.KeysFor(mode)) + "|" + string.Join(",", ExperimentalStrategyScan.StrategyHosts());
+        var key = string.Join("|", links) + $"|{mode}|{AppVersion.Current}|{ZapretYoutubeWs.GetMode(ZapretPaths.RootV2)}|{ZapretOptionsService.GetGameFilterMode(ZapretPaths.RootV2)}|" +
+            string.Join(",", SteamScan.KeysFor(mode)) + (mode.HasFlag(SteamMode.Media) ? $"/community-{SteamRules.CommunityCount}" : "") + "|" + string.Join(",", ExperimentalStrategyScan.StrategyHosts());
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
     }
 
@@ -162,7 +162,7 @@ internal sealed class GenerationSession
             var match = Confirmed.FirstOrDefault(m => m.First == result);
             var measured = Repeats.FirstOrDefault(r => r.Name == result.Name) ?? result;
             StrategyShare.Recipe? recipe = null;
-            if (match != null && (match.Candidate.Combined || match.Candidate.Alternate != SteamMode.Off))
+            if (match != null && (match.Candidate.Combined || match.Candidate.Adaptive))
             {
                 try { recipe = StrategyShare.Identify(match.Candidate.ToStrategyFile(string.Join(",", ExperimentalStrategyScan.StrategyHosts()))); }
                 catch (InvalidDataException) { }

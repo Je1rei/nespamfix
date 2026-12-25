@@ -11,7 +11,7 @@ internal static class ZapretVpnCaptureFilter
         "(?<!\\S)--(?<name>wf-raw(?:-filter)?)(?:=|\\s+)(?:\"(?<value>[^\"]*)\"|(?<value>\\S+))",
         RegexOptions.CultureInvariant);
 
-    public static string Restrict(string arguments, string binaryDirectory)
+    public static string Restrict(string arguments, string binaryDirectory, SteamMode steam)
     {
         // Include disconnected uplinks so reconnecting to a known Ethernet or Wi-Fi adapter keeps working.
         var indices = new SortedSet<int>();
@@ -40,18 +40,29 @@ internal static class ZapretVpnCaptureFilter
         }
 
         if (indices.Count == 0)
-        {
             ServiceDebugLog.Write("apply", "Не удалось определить интерфейсы для совместной работы Zapret 2 и VPN.");
-            return arguments;
-        }
+        else
+            ServiceDebugLog.Write("apply", $"Захват Zapret 2 ограничен сетевыми интерфейсами вне VPN ({indices.Count}): {string.Join(", ", adapters)}.");
+        return Merge(arguments, binaryDirectory, steam, string.Join(" or ", indices.Select(index => $"ifIdx == {index}")));
+    }
 
-        string interfaceFilter = string.Join(" or ", indices.Select(index => $"ifIdx == {index}"));
-        ServiceDebugLog.Write("apply", $"Захват Zapret 2 ограничен сетевыми интерфейсами вне VPN ({indices.Count}): {string.Join(", ", adapters)}.");
+    // Apply at launch so existing BATs, shared strategy hashes and manual IP exclusions stay intact.
+    internal static string Merge(string arguments, string binaryDirectory, SteamMode steam, string restriction)
+    {
+        if (steam.HasFlag(SteamMode.Media))
+        {
+            const string ip = SteamRules.ChatUploadIp;
+            // WinDivert accepts "not" on a field, but not on a parenthesized expression.
+            const string chat = $"(not tcp or not ip or ((inbound or ip.DstAddr != {ip} or tcp.DstPort != 443) and " +
+                                $"(outbound or ip.SrcAddr != {ip} or tcp.SrcPort != 443)))";
+            restriction = restriction.Length == 0 ? chat : $"({restriction}) and {chat}";
+        }
+        if (restriction.Length == 0) return arguments;
         var options = FilterOption.Matches(arguments).Cast<Match>().ToArray();
         // winws2 ignores --wf-raw-filter when the strategy supplies an entire --wf-raw filter.
         var original = options.LastOrDefault(option => option.Groups["name"].Value == "wf-raw") ?? options.LastOrDefault();
         if (original is null)
-            return $"{arguments} --wf-raw-filter=\"{interfaceFilter}\"";
+            return $"{arguments} --wf-raw-filter=\"{restriction}\"";
 
         string value = original.Groups["value"].Value;
         if (value.StartsWith('@'))
@@ -59,7 +70,7 @@ internal static class ZapretVpnCaptureFilter
         if (string.IsNullOrWhiteSpace(value) || value.Contains('"'))
             throw new InvalidDataException("Не удалось прочитать фильтр WinDivert для выбранной стратегии Zapret 2.");
 
-        string merged = $"--{original.Groups["name"].Value}=\"({value.Trim()}) and ({interfaceFilter})\"";
+        string merged = $"--{original.Groups["name"].Value}=\"({value.Trim()}) and ({restriction})\"";
         return arguments[..original.Index] + merged + arguments[(original.Index + original.Length)..];
     }
 }

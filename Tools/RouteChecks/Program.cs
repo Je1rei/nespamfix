@@ -199,11 +199,14 @@ finally
     scratch.Delete();
 }
 // Grouping changes the presentation only. Every probe has its own ID, result and log line.
-foreach (var (name, count, groups, oldCount) in new[] { ("Off",0,0,0), ("Media",16,4,3), ("Cloud",4,1,4), ("All",23,6,10) })
+foreach (var (name, count, groups, oldCount) in new[] { ("Off",0,0,0), ("Media",18,4,3), ("Cloud",5,1,4), ("All",26,6,10) })
 {
     var suiteMode = SteamMode(name);
     Check((int)Call("ExperimentalStrategyScan", "VisibleCount", suiteMode)! == 15 + groups, $"Autogen {name} visible total");
     string[] ids = (string[])Call("SteamScan", "KeysFor", suiteMode)!;
+    Check(ids.Contains("SteamCommunityStyles") == (name is "Media" or "All") &&
+        ids.Contains("SteamCommunityScript") == (name is "Media" or "All") &&
+        ids.Contains("SteamCloudAzureSweden") == (name is "Cloud" or "All"), $"Steam {name} service coverage");
     string[] old = (string[])Call("SteamScan", "LegacyKeys", suiteMode)!;
     Check(ids.Distinct().Count() == count && old.Length == oldCount && old.All(ids.Contains), $"Steam suite {name} and historical coverage");
     var config = Activator.CreateInstance(app.GetType("NetFix.Models.ZapretConfig", true)!)!;

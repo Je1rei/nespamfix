@@ -4028,11 +4028,20 @@
                     Visibility="Collapsed" Opacity="0" WindowChrome.IsHitTestVisibleInChrome="True"
                     MouseLeftButtonDown="LogDrawerBackdrop_MouseLeftButtonDown"/>
             <Button x:Name="HomeLogoButton" Grid.Row="0" Panel.ZIndex="101"
-                    Style="{StaticResource HeaderNavButton}" Padding="0,4" Margin="18,0,0,0"
+                    Padding="0,4" Margin="18,0,0,0"
                     HorizontalAlignment="Left" VerticalAlignment="Center"
-                    Visibility="{Binding Visibility, ElementName=AppHeaderBar}"
                     AutomationProperties.Name="На главный экран" ToolTip="На главный экран"
                     WindowChrome.IsHitTestVisibleInChrome="True" Click="HomeLogoButton_Click">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource HeaderNavButton}">
+                        <Setter Property="Visibility" Value="{Binding Visibility, ElementName=AppHeaderBar}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsVisible, ElementName=ServerCheckPage}" Value="True">
+                                <Setter Property="Visibility" Value="Hidden"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="AppLogoTitle" Text="Nespamfix" FontFamily="{StaticResource FontText}" FontSize="19"
                                FontWeight="Bold" Foreground="{DynamicResource Nb_FFFFFFFF}"/>
@@ -4113,36 +4122,32 @@
                                     <StackPanel>
                                 <Grid Margin="0">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <Button x:Name="ZapretBranch2Card" Style="{StaticResource BranchCardButton}" Background="{DynamicResource Nb_FF161616}" Padding="10,12" WindowChrome.IsHitTestVisibleInChrome="True" Click="ZapretBranch2Card_Click">
-                                        <Grid>
+                                    <Button x:Name="ZapretBranch2Card" Style="{StaticResource BranchCardButton}" Background="{DynamicResource Nb_FF161616}" Padding="8,8" WindowChrome.IsHitTestVisibleInChrome="True" Click="ZapretBranch2Card_Click">
+                                        <Button.ToolTip><TextBlock x:Name="ZapretBranch2Sub" Text="новый, с новыми стратегиями" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/></Button.ToolTip><Grid>
                                             <StackPanel>
-                                                <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="ZapretBranch2Icon" Data="{StaticResource LucideLayers}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFF4F4F5}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                <TextBlock Text="Zapret 2" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="0,8,0,0"/>
-                                                <TextBlock x:Name="ZapretBranch2Sub" Text="новый, с новыми стратегиями" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                                <Border x:Name="ZapretBranch2Badge" HorizontalAlignment="Left" Margin="0,10,0,0" CornerRadius="11" Padding="9,2" BorderThickness="1" BorderBrush="{StaticResource BrushBorder}">
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Viewbox Width="17" Height="17" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="ZapretBranch2Icon" Data="{StaticResource LucideLayers}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFF4F4F5}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
+                                                <TextBlock Text="Zapret 2" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="6,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                                                <Border x:Name="ZapretBranch2Badge" HorizontalAlignment="Center" Margin="0,5,0,0" CornerRadius="11" Padding="9,2" BorderThickness="1" BorderBrush="{StaticResource BrushBorder}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Viewbox x:Name="ZapretBranch2Check" Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center"><Path Data="{StaticResource LucideCircleCheck}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFF4F4F5}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
                                                     <TextBlock x:Name="ZapretBranch2BadgeText" FontFamily="{StaticResource FontText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Border>
                                             </StackPanel>
-                                            
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="ZapretBranch1Card" Grid.Column="2" Style="{StaticResource BranchCardButton}" Background="{DynamicResource Nb_FF161616}" Padding="10,12" WindowChrome.IsHitTestVisibleInChrome="True" Click="ZapretBranch1Card_Click">
-                                        <Grid>
+                                    <Button x:Name="ZapretBranch1Card" Grid.Column="2" Style="{StaticResource BranchCardButton}" Background="{DynamicResource Nb_FF161616}" Padding="8,8" WindowChrome.IsHitTestVisibleInChrome="True" Click="ZapretBranch1Card_Click">
+                                        <Button.ToolTip><TextBlock x:Name="ZapretBranch1Sub" Text="старый, без новых стратегий" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/></Button.ToolTip><Grid>
                                             <StackPanel>
-                                                <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="ZapretBranch1Icon" Data="{StaticResource LucideLayers}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFF4F4F5}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
-                                                <TextBlock Text="Zapret 1" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="0,8,0,0"/>
-                                                <TextBlock x:Name="ZapretBranch1Sub" Text="старый, без новых стратегий" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                                <Border x:Name="ZapretBranch1Badge" HorizontalAlignment="Left" Margin="0,10,0,0" CornerRadius="11" Padding="9,2" BorderThickness="1" BorderBrush="{StaticResource BrushBorder}">
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Viewbox Width="17" Height="17" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="ZapretBranch1Icon" Data="{StaticResource LucideLayers}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFF4F4F5}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
+                                                <TextBlock Text="Zapret 1" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="6,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                                                <Border x:Name="ZapretBranch1Badge" HorizontalAlignment="Center" Margin="0,5,0,0" CornerRadius="11" Padding="9,2" BorderThickness="1" BorderBrush="{StaticResource BrushBorder}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Viewbox x:Name="ZapretBranch1Check" Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center"><Path Data="{StaticResource LucideCircleCheck}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFF4F4F5}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
                                                     <TextBlock x:Name="ZapretBranch1BadgeText" FontFamily="{StaticResource FontText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Border>
                                             </StackPanel>
-                                            
                                         </Grid>
                                     </Button>
                                 </Grid>
@@ -4151,17 +4156,6 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border Margin="0,14,0,0" Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
-                                    <Grid Margin="10,0,10,0" Height="56">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <Path Data="{StaticResource TelegramLogoIcon}" Fill="{DynamicResource Nb_FFA1A1AA}" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="Telegram-канал NetFix" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
-                                            <TextBlock Text="Новые обходы и обновления" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0"/>
-                                        </StackPanel>
-                                        <Button Grid.Column="2" Style="{StaticResource PillButton}" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="OpenTelegramChannel_Click"><TextBlock Text="Открыть"/></Button>
-                                    </Grid>
-                                </Border>
                                 <TextBlock Text="КОМПОНЕНТЫ" FontFamily="{StaticResource FontText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="8,14,0,7"/>
                                 <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
                                     <StackPanel>
@@ -4754,6 +4748,17 @@
                                 <Border Height="1" Background="{DynamicResource Nb_FF333333}" Margin="0,0,0,16"/>
                                 </StackPanel>
                                 </StackPanel>
+                                <Border Margin="0,14,0,0" Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
+                                    <Grid Margin="10,0,10,0" Height="56">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Path Data="{StaticResource TelegramLogoIcon}" Fill="{DynamicResource Nb_FFA1A1AA}" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="Telegram-канал NetFix" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                            <TextBlock Text="Новые обходы и обновления" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Style="{StaticResource PillButton}" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="OpenTelegramChannel_Click"><TextBlock Text="Открыть"/></Button>
+                                    </Grid>
+                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -5008,6 +5013,15 @@
                     </Grid>
                 </Button>
                                         <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
+                                        <Button x:Name="ServerCheckBtn" Style="{StaticResource ServiceRowButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="ServerCheck_Click">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Viewbox Width="22" Height="22" HorizontalAlignment="Left" Margin="-1,0,0,0"><Path Data="{StaticResource LucideActivity}" Width="24" Height="24" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
+                                                <TextBlock Grid.Column="1" Text="Связь с серверами" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                                <Viewbox Grid.Column="2" Style="{StaticResource RowChevron}"><Viewbox.RenderTransform><TranslateTransform/></Viewbox.RenderTransform><Path Data="{StaticResource LucideChevronRight}" Width="24" Height="24" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
+                                            </Grid>
+                                        </Button>
+                                        <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
                                         <Button x:Name="DnsMenuBtn" Style="{StaticResource ServiceRowButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="DnsMenuBtn_Click">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -5194,6 +5208,12 @@
                             </DockPanel>
                         </Grid>
 
+                        <Grid x:Name="ServerCheckPage" Visibility="Collapsed">
+                            <Grid.RenderTransform>
+                                <TranslateTransform x:Name="ServerCheckTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
+                            </Grid.RenderTransform>
+                            <views:ServerCheckView x:Name="ServerChecks"/>
+                        </Grid>
                         <Grid x:Name="ExtraFeaturesServicesView" Visibility="Collapsed">
                             <Grid.RenderTransform>
                                 <TranslateTransform x:Name="ExtraFeaturesViewTrans" X="{x:Static local:MainWindow.ServicesPanelWidth}"/>
@@ -5249,8 +5269,8 @@
                                                     <TextBlock Text="Режим YouTube WS помогает, когда ролики не прогружаются. Видео становится стабильнее, но скорость может стать ниже."
                                                                FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" LineHeight="17" Margin="2,0,2,10"/>
                                                     <Border Background="{DynamicResource Nb_FF161616}" BorderBrush="{DynamicResource Nb_14FFFFFF}" BorderThickness="1" CornerRadius="19" Padding="3" Height="40">
-                                                        <Grid x:Name="YoutubeWsGrid">
-                                                            <Border x:Name="YoutubeWsThumb" Grid.Column="0" Background="{DynamicResource BrushPrimaryFill}" CornerRadius="16" IsHitTestVisible="False"
+                                                        <Grid x:Name="YoutubeWsGrid" SizeChanged="YoutubeWsGrid_SizeChanged">
+                                                            <Border x:Name="YoutubeWsThumb" HorizontalAlignment="Left" Width="0" Background="{DynamicResource BrushPrimaryFill}" CornerRadius="16" IsHitTestVisible="False"
                                                                     SizeChanged="SegmentThumb_SizeChanged">
                                                                 <Border.RenderTransform>
                                                                     <TranslateTransform x:Name="YoutubeWsThumbShift"/>
@@ -5328,15 +5348,15 @@
                                                         </Button>
                                                         <Button x:Name="SteamModeMediaBtn" Grid.Column="1" Content="Медиа" Style="{StaticResource SegmentOption}" Tag="Media"
                                                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="SteamMode_Click" ToolTipService.InitialShowDelay="300">
-                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Обложки и аватары" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Включите, если в магазине или библиотеке пустые карточки. Для серверов изображений Steam режим имеет приоритет над исключениями доменов. Синхронизация не меняется." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
+                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Сообщество и изображения Steam" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Включите, если не открывается сообщество, пропали обложки или не отправляются скриншоты в чат. Для серверов изображений Steam режим имеет приоритет над исключениями доменов. Синхронизация не меняется." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
                                                         </Button>
                                                         <Button x:Name="SteamModeCloudBtn" Grid.Column="2" Content="Облако" Style="{StaticResource SegmentOption}" Tag="Cloud"
                                                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="SteamMode_Click" ToolTipService.InitialShowDelay="300">
-                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Сохранения Steam Cloud" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Попробуйте, если Steam зависает при синхронизации. Режим меняет подключение к хранилищу Amazon в Дублине. После перезапуска Zapret повторите синхронизацию в Steam." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
+                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Сохранения Steam Cloud" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Попробуйте, если Steam зависает при синхронизации. Режим настраивает подключение к Amazon в Дублине и пропускает трафик шведского хранилища Azure без обработки Zapret. После перезапуска Zapret повторите синхронизацию в Steam." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
                                                         </Button>
                                                         <Button x:Name="SteamModeAllBtn" Grid.Column="3" Content="Все" Style="{StaticResource SegmentOption}" Tag="All"
                                                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="SteamMode_Click" ToolTipService.InitialShowDelay="300">
-                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Медиа и облако" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Включает оба правила Steam. Выберите, если не грузятся обложки и зависает синхронизация. Игровые серверы и голосовой чат настраиваются отдельно." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
+                                                            <Button.ToolTip><ToolTip Style="{StaticResource NfRichToolTip}"><StackPanel><TextBlock Text="Медиа и облако" Style="{StaticResource NfToolTipTitle}"/><TextBlock Text="Включает оба правила Steam. Помогает с загрузкой сообщества, обложками, отправкой скриншотов и синхронизацией сохранений. Игровые серверы и голосовой чат настраиваются отдельно." Style="{StaticResource NfToolTipBody}"/></StackPanel></ToolTip></Button.ToolTip>
                                                         </Button>
                                                         <Grid x:Name="SteamSegmentLabels" Grid.ColumnSpan="4" IsHitTestVisible="False"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="Выкл." FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="Медиа" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Text="Облако" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Grid.Column="3" Text="Все" FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushOnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
                                                     </Grid>

@@ -44,6 +44,8 @@ internal sealed class SteamScan : IDisposable
         new("MediaLogo", Activity, "Логотип Media", "media.steampowered.com" + logo, "small"),
         new("CdnLogo", Activity, "Логотип Fastly", "cdn.fastly.steamstatic.com" + logo, "small"),
         new("Icon", Activity, "Значок игры", "steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/730/69f7ebe2735c366c65c0b33dae00e12dc40edbe4.jpg", "small"),
+        new("CommunityStyles", Community, "Стили сообщества", SteamRules.CommunityAssets + "/public/shared/css/shared_global.css", "css"),
+        new("CommunityScript", Community, "Скрипты сообщества", SteamRules.CommunityAssets + "/public/javascript/prototype-1.7.js", "js"),
         new("Avatars", Community, "Аватары", "avatars.akamai.steamstatic.com/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg", "small"),
         new("Achievement", Community, "Достижения", "shared.fastly.steamstatic.com/community_assets/images/apps/440/6bcf1a1c0832ffe817a921569d5a47f8bbfb26b1.jpg", "small"),
         new("News", Community, "Новости", "clan.fastly.steamstatic.com/images/3381077/8d881c9e69922ab988c6304052979d16bc920346_400x225.png", "image"),
@@ -53,10 +55,21 @@ internal sealed class SteamScan : IDisposable
         new("CloudS3", Cloud, "Cloud · Amazon", SteamRules.Cloud + "/", "s3"),
         new("CloudGoogle", Cloud, "Cloud · Google", "steamcloud-eu-ams.storage.googleapis.com/", "google"),
         new("CloudAzure", Cloud, "Cloud · Azure", "steamcloudams2.blob.core.windows.net/", "azure"),
-        new("S3Transfer", Cloud, "S3 · загрузка 64 КБ", SteamRules.Sample + "/latest/debian_amd64/amazon-ssm-agent.deb", "range")
+        new("CloudAzureSweden", Cloud, "Cloud · Швеция", SteamRules.Sweden + "/", "azure"),
+        new("S3Transfer", Cloud, "AWS · контрольная загрузка 64 КБ", SteamRules.Sample + "/latest/debian_amd64/amazon-ssm-agent.deb", "range")
     ];
     private static readonly Dictionary<string, Probe> Catalog = Probes.ToDictionary(p => p.Id);
     private static IEnumerable<Probe> Selected(SteamMode mode) => Probes.Where(p => mode.HasFlag(p.Mode));
+    internal static ServerResult DescribeResult(ExperimentalStrategyScan.Check check)
+    {
+        var p = Catalog[check.SteamId!];
+        var result = new ServerResult(p.Id, p.Group, p.Label, p.Url.Split('/')[0], check.Success, check.Detail) { Measured = check.Measured };
+        if (check.SteamFirstFailure is not { } reason) return result;
+        var first = result with { Ok = false, Measured = true, Detail = reason };
+        return first.Confirm(result);
+    }
+    internal static IEnumerable<ServerResult> CatalogRows() =>
+        Probes.Select(p => new ServerResult(p.Id, p.Group, p.Label, p.Url.Split('/')[0], true, ""));
     internal static bool IsMedia(string? id) => id != null && Catalog.TryGetValue(id, out var item) && item.Mode == SteamMode.Media;
     internal static bool Includes(SteamMode mode, string key) => key.StartsWith("Steam", StringComparison.Ordinal) &&
         Catalog.TryGetValue(key[5..], out var probe) && mode.HasFlag(probe.Mode);
@@ -117,13 +130,13 @@ internal sealed class SteamScan : IDisposable
     private SteamScan(string script, SteamMode mode, Action<string>? progress) =>
         (Script, _mode, _progress) = (script, mode, progress);
 
-    private static async Task<string> ProbeSourceAsync(SteamMode mode)
+    private static async Task<string> ProbeSourceAsync(SteamMode mode, IReadOnlySet<string>? keys = null)
     {
         if (mode == SteamMode.Off) return "";
         using var resource = typeof(SteamScan).Assembly.GetManifestResourceStream("NetFix.SteamChecks.ps1")
             ?? throw new InvalidDataException("Не найден модуль проверки Steam.");
         using var reader = new StreamReader(resource);
-        var rows = Selected(mode).Select(p => $"@('{p.Id}','{p.Url}','{p.Kind}')");
+        var rows = Selected(mode).Where(p => keys == null || keys.Contains(p.Id)).Select(p => $"@('{p.Id}','{p.Url}','{p.Kind}')");
         return "$steamChecks = @(\r\n" + string.Join(",\r\n", rows) + "\r\n)\r\n" + await reader.ReadToEndAsync();
     }
 
@@ -136,11 +149,13 @@ internal sealed class SteamScan : IDisposable
 
     // Use the scanner's exact response checks, including Content-Range and the downloaded body size.
     internal static async Task<List<ExperimentalStrategyScan.Check>> ProbeAsync(SteamMode mode, string context,
-        CancellationToken token, Action<string> log)
+        CancellationToken token, Action<string> log, IReadOnlySet<string>? keys = null, Action<ProbeUpdate>? progress = null)
     {
         if (mode == SteamMode.Off) return [];
-        var ids = Selected(mode).Select(p => p.Id).ToArray();
-        var source = await ProbeSourceAsync(mode);
+        var ids = Selected(mode).Where(p => keys == null || keys.Contains(p.Id)).Select(p => p.Id).ToArray();
+        if (ids.Length == 0) return [];
+        var source = await ProbeSourceAsync(mode, keys);
+        if (progress != null) source = "$reportStarts = $true\r\n" + source;
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
@@ -155,16 +170,46 @@ internal sealed class SteamScan : IDisposable
         var errors = process.StandardError.ReadToEndAsync(timeout.Token);
         var config = new ZapretConfig();
         var elapsed = new Dictionary<string, double>();
+        var measured = new HashSet<string>();
+        var retries = new Dictionary<string, string>(StringComparer.Ordinal);
+        ExperimentalStrategyScan.Check ReadCheck(string id)
+        {
+            config.Tests.TryGetValue("Steam" + id, out var test);
+            return new("Steam · " + Catalog[id].Group, 1, test?.TransferOk == true,
+                elapsed.TryGetValue(id, out var ms) ? ms : null, test?.TransferDetails ?? "Нет результата", id)
+                { Measured = measured.Contains(id), SteamFirstFailure = retries.GetValueOrDefault(id) };
+        }
         try
         {
             while (await process.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false) is { } line)
             {
                 if (!line.StartsWith("[STEAM", StringComparison.Ordinal)) continue;
+                const string started = "[STEAM-START] ";
+                if (line.StartsWith(started, StringComparison.Ordinal))
+                {
+                    progress?.Invoke(new(line[started.Length..], null));
+                    continue;
+                }
                 log($"{context} · {Describe(line)}");
+                if (line.StartsWith("[STEAM-RETRY] ", StringComparison.Ordinal))
+                {
+                    var retry = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (retry.Length >= 4 && Catalog.ContainsKey(retry[1]))
+                    {
+                        var reason = retry[2] == "curl=28" ? "Время ожидания истекло" :
+                            retry[3] == "stage=tls" ? "Ошибка TLS" : "Нет соединения";
+                        retries[retry[1]] = $"{reason} · {retry[2]}";
+                        progress?.Invoke(new(retry[1], null) { Rechecking = true });
+                    }
+                    continue;
+                }
                 if (!ParseResult(line, config) || !line.StartsWith("[STEAM] ")) continue;
                 var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length is not (7 or 9) || !Catalog.ContainsKey(fields[1])) continue;
+                if (IsMeasured(fields)) measured.Add(fields[1]);
                 if (fields.Length == 9 && double.TryParse(fields[5], System.Globalization.CultureInfo.InvariantCulture, out var seconds))
                     elapsed[fields[1]] = seconds * 1000;
+                progress?.Invoke(new(fields[1], DescribeResult(ReadCheck(fields[1]))));
             }
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
             if ((await errors).Length > 0 || process.ExitCode != 0) log($"{context} · PowerShell Steam · код {process.ExitCode}");
@@ -185,12 +230,18 @@ internal sealed class SteamScan : IDisposable
         token.ThrowIfCancellationRequested();
         return ids.Select(id =>
         {
-            config.Tests.TryGetValue("Steam" + id, out var test);
-            if (test == null) log($"{context} · {id} · {Catalog[id].Url} · нет результата");
-            return new ExperimentalStrategyScan.Check("Steam · " + Catalog[id].Group, 1, test?.TransferOk == true,
-                elapsed.TryGetValue(id, out var ms) ? ms : null, test?.TransferDetails ?? "Нет результата", id);
+            var check = ReadCheck(id);
+            if (!config.Tests.ContainsKey("Steam" + id))
+            {
+                log($"{context} · {id} · {Catalog[id].Url} · нет результата");
+                progress?.Invoke(new(id, DescribeResult(check)));
+            }
+            return check;
         }).ToList();
     }
+
+    internal static bool IsMeasured(string[] fields) =>
+        fields.Length == 7 || fields.Length == 9 && fields[8] is "connect" or "tls" or "http";
 
     internal static async Task<SteamScan> PrepareAsync(string original, string root, SteamMode mode, Action<string>? progress, bool single = false)
     {
@@ -249,7 +300,7 @@ internal sealed class SteamScan : IDisposable
                 try
                 {
                     var args = await ZapretConfigService.ParseConfigArgsV2Async(file, root, quoteForService: false, steamTest: mode);
-                    if (args.Length != 0) map[name] = ZapretVpnCaptureFilter.Restrict(args, Path.Combine(root, "bin"));
+                    if (args.Length != 0) map[name] = args;
                 }
                 catch (InvalidDataException ex) { ServiceDebugLog.Write("steam", $"{name}: {ex.Message}"); }
             }

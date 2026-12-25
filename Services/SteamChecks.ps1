@@ -15,10 +15,12 @@ try {
             $psi.CreateNoWindow = $true
             $psi.RedirectStandardOutput = $true
             $limits = if ($check[2] -eq 'range') { '--range 0-65535 --max-filesize 65536' } else { '--max-filesize 2097152' }
+            if ($check[2] -in 'image','small') { $limits += ' --location --max-redirs 3 --proto-redir =https' }
             $psi.Arguments = '-q --noproxy * -4 -s --http1.1 --connect-timeout 5 --max-time 8 -D - -o NUL -w "RESULT %{http_code} %{size_download} %{time_total} %{time_connect} %{time_appconnect}" ' + $limits + ' https://' + $check[1]
             try {
                 $p = [Diagnostics.Process]::Start($psi)
                 [void]$active.Add([pscustomobject]@{ Check=$check; Attempt=$attempt; Proc=$p; Read=$p.StandardOutput.ReadToEndAsync() })
+                if ($reportStarts -and $attempt -eq 1) { Write-Output ("[STEAM-START] {0}" -f $check[0]) }
             } catch { Write-Output ("[STEAM] {0} FAIL 000 0 0 -1 {1} process" -f $check[0],$attempt) }
         }
         foreach ($job in $active.ToArray()) {
@@ -30,12 +32,16 @@ try {
             try {
                     $exitCode = $job.Proc.ExitCode
                     $headers = $job.Read.GetAwaiter().GetResult()
+                    # Only inspect the terminal response when a CDN redirects an old asset URL.
+                    $headers = ($headers -split '(?m)^HTTP/[^ ]+ [0-9]{3}[^\r\n]*\r?\n')[-1]
                     if ($headers -match 'RESULT (\d{3}) (\d+) ([0-9.]+) ([0-9.]+) ([0-9.]+)$') {
                         $code = $Matches[1]; $bytes = [long]$Matches[2]; $seconds = $Matches[3]
                         $stage = if ($Matches[4] -match '^0[.0]*$') { 'connect' } elseif ($Matches[5] -match '^0[.0]*$') { 'tls' } else { 'http' }
                         $ok = switch ($job.Check[2]) {
                             'html'   { $code -eq '200' -and $bytes -ge 4096 -and $headers -match '(?im)^Content-Type:\s*text/html' -and $headers -match '(?im)^Set-Cookie:\s*(sessionid|steamCountry|browserid)=' }
                             'api'    { $code -eq '200' -and $bytes -gt 20 -and $headers -match '(?im)^Content-Type:\s*application/json' }
+                            'css'    { $code -eq '200' -and $bytes -gt 1024 -and $headers -match '(?im)^Content-Type:\s*text/css\b' }
+                            'js'     { $code -eq '200' -and $bytes -gt 1024 -and $headers -match '(?im)^Content-Type:\s*(text|application)/javascript\b' }
                             'image'  { $code -eq '200' -and $bytes -gt 20480 -and $headers -match '(?im)^Content-Type:\s*image/' }
                             'small' { $code -eq '200' -and $bytes -gt 512 -and $headers -match '(?im)^Content-Type:\s*image/' }
                             's3'     { $code -eq '403' -and $headers -match '(?im)^x-amz-request-id:' }

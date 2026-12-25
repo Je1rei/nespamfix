@@ -108,6 +108,7 @@ public partial class MainWindow
 
         if (!_vpnPageOpen) return;
         _vpnPageOpen = false;
+        ResetServicePanelMotion();
         ServicesPanel.Width = ServicesPanelWidth;
         MainServicesView.Visibility = Visibility.Visible;
         HeaderMainView.Visibility = Visibility.Visible;
@@ -118,6 +119,7 @@ public partial class MainWindow
     {
         DnsServicesView.Visibility = Visibility.Collapsed;
         ExtraFeaturesServicesView.Visibility = Visibility.Collapsed;
+        ServerCheckPage.Visibility = Visibility.Collapsed;
         BackupServicesView.Visibility = Visibility.Collapsed;
     }
 
@@ -144,7 +146,7 @@ public partial class MainWindow
             VpnServicesView.Visibility = Visibility.Visible;
         }
         VpnDetails.OpenSettings();
-        if (fromServices) _ = VpnDetails.RefreshProtectionAsync(refreshServers: false);
+
     }
 
     internal async Task ResumeUpgradedServicesAsync(bool zapret, bool vpn)
@@ -285,54 +287,19 @@ public partial class MainWindow
         await ToggleVpnAsync();
     }
 
-    private void ResetVpnPanelExpansion()
-    {
-        VpnPanelExpansion.BeginAnimation(TranslateTransform.XProperty, null);
-        VpnPanelExpansion.X = 0;
-    }
-
     private void VpnDetails_StateChanged(object? sender, EventArgs e)
     {
         if (sender is not VpnServicePage page || VpnServiceToggle is null) return;
         UpdateVpnIndicator();
         double panelWidth = page.InSettings ? VpnSettingsPanelWidth : ServicesPanelWidth;
-        if (_servicesOpen && _vpnPageOpen && ServicesPanel.Width != panelWidth)
+        if (_servicesOpen && _vpnPageOpen && _serviceMotion.Target != panelWidth)
         {
-            ResetVpnPanelExpansion();
-            ServicesPanel.Width = panelWidth;
-            VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
-            VpnViewTrans.X = 0;
-            if (page.InSettings)
+            bool refresh = page.InSettings && MainServicesView.Visibility == Visibility.Visible;
+            ShowWideService(VpnServicesView, VpnViewTrans, panelWidth, () =>
             {
-                MainServicesView.Visibility = Visibility.Collapsed;
-                MainViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
-                MainViewTrans.X = -ServicesPanelWidth;
-                if (SystemParameters.ClientAreaAnimation)
-                {
-                    // Keep the panel edge at its old position while WPF lays out the wider view.
-                    VpnPanelExpansion.X = panelWidth - ServicesPanelWidth;
-                    VpnViewTrans.X = ServicesPanelWidth;
-                    // Allow layout at the final width before starting the animation clock.
-                    Dispatcher.InvokeAsync(() =>
-                    {
-                        if (!_servicesOpen || !_vpnPageOpen || !page.InSettings || VpnViewTrans.HasAnimatedProperties)
-                            return;
-                        var slide = CreateServicesViewSlide(0);
-                        slide.Completed += (_, _) =>
-                        {
-                            VpnViewTrans.X = 0;
-                            VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
-                        };
-                        StartSlideProbe("Настройки VPN: открытие", () => VpnViewTrans.X, slide.Duration.TimeSpan);
-                        var expand = CreateServicesViewSlide(0);
-                        expand.From = VpnPanelExpansion.X;
-                        expand.FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop;
-                        VpnPanelExpansion.X = 0;
-                        VpnPanelExpansion.BeginAnimation(TranslateTransform.XProperty, expand);
-                        VpnViewTrans.BeginAnimation(TranslateTransform.XProperty, slide);
-                    }, DispatcherPriority.Loaded);
-                }
-            }
+                if (refresh && _servicesOpen && _vpnPageOpen && page.InSettings)
+                    _ = VpnDetails.RefreshProtectionAsync(refreshServers: false);
+            });
         }
         VpnServiceStatus.Text = page.ServiceStatus;
         VpnSelectedServer.Text = page.ServiceServer;

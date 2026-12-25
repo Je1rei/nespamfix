@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media.Animation;
 using System.Windows.Controls;
 using NetFix.Services;
 using Button = System.Windows.Controls.Button;
@@ -36,7 +37,8 @@ public partial class MainWindow
 
     private static (string Label, string Title, string Hint) DescribeYoutubeWsMode(string mode) => mode switch
     {
-        ZapretYoutubeWs.Disabled => ("Выкл.", "Выключен", "Видео идёт обычной стратегией. Выберите, если с включённым режимом стало медленнее или пропали превью."),
+        ZapretYoutubeWs.Disabled => ("Выкл.", "Выключен", "Обычный режим видео без WS. Попробуйте его, если 1080p или 4K часто останавливается для загрузки."),
+        ZapretYoutubeWs.FourK => ("4K", "4K", "Попробуйте при паузах и долгой перемотке. Вариант Fake с настройками окна TCP от Windows. Качество выбирайте в плеере."),
         "ws-fake" => ("Fake", "ws-fake", "Другой способ того же режима. Пробуйте, если с Disorder видео не грузится."),
         ZapretYoutubeWs.DefaultMode => ("Disorder", "ws-disorder", "Стоит по умолчанию в самом Zapret. Начните с него."),
         "ws-disorder2" => ("Disorder 2", "ws-disorder2", "Пробуйте, если с Disorder плеер зависает, падает качество или не грузятся превью."),
@@ -68,9 +70,6 @@ public partial class MainWindow
         for (int i = 0; i < modes.Length; i++)
         {
             var (label, title, hint) = DescribeYoutubeWsMode(modes[i]);
-            YoutubeWsGrid.ColumnDefinitions.Add(new ColumnDefinition());
-            YoutubeWsLabels.ColumnDefinitions.Add(new ColumnDefinition());
-
             var button = new Button
             {
                 Content = label,
@@ -92,10 +91,16 @@ public partial class MainWindow
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            // Share the same measured column widths between the buttons and the clipped labels.
+            text.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+            var width = new GridLength(Math.Ceiling(text.DesiredSize.Width) + 16, GridUnitType.Star);
+            YoutubeWsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+            YoutubeWsLabels.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
             text.SetResourceReference(TextBlock.ForegroundProperty, "BrushOnPrimary");
             Grid.SetColumn(text, i);
             YoutubeWsLabels.Children.Add(text);
         }
+        Grid.SetColumnSpan(YoutubeWsThumb, Math.Max(1, modes.Length));
         Grid.SetColumnSpan(YoutubeWsLabels, Math.Max(1, modes.Length));
     }
 
@@ -107,9 +112,32 @@ public partial class MainWindow
         return new System.Windows.Controls.ToolTip { Style = (Style)FindResource("NfRichToolTip"), Content = panel };
     }
 
+    private int _youtubeWsIndex = -1;
+
+    private void YoutubeWsGrid_SizeChanged(object sender, SizeChangedEventArgs e) => PositionYoutubeWsThumb(false);
+
+    private void PositionYoutubeWsThumb(bool animate)
+    {
+        if (_youtubeWsIndex < 0 || _youtubeWsIndex >= YoutubeWsGrid.ColumnDefinitions.Count) return;
+        var column = YoutubeWsGrid.ColumnDefinitions[_youtubeWsIndex];
+        if (column.ActualWidth <= 0) return;
+        DoubleAnimation? Slide(double from, double to) => animate && SystemParameters.ClientAreaAnimation
+            ? new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }
+            : null;
+        var move = Slide(YoutubeWsThumbShift.X, column.Offset);
+        var resize = Slide(YoutubeWsThumb.ActualWidth, column.ActualWidth);
+        YoutubeWsThumbShift.X = column.Offset;
+        YoutubeWsThumb.Width = column.ActualWidth;
+        YoutubeWsThumbShift.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, move);
+        YoutubeWsThumb.BeginAnimation(WidthProperty, resize);
+    }
+
     private void UpdateYoutubeWsUi(string mode)
     {
-        MoveSegmentThumb(YoutubeWsThumb, YoutubeWsThumbShift, Math.Max(0, Array.IndexOf(_youtubeWsModeNames, mode)));
+        int index = Math.Max(0, Array.IndexOf(_youtubeWsModeNames, mode));
+        bool animate = _youtubeWsIndex >= 0 && _youtubeWsIndex != index && YoutubeWsThumb.ActualWidth > 0;
+        _youtubeWsIndex = index;
+        PositionYoutubeWsThumb(animate);
 
         bool enabled = mode != ZapretYoutubeWs.Disabled;
         YoutubeWsStatusText.Text = enabled ? DescribeYoutubeWsMode(mode).Title : "выключен";

@@ -10,7 +10,9 @@ namespace NetFix.Services;
 // The exchange format never contains a script, user-supplied command line or display label.
 internal static partial class StrategyShare
 {
-    internal sealed record Recipe(string Base, string? Second, int Mask, SteamMode Mode, SteamMode Alternate);
+    internal sealed record Recipe(string Base, string? Second, int Mask, SteamMode Mode, SteamMode Alternate,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        int Community = 0);
     internal sealed record Package(int Format, int Generation, string Name, string Sha256, GameFilterMode Game, SteamMode Steam, Recipe? Auto);
     internal sealed record Preview(Package Data, string File, string Title, string? Body);
     private static readonly JsonSerializerOptions Json = new()
@@ -47,9 +49,10 @@ internal static partial class StrategyShare
         }
         Fields(doc.RootElement, 7);
         if (doc.RootElement.TryGetProperty("Auto", out var recipe) && recipe.ValueKind != JsonValueKind.Null)
-            Fields(recipe, 5);
+            Fields(recipe, recipe.ValueKind == JsonValueKind.Object && recipe.TryGetProperty("Community", out _) ? 6 : 5);
         var p = doc.RootElement.Deserialize<Package>(Json) ?? throw Invalid();
-        if (p.Format != 1 || p.Generation is not (1 or 2) || p.Name is not { Length: > 0 and <= 100 } ||
+        if (p.Format != (p.Auto?.Community is > 0 ? 2 : 1) ||
+            p.Auto != null && !SteamRules.ValidCommunity(p.Auto.Mode, p.Auto.Community) || p.Generation is not (1 or 2) || p.Name is not { Length: > 0 and <= 100 } ||
             p.Sha256 is not { Length: 64 } || !p.Sha256.All(Uri.IsHexDigit) ||
             !Enum.IsDefined(p.Game) || !Enum.IsDefined(p.Steam) ||
             p.Generation == 1 && (p.Steam != SteamMode.Off || p.Auto != null)) throw Invalid();
@@ -64,7 +67,7 @@ internal static partial class StrategyShare
         var candidate = Lookup(r.Base);
         if (r.Second != null)
             candidate = candidate.Combine(Lookup(r.Second), Hosts.Where((_, i) => (r.Mask & (1 << i)) != 0).ToArray(), Domains);
-        return candidate.WithSteam(r.Mode, r.Alternate);
+        return candidate.WithVariants(r.Mode, r.Alternate, r.Community);
     }
 
     // Older versions generated single profiles for these two hosts only.
@@ -80,6 +83,7 @@ internal static partial class StrategyShare
             if (fields.Length != 2 || !Enum.TryParse(fields[0], out mode) || !Enum.TryParse(fields[1], out alt) ||
                 !Enum.IsDefined(mode) || !Enum.IsDefined(alt) || (alt & ~mode) != 0) throw Invalid();
         }
+        SteamRules.StripCommunity(body, mode, out int community);
         // Only use local host IDs as hints. Require an exact match of the entire regenerated body.
         var groups = Regex.Matches(body, @"--hostlist-domains=([^\s]+)").Select(m => m.Groups[1].Value.Split(','))
             .Where(g => g.All(Hosts.Contains)).ToArray();
@@ -90,7 +94,7 @@ internal static partial class StrategyShare
             foreach (var first in Candidates)
             foreach (var second in mask == 0 ? new string?[] { null } : Candidates.Select(c => (string?)c.FileSlug))
             {
-                var r = new Recipe(first.FileSlug, second, mask, mode, alt);
+                var r = new Recipe(first.FileSlug, second, mask, mode, alt, community);
                 var candidate = Render(r);
                 if (candidate.ToStrategyFile(Domains) == body ||
                     mask == 0 && candidate.ToStrategyFile(LegacyDomains) == body) return r;
@@ -123,7 +127,7 @@ internal static partial class StrategyShare
         if (config.Name.StartsWith("auto-generated-", StringComparison.OrdinalIgnoreCase)) reader.ReadLine();
         var body = reader.ReadToEnd();
         var recipe = Identify(body);
-        return new(1, generation, Render(recipe).FileSlug, Digest(body), game, steam, recipe);
+        return new(recipe.Community == 0 ? 1 : 2, generation, Render(recipe).FileSlug, Digest(body), game, steam, recipe);
     }
 
     internal static Preview Resolve(Package p, string root, int generation)

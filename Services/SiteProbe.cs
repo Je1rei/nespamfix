@@ -10,10 +10,11 @@ public record SiteProbeResult(SiteTarget Site, bool Ok, int Milliseconds, string
 public static class SiteProbe
 {
     public static readonly SiteTarget Discord = new("Discord", "https://discord.com");
-    public static readonly SiteTarget Telegram = new("Telegram", "https://web.telegram.org");
+    public static readonly SiteTarget Telegram = new("Telegram Web", "https://web.telegram.org");
     public static readonly SiteTarget YouTube = new("YouTube", "https://www.youtube.com");
 
-    public static readonly IReadOnlyList<SiteTarget> Core = [Discord, Telegram, YouTube];
+    // A Telegram Web outage must not restart Zapret for clients using local TGWS.
+    public static readonly IReadOnlyList<SiteTarget> Core = [Discord, YouTube];
 
     public static readonly IReadOnlyList<SiteTarget> All =
     [

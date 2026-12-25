@@ -23,14 +23,24 @@ internal sealed class ExperimentalStrategyCandidate(string name, string fileSlug
     }
 
     public SteamMode Mode { get; private init; }
+    public int Community { get; private init; }
+    public bool Adaptive => Community != 0 || Alternate != SteamMode.Off;
     public SteamMode Alternate { get; private init; }
     public string Name => name + (Mode == SteamMode.Off ? "" : $" · Steam ({SteamRules.Label(Mode)})") +
-        (Alternate == SteamMode.Off ? "" : $" · вариант 2 ({SteamRules.Label(Alternate)})");
+        (Alternate == SteamMode.Off ? "" : $" · вариант 2 ({SteamRules.Label(Alternate)})") +
+        (Community == 0 ? "" : $" · сообщество {Community + 1}");
     public string FileSlug => fileSlug + (Mode == SteamMode.Off ? "" : $"-steam-{Mode.ToString().ToLowerInvariant()}") +
-        (Alternate == SteamMode.Off ? "" : $"-alt-{Alternate.ToString().ToLowerInvariant()}");
+        (Alternate == SteamMode.Off ? "" : $"-alt-{Alternate.ToString().ToLowerInvariant()}") +
+        (Community == 0 ? "" : $"-c{Community + 1}");
     public ExperimentalStrategyCandidate WithSteam(SteamMode mode, SteamMode alternate = SteamMode.Off) =>
-        new(name, fileSlug, profiles) { Mode = mode, Alternate = alternate & mode,
+        WithVariants(mode, alternate, 0);
+
+    public ExperimentalStrategyCandidate WithVariants(SteamMode mode, SteamMode alternate, int community)
+    {
+        if (!SteamRules.ValidCommunity(mode, community)) throw new InvalidDataException("Неверный вариант сообщества Steam.");
+        return new(name, fileSlug, profiles) { Mode = mode, Alternate = alternate & mode, Community = community,
             PreferredHosts = PreferredHosts, PreferredProfiles = PreferredProfiles };
+    }
 
     // A compact selection from bol-van/zapret2 blockcheck2.d/standard (20, 30, 35, 50).
     private static readonly ExperimentalStrategyCandidate[][] Batches =
@@ -103,13 +113,21 @@ internal sealed class ExperimentalStrategyCandidate(string name, string fileSlug
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        var args = SteamRules.Apply(string.Join(' ', Arguments(domains)), Mode, true, Alternate);
-        start.Arguments = (dryRun ? "--dry-run " : "") + ZapretVpnCaptureFilter.Restrict(args, bin);
+        var args = SteamRules.ApplyForLaunch(string.Join(' ', Arguments(domains)), Mode, true, Alternate, Community);
+        args = ZapretYoutubeWs.ApplyGenerated(args, root);
+        start.Arguments = (dryRun ? "--dry-run " : "") + ZapretVpnCaptureFilter.Restrict(args, bin, Mode);
         return start;
+    }
+
+    private string StandaloneArguments(string domains)
+    {
+        string args = SteamRules.Apply(string.Join(' ', Arguments(domains)), Mode, false, Alternate);
+        // Keep default BATs byte-identical to preserve shared hashes and saved metrics.
+        return Community == 0 ? args : SteamRules.InsertCommunity(args, Community);
     }
 
     public string ToStrategyFile(string domains) =>
         (Mode == SteamMode.Off ? "" : $"{SteamRules.GeneratedMarker}{Mode} {Alternate}\r\n") +
         "@echo off\r\nsetlocal\r\nset \"BIN=%~dp0bin\\\"\r\ncd /d \"%BIN%\" || exit /b 1\r\n" +
-        $"start \"\" /min \"%BIN%winws2.exe\" {SteamRules.Apply(string.Join(' ', Arguments(domains)), Mode, false, Alternate)}\r\n";
+        $"start \"\" /min \"%BIN%winws2.exe\" {StandaloneArguments(domains)}\r\n";
 }

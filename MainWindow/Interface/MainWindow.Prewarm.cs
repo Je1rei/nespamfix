@@ -36,6 +36,12 @@ public partial class MainWindow
         if (layer == ServicesLayer)
         {
             PreparePanel(ServicesPanel);
+            if (ServerCheckPage.Visibility == Visibility.Collapsed)
+            {
+                ServerCheckPage.Visibility = Visibility.Hidden;
+                try { ServerCheckPage.Measure(new System.Windows.Size(Math.Clamp(ActualWidth - 92, ServicesPanelWidth, 800), ActualHeight)); }
+                finally { ServerCheckPage.Visibility = Visibility.Collapsed; }
+            }
             if (_settings.EnableVpn && !_vpnPageOpen)
                 VpnDetails.PrewarmSettings(VpnSettingsPanelWidth, Math.Max(0, ActualHeight - 54));
         }

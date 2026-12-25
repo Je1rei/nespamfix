@@ -49,8 +49,14 @@ public static class ZapretTrafficMatcher
         if (ip is not null && _excludedIps.Contains(ip))
             return new(false, "адрес в исключениях IPSet");
 
-        var steam = !udp && remotePort == 443 && hasDomain ? SteamRules.GetMode(zapretDir) : SteamMode.Off;
-        if (steam.HasFlag(SteamMode.Media) && MatchesDomain(SteamImageDomains, domain))
+        var steam = !udp && remotePort == 443 && (hasDomain || remoteIp == SteamRules.ChatUploadIp) ? SteamRules.GetMode(zapretDir) : SteamMode.Off;
+        if (steam.HasFlag(SteamMode.Media) && remoteIp == SteamRules.ChatUploadIp)
+            return new(false, "загрузка изображений в чат Steam");
+        if (hasDomain && steam.HasFlag(SteamMode.Cloud) && domain.Equals(SteamRules.Sweden, StringComparison.OrdinalIgnoreCase))
+            return new(false, "Steam Cloud · Швеция");
+        if (hasDomain && steam.HasFlag(SteamMode.Media) && domain.Equals(SteamRules.CommunityAssets, StringComparison.OrdinalIgnoreCase))
+            return new(true, "стили и скрипты сообщества Steam");
+        if (hasDomain && steam.HasFlag(SteamMode.Media) && MatchesDomain(SteamImageDomains, domain))
             return new(true, "изображения Steam");
         if (hasDomain && MatchesDomain(_excludedDomains, domain))
             return new(false, $"{domain} в списке исключений Zapret");

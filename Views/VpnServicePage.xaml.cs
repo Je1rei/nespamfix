@@ -133,7 +133,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     {
         InitializeComponent();
         SettingsPage.Lifetime = _lifetime.Token;
-        SettingsPage.PageChanged += (_, _) => StateChanged?.Invoke(this, EventArgs.Empty);
+        SettingsPage.PageChanged += (_, _) => { if (InSettings) StateChanged?.Invoke(this, EventArgs.Empty); };
         SettingsPage.ApplyKillSwitch = ApplyKillSwitchAsync;
         SettingsPage.ReleaseKillSwitch = ReleaseKillSwitchAsync;
         _subscriptionTimer.Tick += async (_, _) => await AutoRefreshAsync();

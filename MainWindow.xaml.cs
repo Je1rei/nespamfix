@@ -643,6 +643,12 @@ public partial class MainWindow : Window
 
     private async void ExitApp(bool restart = false)
     {
+        if (_serverCheckCancellation != null)
+        {
+            _serverCheckCancellation.Cancel();
+            ShowNotification("Связь с серверами", "Дождитесь завершения отмены перед выходом.", isError: false);
+            return;
+        }
         if (_exitInProgress || VpnDetails.ReviewingDisconnect) return;
         _exitInProgress = true;
         try
@@ -775,6 +781,11 @@ public partial class MainWindow : Window
 
     private bool CloseServicesPanel(bool immediately = false)
     {
+        if (_serverCheckCancellation != null)
+        {
+            _serverCheckCancellation.Cancel();
+            return false;
+        }
         if (!_servicesOpen && ServicesLayer.Visibility != Visibility.Visible) return true;
         if (VpnServicesView.Visibility == Visibility.Visible && !VpnDetails.CommitSettings()) return false;
         ResetBackupTransientState();
@@ -785,7 +796,7 @@ public partial class MainWindow : Window
 
     private void ResetServicesPanelViews()
     {
-        ResetVpnPanelExpansion();
+        ResetServicePanelMotion();
         ServicesPanel.Width = ServicesPanelWidth;
         _vpnPageOpen = false;
         MainServicesView.Visibility = Visibility.Visible;
@@ -804,6 +815,8 @@ public partial class MainWindow : Window
         DnsViewTrans.X = ServicesPanelWidth;
         ExtraFeaturesViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
         ExtraFeaturesViewTrans.X = ServicesPanelWidth;
+        ServerCheckTrans.BeginAnimation(TranslateTransform.XProperty, null);
+        ServerCheckTrans.X = ServicesPanelWidth;
         HeaderBackupView.Visibility = Visibility.Collapsed;
         ResetBackupTransientState();
         BackupViewTrans.BeginAnimation(TranslateTransform.XProperty, null);
@@ -914,7 +927,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void TgWsToggle_Click(object s, RoutedEventArgs e)
+    private async void TgWsToggle_Click(object s, RoutedEventArgs e) => await ChangeTgWsAsync(startOnly:false);
+
+    private async Task ChangeTgWsAsync(bool startOnly)
     {
         if (_tgWsBusy > 0)
         {
@@ -924,6 +939,11 @@ public partial class MainWindow : Window
         if (RefuseWhileBypassBusy()) return;
 
         var st = DiagnosticsEngine.CheckAppStatus();
+        if (startOnly && st.TgWsProxyRunning)
+        {
+            ApplyTgWsStatus(true, "диагностика");
+            return;
+        }
         UiLog($"TgWsProxy: КЛИК по кнопке. Факт до клика: {(st.TgWsProxyRunning ? "запущен" : "не запущен")} → {(st.TgWsProxyRunning ? "останавливаю" : "запускаю")}");
         BeginTgWsOperation(st.TgWsProxyRunning ? ServiceToggleState.Stopping : ServiceToggleState.Starting);
 
@@ -980,14 +1000,23 @@ public partial class MainWindow : Window
             }
             UiLog($"TgWsProxy: запускаю «{_settings.TgWsProxyPath}»");
             AppendLog("Запускаю TgWsProxy…", "info");
-            using var proxy = ForkIdentity.LaunchPortableProxy(_settings.TgWsProxyPath);
-            await ActivateTgWsProxyAsync();
+            if (startOnly)
+            {
+                var config = TgProxyConfig.Read(TgWsProxySettingsService.PathFor(_settings.TgWsProxyPath));
+                await StartAndCheckProxy(_settings.TgWsProxyPath, config);
+            }
+            else
+            {
+                using var proxy = ForkIdentity.LaunchPortableProxy(_settings.TgWsProxyPath);
+                await ActivateTgWsProxyAsync();
+            }
             AppendLog("TgWsProxy запущен", "ok");
         }
         catch (Exception ex)
         {
             UiLog($"TgWsProxy: исключение {ex.GetType().Name}: {ex.Message}");
             AppendLog($"TgWsProxy: {ex.Message}", "error");
+            if (startOnly) throw;
         }
         finally
         {
@@ -1017,6 +1046,7 @@ public partial class MainWindow : Window
     private void BeginTgWsOperation(ServiceToggleState state)
     {
         _tgWsBusy++;
+        ServerChecks?.UpdateTg(_servicesTgWsRunning, true);
         _tgWsOperationClock.Restart();
         UiLog($"TgWsProxy: начало операции {state}, busy={_tgWsBusy}");
         ApplyToggleState(TgWsToggleBtn, TgWsToggleProgress, state, "начало операции");
@@ -1102,6 +1132,7 @@ public partial class MainWindow : Window
             running ? ServiceToggleState.Running : ServiceToggleState.Stopped, source);
                 if (running && !_servicesTgWsRunning) _servicesError = false;
         _servicesTgWsRunning = running;
+        ServerChecks?.UpdateTg(running, IsTgWsSwitching);
         UpdateServicesCard();
     }
 
@@ -3660,6 +3691,12 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        if (_serverCheckCancellation != null)
+        {
+            _serverCheckCancellation.Cancel();
+            e.Cancel = true;
+            return;
+        }
         if (_forceClose)
         {
             StopConnectionAnalysis();
