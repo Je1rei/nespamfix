@@ -291,6 +291,13 @@ public static class UpdateService
         var uri = asset.DownloadUri;
         long downloaded = 0, lastReport = -1;
         bool ranges = false, restarted = false;
+        // A second socket can stall too. Keep fast recovery bounded and require progress.
+        const int startupBytes = 1024 * 1024;
+        var startupIdle = idleLimit < TimeSpan.FromSeconds(4) ? idleLimit : TimeSpan.FromSeconds(4);
+        int fastRetries = 0;
+        long lastStall = -1;
+        bool CanRetryEarly() => fastRetries < 2 && downloaded > lastStall && downloaded < startupBytes;
+        TimeSpan ReadTimeout() => CanRetryEarly() ? startupIdle : idleLimit;
         int retries = 0;
         while (downloaded < asset.Size)
         {
@@ -298,6 +305,7 @@ public static class UpdateService
             long start = downloaded;
             long end = ranges ? Math.Min(start + block, asset.Size) - 1 : asset.Size - 1;
             bool writing = false;
+            bool readingBody = false;
             try
             {
                 using var response = await OpenArchiveAsync(client, uri, ranges ? start : null, end, token)
@@ -336,11 +344,12 @@ public static class UpdateService
 
                 if (start == 0 || retries > 0) onStatus?.Invoke(ranges ? "Докачиваю обновление…" : "Скачиваю обновление…");
                 using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
-                idle.CancelAfter(idleLimit);
+                readingBody = true;
+                idle.CancelAfter(ReadTimeout());
                 await using var source = await response.Content.ReadAsStreamAsync(idle.Token).ConfigureAwait(false);
                 while (true)
                 {
-                    idle.CancelAfter(idleLimit);
+                    idle.CancelAfter(ReadTimeout());
                     int read = await source.ReadAsync(buffer.AsMemory(), idle.Token).ConfigureAwait(false);
                     idle.CancelAfter(Timeout.InfiniteTimeSpan);
                     if (read == 0) break;
@@ -349,6 +358,8 @@ public static class UpdateService
                     writing = true;
                     await destination.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
                     hash.AppendData(buffer, 0, read);
+                    if (downloaded == 0)
+                        ServiceDebugLog.Write("update", $"{asset.Name}: первые данные через {clock.ElapsedMilliseconds} мс.");
                     downloaded += read;
                     if (downloaded < asset.Size && (lastReport < 0 || clock.ElapsedMilliseconds - lastReport >= 200))
                     {
@@ -372,9 +383,18 @@ public static class UpdateService
                     throw new IOException("Сервер перестал передавать обновление. Повторите загрузку позже.", ex);
                 onBytes?.Invoke(downloaded, asset.Size);
                 ServiceDebugLog.Write("update", $"{asset.Name}: {downloaded}/{asset.Size} Б, {ex.GetType().Name}, повтор {retries}/{maxRetries}.");
+                bool earlyStall = readingBody && CanRetryEarly() && ex is OperationCanceledException;
                 onStatus?.Invoke($"Нет данных. Повтор {retries} из {maxRetries}…");
                 if (ranges && downloaded - start < 256 * 1024) block = 128 * 1024;
                 ranges = true;
+                if (earlyStall)
+                {
+                    // Reuse the validated asset URL. Repeated failures at the same offset
+                    // use the normal backoff and refresh the signed URL.
+                    lastStall = downloaded;
+                    block = ++fastRetries == 1 ? 512 * 1024 : 128 * 1024;
+                    continue;
+                }
                 uri = asset.DownloadUri;
                 await Task.Delay(TimeSpan.FromMilliseconds(500 * retries), token).ConfigureAwait(false);
             }

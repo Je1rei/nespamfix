@@ -40,6 +40,33 @@ foreach (var test in new[] { "normal", "eof", "stall", "reset", "second-reset", 
     Console.WriteLine($"PASS {test} requests={handler.Calls} offset={handler.FirstOffset}");
 }
 
+// Reproduce a stalled GitHub asset both before the first byte and after 224 KiB.
+await Task.WhenAll(StartupCheck("stall", 0), StartupCheck("stall", 224 * 1024),
+    StartupCheck("double-stall", 128 * 1024),
+    StartupCheck("steady", bytes.Length));
+
+async Task StartupCheck(string scenario, int offset)
+{
+    var handler = new SimulatedServer(scenario, bytes, offset);
+    using var client = new HttpClient(handler);
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+    var asset = new UpdateService.ReleaseAsset("test.zip", new Uri("https://example.invalid/archive"), bytes.Length, hash);
+    var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.part");
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    try
+    {
+        await UpdateService.WriteVerifiedArchiveAsync(client, asset, path, null, null, null,
+            timeout.Token, TimeSpan.FromSeconds(12));
+        if (!SHA256.HashData(File.ReadAllBytes(path)).SequenceEqual(hash))
+            throw new Exception("Corrupt startup retry");
+        Console.WriteLine($"Startup {scenario} offset={offset} elapsed={clock.ElapsedMilliseconds}ms calls={handler.Calls}");
+        if (scenario == "steady" ? handler.Calls != 1 :
+            handler.FirstOffset != offset || clock.Elapsed >= TimeSpan.FromSeconds(scenario == "double-stall" ? 13 : 9))
+            throw new Exception("Unexpected startup recovery");
+    }
+    finally { File.Delete(path); }
+}
+
 // Simulate release changes between the startup notification and the user's clicks.
 using (var feed = new ReleaseFeed(bytes))
 using (var http = new HttpClient(feed))
@@ -173,13 +200,22 @@ sealed class SimulatedServer(string test, byte[] bytes, int cut) : HttpMessageHa
         {
             int length = test is "normal" or "bad-hash" ? bytes.Length : cut;
             var response = new HttpResponseMessage(HttpStatusCode.OK)
-                { Content = new StreamContent(new Interrupted(bytes, length, test)), RequestMessage = req };
+                { Content = new StreamContent(new Interrupted(bytes, length, test == "double-stall" ? "stall" : test)), RequestMessage = req };
             response.Content.Headers.ContentLength = bytes.Length;
             return Task.FromResult(response);
         }
         var range = req.Headers.Range!.Ranges.Single();
         long from = range.From!.Value, to = range.To!.Value;
         FirstOffset ??= from;
+        if (test == "double-stall" && Calls == 2)
+        {
+            var stalled = new StreamContent(new Interrupted(bytes, 207 * 1024, "stall", (int)from));
+            stalled.Headers.ContentLength = to - from + 1;
+            stalled.Headers.ContentRange = new ContentRangeHeaderValue(from, to, bytes.Length);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = stalled, RequestMessage = req });
+        }
+        if (test == "double-stall" && Calls == 3 && (from != cut + 207 * 1024 || to - from + 1 != 128 * 1024))
+            throw new Exception("Wrong recovery range after second stall");
         if (test == "ignored-range")
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
         if (test == "second-reset" && Calls == 2) throw new IOException("second reset");
@@ -190,11 +226,12 @@ sealed class SimulatedServer(string test, byte[] bytes, int cut) : HttpMessageHa
     }
 }
 
-sealed class Interrupted(byte[] bytes, int count, string test) : MemoryStream(bytes, 0, count, false)
+sealed class Interrupted(byte[] bytes, int count, string test, int offset = 0) : MemoryStream(bytes, offset, count, false)
 {
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        if (test == "steady" && Position < 1024 * 1024) await Task.Delay(300, ct);
         if (Position == Length)
         {
             if (test == "stall") await Task.Delay(Timeout.Infinite, ct);
