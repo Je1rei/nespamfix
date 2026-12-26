@@ -157,6 +157,7 @@ else {
 foreach ($file in 'LICENSE', 'NOTICE') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $output
 }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Assets/Licenses') -Destination $output -Recurse
+$licenses = New-Item -ItemType Directory -Path (Join-Path $output 'Licenses') -Force
+Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Assets/Licenses') | Copy-Item -Destination $licenses.FullName -Recurse -Force
 Compress-Archive -LiteralPath $output -DestinationPath (Join-Path $artifactRoot "$name.zip")
 Get-FileHash -LiteralPath (Join-Path $artifactRoot "$name.zip") -Algorithm SHA256

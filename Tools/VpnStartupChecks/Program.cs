@@ -119,6 +119,7 @@ foreach (var (provider, address) in new[] { ("Cloudflare", "1.1.1.1"), ("Google"
         JsonNode.DeepEquals(dns["settings"], relayDns["settings"]) &&
         (string?)relayDns["streamSettings"]!["sockopt"]!["dialerProxy"] == "proxy",
         provider + " application DNS retry keeps resolver and proxy route");
+    Set("KillSwitchEnabled", false);
     Set("AppMode", Mode("OnlySelected"));
     Check(JsonNode.DeepEquals(Relay(false), Relay(true)), "only selected applications unaffected");
     Set("AppMode", Mode("All"));
@@ -172,24 +173,33 @@ foreach (bool relay in new[] { true, false })
         Tag(1) == (relay ? "app-dns" : "proxy") && (string?)rules[1]!["port"] == "53", label + " probe and DNS first");
     Check(Tag(2) == "block" && rules[2]!["domain"]!.AsArray().Count == 2 &&
         Tag(3) == "proxy" && (string?)rules[3]!["domain"]![0] == "domain:via-vpn.ru" &&
-        Tag(4) == "direct" && (string?)rules[4]!["domain"]![0] == category &&
-        Tag(5) == "direct" && (string?)rules[5]!["ip"]![0] == "192.0.2.0/24" &&
-        Tag(6) == "proxy", label + " subscription order, domain, IP and default");
-    Check(rules.Skip(2).Take(5).All(rule => relay
+        (relay ? Tag(4) == "direct" && (string?)rules[4]!["domain"]![0] == category &&
+        Tag(5) == "direct" && (string?)rules[5]!["ip"]![0] == "192.0.2.0/24" && Tag(6) == "proxy"
+        : Tag(4) == "proxy" && Tag(5) == "block"), label + " subscription order and default");
+    Check(rules.Skip(relay ? 2 : 1).Take(relay ? 5 : 4).All(rule => relay
         ? (string?)rule!["inboundTag"]![0] == "local-app-relay"
         : rule!["process"]!.AsArray().Select(p => p!.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase)
             .SetEquals(["chrome.exe", "C:/Browser/helper.exe"])), label + " only selected traffic");
     if (!relay)
-        Check(Tag(7) == "direct" && Tag(8) == "block" &&
-            (bool)options.GetType().GetProperty("UsesKillSwitch", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .GetValue(options)!, "TUN other apps direct, unknown processes blocked, guard requested");
+    {
+        var tun = config["inbounds"]![1]!["settings"]!;
+        Check(new[] { "autoSystemRoutingTable", "autoSystemWfpBlockLeak", "dns" }
+            .All(key => tun[key]!.AsArray().Count == 0), "no Xray global routes, filters or adapter DNS");
+        Check(rules.Count == 6 && rules.All(rule => (string?)rule!["outboundTag"] != "direct"),
+            "protected traffic has no direct exit");
+        bool rejected = false;
+        try { Call("VpnProfiles", "BuildConfig", options, 12345, false, Array.Empty<string>(), 12346, false); }
+        catch (TargetInvocationException e) when (e.InnerException is InvalidOperationException) { rejected = true; }
+        Check(rejected, "reject unprotected relay with kill switch");
+    }
     Validate(config, label);
     Set("ImportedRouting", Call("VpnProfiles", "ParseRouting",
         """{"RouteOrder":"direct-block-proxy","GlobalProxy":false,"DirectSites":["override.test"]}""")!);
     rules = Build()["routing"]!["rules"]!.AsArray();
-    Check(Tag(2) == "direct" && Tag(3) == "block" && Tag(4) == "direct", label + " imported order and direct default");
+    Check(relay ? Tag(2) == "direct" && Tag(3) == "block" && Tag(4) == "direct"
+        : Tag(2) == "block" && Tag(3) == "proxy" && Tag(4) == "block", label + " imported direct default policy");
     Set("UseSubscriptionRules", false);
     rules = Build()["routing"]!["rules"]!.AsArray();
     Check(Tag(2) == "block" && (string?)rules[2]!["domain"]![0] == "domain:local-block.test" &&
-        Tag(3) == "proxy" && rules.Count == (relay ? 4 : 6), label + " disabled retains local block and VPN default");
+        Tag(3) == "proxy" && rules.Count == (relay ? 4 : 5), label + " disabled retains local block and VPN default");
 }

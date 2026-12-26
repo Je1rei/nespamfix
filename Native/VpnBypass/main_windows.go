@@ -5,9 +5,11 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/netip"
 	"os"
 	"runtime"
@@ -32,6 +34,7 @@ func main() {
 func run() (result error) {
 	internet4 := flag.String("internet4", "", "Physical IPv4")
 	internet6 := flag.String("internet6", "", "Physical IPv6, when available")
+	selected := flag.Bool("selected", false, "Bind listed applications to the private TUN")
 	flag.Parse()
 	input4, err := netip.ParseAddr(*internet4)
 	if err != nil || !input4.Is4() || flag.NArg() == 0 {
@@ -125,11 +128,8 @@ func run() (result error) {
 	if err = controller.RegisterProcesses(ctx, snapshot.Processes); err != nil {
 		return err
 	}
-	if err = controller.SetAddresses(ctx, splittunnel.Addresses{
-		TunnelIPv4:   netip.MustParseAddr("198.18.96.1"),
-		TunnelIPv6:   netip.MustParseAddr("fd73:796e:1::1"),
-		InternetIPv4: input4, InternetIPv6: input6,
-	}); err != nil {
+	addresses := splitAddresses(input4, input6, *selected)
+	if err = controller.SetAddresses(ctx, addresses); err != nil {
 		return err
 	}
 	if err = controller.SetExcludedPaths(ctx, flag.Args()); err != nil {
@@ -142,7 +142,46 @@ func run() (result error) {
 	if state != splittunnel.StateEngaged {
 		return fmt.Errorf("unexpected state %s", state)
 	}
-	fmt.Println("READY")
-	_, _ = bufio.NewReader(os.Stdin).ReadByte()
-	return nil
+	if !*selected {
+		fmt.Println("READY")
+		_, _ = bufio.NewReader(os.Stdin).ReadByte()
+		return nil
+	}
+	fmt.Println("READY-SELECTED")
+	// The parent holds the operation lock and expands its block rules before
+	// requesting a replacement. EOF is normal shutdown, never a wildcard.
+	decoder := json.NewDecoder(os.Stdin)
+	for {
+		var paths []string
+		if err := decoder.Decode(&paths); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		if len(paths) == 0 {
+			return errors.New("empty protected selection")
+		}
+		update, done := context.WithTimeout(context.Background(), 5*time.Second)
+		err := controller.SetExcludedPaths(update, paths)
+		done()
+		if err != nil {
+			return err
+		}
+		fmt.Println("UPDATED")
+	}
+}
+
+// The driver redirects listed processes from Tunnel to Internet. For protected
+// processes the ordinary route is the forbidden side and TUN is the target.
+func splitAddresses(v4, v6 netip.Addr, selected bool) splittunnel.Addresses {
+	tun4 := netip.MustParseAddr("198.18.96.1")
+	tun6 := netip.MustParseAddr("fd73:796e:1::1")
+	if selected {
+		if !v6.IsValid() {
+			tun6 = netip.Addr{}
+		}
+		return splittunnel.Addresses{TunnelIPv4: v4, TunnelIPv6: v6, InternetIPv4: tun4, InternetIPv6: tun6}
+	}
+	return splittunnel.Addresses{TunnelIPv4: tun4, TunnelIPv6: tun6, InternetIPv4: v4, InternetIPv6: v6}
 }

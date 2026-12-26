@@ -303,9 +303,79 @@ void Arm(const std::wstring& mode, const wchar_t* core, const wchar_t* client,
 
 void CALLBACK CoreStopped(void*, BOOLEAN) { ExitProcess(0); }
 
-void Connect(UINT32 interfaceIndex, DWORD corePid, bool commit, bool suspendDnsFallback) {
+// Strong-host routing needs a route on the interface of the explicitly bound
+// source. Never install a preferred route or introduce a missing address family.
+class BoundRoutes {
+    std::array<MIB_IPFORWARD_ROW2, 2> rows{};
+    std::array<SOCKADDR_INET, 2> targets{};
+    std::array<UINT64, 2> original{};
+    size_t count = 0;
+public:
+    ~BoundRoutes() {
+        while (count) DeleteIpForwardEntry2(&rows[--count]);
+    }
+    bool StillIsolated() const {
+        for (size_t i = 0; i < count; ++i) {
+            MIB_IPFORWARD_ROW2 route{};
+            SOCKADDR_INET source{};
+            if (GetBestRoute2(nullptr, 0, nullptr, &targets[i], 0, &route, &source) != NO_ERROR ||
+                route.InterfaceLuid.Value != original[i]) return false;
+        }
+        return true;
+    }
+    void Add(NET_LUID luid, ADDRESS_FAMILY family, const wchar_t* source, const wchar_t* sample) {
+        auto address = [family](const wchar_t* text) {
+            SOCKADDR_INET ip{};
+            ip.si_family = family;
+            void* bytes = family == AF_INET ? static_cast<void*>(&ip.Ipv4.sin_addr)
+                                           : static_cast<void*>(&ip.Ipv6.sin6_addr);
+            if (InetPtonW(family, text, bytes) != 1) throw std::invalid_argument("Invalid address");
+            return ip;
+        };
+        auto target = address(sample);
+        auto local = address(source);
+        auto best = [&](const SOCKADDR_INET* src) {
+            MIB_IPFORWARD_ROW2 route{};
+            SOCKADDR_INET chosen{};
+            Check(GetBestRoute2(nullptr, 0, src, &target, 0, &route, &chosen));
+            return route.InterfaceLuid.Value;
+        };
+        const auto initial = best(nullptr);
+        if (initial == luid.Value) throw std::runtime_error("TUN already preferred");
+        MIB_UNICASTIPADDRESS_ROW unicast{};
+        InitializeUnicastIpAddressEntry(&unicast);
+        unicast.InterfaceLuid = luid;
+        unicast.Address = local;
+        Check(GetUnicastIpAddressEntry(&unicast));
+        unicast.SkipAsSource = TRUE;
+        Check(SetUnicastIpAddressEntry(&unicast));
+
+        targets.at(count) = target;
+        original.at(count) = initial;
+        auto& row = rows.at(count);
+        InitializeIpForwardEntry(&row);
+        row.InterfaceLuid = luid;
+        row.DestinationPrefix.Prefix.si_family = family;
+        row.DestinationPrefix.PrefixLength = 0;
+        row.NextHop.si_family = family;
+        row.Metric = 60000;
+        row.Protocol = MIB_IPPROTO_NETMGMT;
+        Check(CreateIpForwardEntry2(&row));
+        ++count;
+        if (best(nullptr) != initial || best(&local) != luid.Value)
+            throw std::runtime_error("Could not isolate bound route");
+    }
+};
+
+void Connect(UINT32 interfaceIndex, DWORD corePid, bool commit, bool suspendDnsFallback,
+             bool selected = false, bool ipv6 = false) {
     NET_LUID luid{};
     Check(ConvertInterfaceIndexToLuid(interfaceIndex, &luid));
+    BoundRoutes routes;
+    if (selected) {
+        routes.Add(luid, AF_INET, L"198.18.96.1", L"1.1.1.1");
+        if (ipv6) routes.Add(luid, AF_INET6, L"fd73:796e:1::1", L"2606:4700:4700::1111");
+    }
     Engine engine(true);
     Transaction txn(engine.handle);
     FWPM_FILTER_CONDITION0 condition{};
@@ -325,6 +395,18 @@ void Connect(UINT32 interfaceIndex, DWORD corePid, bool commit, bool suspendDnsF
     if (!commit) return;
     HANDLE core = OpenProcess(SYNCHRONIZE, FALSE, corePid);
     if (!core) Check(GetLastError());
+    if (selected) {
+        // Do not ExitProcess on core death here. Unwind the WFP session and
+        // remove our own routes on core exit, parent pipe closure or uplink loss.
+        txn.Commit();
+        std::cout << "OK" << std::endl;
+        DWORD available = 0;
+        while (WaitForSingleObject(core, 250) == WAIT_TIMEOUT &&
+               PeekNamedPipe(GetStdHandle(STD_INPUT_HANDLE), nullptr, 0, nullptr, &available, nullptr) &&
+               available == 0 && routes.StillIsolated()) {}
+        CloseHandle(core);
+        return;
+    }
     HANDLE wait = nullptr;
     if (!RegisterWaitForSingleObject(&wait, core, CoreStopped, nullptr, INFINITE, WT_EXECUTEONLYONCE))
         Check(GetLastError());
@@ -362,6 +444,9 @@ int wmain(int argc, wchar_t** argv) {
         } else if ((action == L"permit" || action == L"validate-permit") &&
                    (argc == 4 || (argc == 5 && std::wstring(argv[4]) == L"except-dns"))) {
             Connect(std::stoul(argv[2]), std::stoul(argv[3]), action == L"permit", argc == 5);
+        } else if (action == L"permit-selected" && argc == 5 &&
+                   (std::wstring(argv[4]) == L"4" || std::wstring(argv[4]) == L"46")) {
+            Connect(std::stoul(argv[2]), std::stoul(argv[3]), true, false, true, std::wstring(argv[4]) == L"46");
         } else if (action == L"release" && argc == 2) {
             Release();
         } else if (action == L"disarm" && argc == 2) {

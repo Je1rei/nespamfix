@@ -386,6 +386,9 @@ internal static class VpnProfiles
         string[] dnsServers = TunnelDnsAddresses(options.DnsProvider);
         bool onlySelected = options.AppMode == VpnAppMode.OnlySelected;
         bool relayOnlySelected = applicationRelayPort is not null && onlySelected;
+        bool isolated = options.UsesKillSwitch && useTun;
+        if (options.UsesKillSwitch && applicationRelayPort is not null)
+            throw new InvalidOperationException("Киллсвитч требует изолированного туннеля.");
         JsonArray inbounds = [new JsonObject
         {
             ["tag"] = "local-probe", ["listen"] = "127.0.0.1", ["port"] = localPort, ["protocol"] = "socks",
@@ -399,9 +402,11 @@ internal static class VpnProfiles
                 {
                     name = "Nespamfix VPN", mtu = options.TunnelMtu == 1280 ? 1280 : 1500,
                     gateway = new[] { "198.18.96.1/30", "fd73:796e:1::1/64" },
-                    dns = dnsServers,
-                    autoSystemRoutingTable = new[] { "0.0.0.0/0", "::/0" },
-                    autoSystemWfpBlockLeak = new[] { "dns", "misconfigtun" },
+                    // Selected sockets are bound to this adapter by the split driver.
+                    // Never let Xray change the preferred route or Windows DNS in this mode.
+                    dns = isolated ? Array.Empty<string>() : dnsServers,
+                    autoSystemRoutingTable = isolated ? [] : new[] { "0.0.0.0/0", "::/0" },
+                    autoSystemWfpBlockLeak = isolated ? [] : new[] { "dns", "misconfigtun" },
                 },
                 sniffing = new { enabled = options.SniffDomains, destOverride = new[] { "http", "tls", "quic" }, routeOnly = true },
             }));
@@ -442,6 +447,7 @@ internal static class VpnProfiles
         {
             var dns = Rule(tunnelDnsOverTcp ? "tun-dns-tcp" : "proxy", "ip", dnsServers);
             dns["port"] = "53";
+            if (isolated) dns["process"] = JsonSerializer.SerializeToNode(apps);
             rules.Add(dns);
             if (tunnelDnsOverTcp)
             {
@@ -474,10 +480,10 @@ internal static class VpnProfiles
                 "direct" => options.Direct.Concat(routing?.Direct ?? subscription?.Direct ?? []),
                 _ => options.Proxy.Concat(routing?.Proxy ?? subscription?.Proxy ?? []),
             };
-            AppendRules(values, tag);
+            if (!isolated || tag != "direct") AppendRules(values, tag);
         }
 
-        var defaultExit = routing?.GlobalProxy == false ? "direct" : "proxy";
+        var defaultExit = !isolated && routing?.GlobalProxy == false ? "direct" : "proxy";
         if (relayOnlySelected)
         {
             rules.Add(Rule(defaultExit, "inboundTag", ["local-app-relay"]));
@@ -485,9 +491,12 @@ internal static class VpnProfiles
         else if (onlySelected)
         {
             rules.Add(Rule(defaultExit, "process", apps));
-            var driveRoots = Enumerable.Range('A', 26)
-                .SelectMany(letter => new[] { $"{(char)letter}:/", $"{char.ToLowerInvariant((char)letter)}:/" }).ToArray();
-            rules.Add(Rule("direct", "process", driveRoots));
+            if (!isolated)
+            {
+                var driveRoots = Enumerable.Range('A', 26)
+                    .SelectMany(letter => new[] { $"{(char)letter}:/", $"{char.ToLowerInvariant((char)letter)}:/" }).ToArray();
+                rules.Add(Rule("direct", "process", driveRoots));
+            }
             rules.Add(new JsonObject { ["type"] = "field", ["network"] = "tcp,udp", ["outboundTag"] = "block" });
         }
         else if (routing?.GlobalProxy == false)

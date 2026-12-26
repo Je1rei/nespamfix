@@ -233,19 +233,6 @@ internal static class VpnApplications
         path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + Path.DirectorySeparatorChar,
             StringComparison.OrdinalIgnoreCase);
 
-    internal static string[] ResolveDirectDiscordPaths(IEnumerable<string> selected, IEnumerable<string> selectedDescendants)
-    {
-        var names = selected.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var descendants = selectedDescendants.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var edition in DiscordEditions)
-        {
-            if (!names.Contains(edition + ".exe")) AddDiscordFamily(images, edition);
-        }
-        images.ExceptWith(descendants);
-        return images.Order(StringComparer.OrdinalIgnoreCase).ToArray();
-    }
-
     private static void AddDiscordFamily(HashSet<string> images, string app)
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), app);

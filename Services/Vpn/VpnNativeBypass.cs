@@ -69,9 +69,23 @@ internal sealed class VpnNativeBypass
         return paths.Concat(family.Paths).Distinct(IgnoreCase).Order(IgnoreCase).ToArray();
     }
 
-    internal static async Task<VpnNativeBypass> StartAsync(string[] paths,
-        (string Adapter, IPAddress IPv4, IPAddress? IPv6) uplink, CancellationToken token)
+    internal static string[] ResolveProtectedRoots(VpnOptions options)
     {
+        var names = VpnProfiles.AppNames(options.Applications).ToHashSet(IgnoreCase);
+        var roots = VpnApplications.List(options.ApplicationFiles.Values).Applications
+            .Where(app => names.Contains(app.Name)).Select(app => app.Image).ToArray();
+        // Missing executables stay blocked by the persistent name filter. Never
+        // substitute a wildcard or route an unrelated application in their place.
+        if (roots.Length == 0) throw new IOException("Не найдены файлы выбранных приложений. Проверьте список VPN.");
+        foreach (var missing in names.Except(roots.Select(Path.GetFileName), IgnoreCase))
+            ServiceDebugLog.Write("vpn", $"Файл {missing} не найден. Прямой выход заблокирован до переподключения.");
+        return roots.Distinct(IgnoreCase).ToArray();
+    }
+
+    internal static async Task<VpnNativeBypass> StartAsync(string[] paths,
+        (string Adapter, IPAddress IPv4, IPAddress? IPv6) uplink, CancellationToken token, string[]? protectedChildren = null)
+    {
+        bool selected = protectedChildren is not null;
         if (!File.Exists(Helper)) throw new UnavailableException("Контроллер прямого маршрута отсутствует в сборке.");
         var startInfo = new ProcessStartInfo(Helper)
         {
@@ -84,8 +98,9 @@ internal sealed class VpnNativeBypass
             startInfo.ArgumentList.Add("-internet6");
             startInfo.ArgumentList.Add(uplink.IPv6.ToString());
         }
+        if (selected) startInfo.ArgumentList.Add("-selected");
         startInfo.ArgumentList.Add("--");
-        foreach (var path in paths) startInfo.ArgumentList.Add(path);
+        foreach (var path in paths.Union(protectedChildren ?? [], IgnoreCase)) startInfo.ArgumentList.Add(path);
         Process process;
         try { process = Process.Start(startInfo) ?? throw new UnavailableException("Контроллер прямого маршрута не запустился."); }
         catch (Win32Exception ex) { throw new UnavailableException("Windows не запустила контроллер прямого маршрута.", ex); }
@@ -99,7 +114,7 @@ internal sealed class VpnNativeBypass
             process.BeginErrorReadLine();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(35));
-            if (await process.StandardOutput.ReadLineAsync(timeout.Token) != "READY" || process.HasExited)
+            if (await process.StandardOutput.ReadLineAsync(timeout.Token) != (selected ? "READY-SELECTED" : "READY") || process.HasExited)
                 throw new IOException("Драйвер прямого маршрута не запустился.");
             return session;
         }
@@ -108,7 +123,28 @@ internal sealed class VpnNativeBypass
             try { await session.StopAsync(); }
             catch (Exception cleanup) { throw new UnconfirmedStopException(session, cleanup); }
             token.ThrowIfCancellationRequested();
-            throw new UnavailableException("Драйвер прямого маршрута не подтвердил готовность. Подробности в журнале VPN.", startup);
+            throw new UnavailableException(selected
+                ? "Не удалось привязать выбранные приложения к VPN. Прямой выход заблокирован."
+                : "Драйвер прямого маршрута не подтвердил готовность. Подробности в журнале VPN.", startup);
+        }
+    }
+
+    internal async Task UpdateProtectedPathsAsync(string[] descendants, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        try
+        {
+            string json = System.Text.Json.JsonSerializer.Serialize(Paths.Union(descendants, IgnoreCase).ToArray());
+            await _process.StandardInput.WriteLineAsync(json.AsMemory(), timeout.Token);
+            if (await _process.StandardOutput.ReadLineAsync(timeout.Token) != "UPDATED")
+                throw new IOException("Драйвер не подтвердил обновление списка приложений.");
+        }
+        catch
+        {
+            // A late acknowledgement must never be accepted for another path set.
+            RequestStop();
+            throw;
         }
     }
 

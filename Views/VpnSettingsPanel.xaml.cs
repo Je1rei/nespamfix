@@ -230,7 +230,7 @@ internal partial class VpnSettingsPanel : System.Windows.Controls.UserControl
         KillSwitchToggle.IsChecked = configured;
         KillSwitchStatus.Text = !supported ? "Недоступен" : configured ? "Включён" : "Выключен";
         KillSwitchDescription.Text = supported
-            ? "Блокирует прямые соединения выбранных приложений, пока VPN восстанавливается."
+            ? "Только выбранные приложения и их дочерние процессы. Прямой выход запрещён даже по правилам подписки."
             : "Доступен только в режиме «Через VPN». При обрыве текущего режима трафик может пойти напрямую.";
         KillSwitchStatus.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
             !supported ? "BrushTextSecondary" : configured ? "BrushSuccess" : "BrushDanger");
