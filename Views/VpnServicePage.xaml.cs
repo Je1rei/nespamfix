@@ -740,6 +740,8 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         if (!CanToggleConnection || NeedsServer) return false;
         bool cancelled = false;
         bool disconnect = WantsConnection;
+        // The tray can start a session while the application list is still open.
+        if (!disconnect && !CommitSettings()) return false;
         _connectionPhase = disconnect ? "Отключение…" : "Подключение…";
         await RunServerActionAsync(_connectionPhase, async token =>
         {

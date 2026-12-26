@@ -340,7 +340,7 @@
                                     <TextBlock x:Name="DirectModeLabel" Text="Напрямую" FontWeight="SemiBold"/>
                                 </Button>
                                 <Button x:Name="OnlySelected" Grid.Column="1" Style="{StaticResource SegmentOption}" Click="AppModeChoice_Click"
-                                        ToolTip="Только отмеченные приложения идут через VPN. Остальные подключаются напрямую.">
+                                        ToolTip="Для отмеченных приложений действуют VPN и включённые правила подписки. Остальные подключаются напрямую.">
                                     <TextBlock x:Name="VpnModeLabel" Text="Через VPN" FontWeight="SemiBold"/>
                                 </Button>
                             </Grid>

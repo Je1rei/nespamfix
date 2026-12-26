@@ -1,4 +1,4 @@
-// dotnet run --project Tools/VpnStartupChecks -- <Nespamfix.dll> <xray.exe>
+// dotnet run --project Tools/VpnStartupChecks -- <Nespamfix.dll> <xray.exe> [RoscomVPN geo directory]
 // Only run Xray in configuration test mode. No system adapter or user profile is needed.
 using System.Diagnostics;
 using System.IO;
@@ -123,16 +123,73 @@ foreach (var (provider, address) in new[] { ("Cloudflare", "1.1.1.1"), ("Google"
     Check(JsonNode.DeepEquals(Relay(false), Relay(true)), "only selected applications unaffected");
     Set("AppMode", Mode("All"));
     foreach (var config in new[] { before, after, normalRelay, tcpRelay })
-    {
-        using var core = Process.Start(new ProcessStartInfo(xray)
-        {
-            ArgumentList = { "run", "-test", "-format", "json", "-config", "stdin:" },
-            RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true,
-        })!;
-        core.StandardInput.Write(config.ToJsonString());
-        core.StandardInput.Close();
-        if (!core.WaitForExit(5000)) { core.Kill(); throw new TimeoutException(); }
-        Check(core.ExitCode == 0, provider + " core validates " +
+        Validate(config, provider + " " +
             (config == before ? "TUN" : config == after ? "TUN TCP" : config == normalRelay ? "relay" : "relay TCP"));
-    }
+}
+
+void Validate(JsonObject config, string label)
+{
+    var start = new ProcessStartInfo(xray)
+    {
+        ArgumentList = { "run", "-test", "-format", "json", "-config", "stdin:" },
+        RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true,
+    };
+    if (args.Length > 2) start.Environment["XRAY_LOCATION_ASSET"] = Path.GetFullPath(args[2]);
+    using var core = Process.Start(start)!;
+    core.StandardInput.Write(config.ToJsonString());
+    core.StandardInput.Close();
+    if (!core.WaitForExit(5000)) { core.Kill(); throw new TimeoutException(); }
+    Check(core.ExitCode == 0, "core validates " + label);
+}
+
+Set("AppMode", Mode("OnlySelected"));
+Set("Applications", new[] { "chrome.exe" });
+Set("Block", new[] { "local-block.test" });
+Set("Direct", new[] { "local-direct.test" });
+var category = args.Length > 2 ? "geosite:category-ru" : "domain:ru";
+var profile = $$"""
+    {"RouteOrder":"block-proxy-direct","GlobalProxy":true,"BlockSites":["blocked.ru"],
+     "ProxySites":["via-vpn.ru"],"DirectSites":["{{category}}"],"DirectIp":["192.0.2.0/24"]}
+    """;
+var link = "happ://routing/onadd/" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(profile));
+var server = options.GetType().GetProperty("ActiveServer")!.GetValue(options);
+var subscription = Call("VpnProfiles", "ParseSubscription", "https://example.org/sub", link + "\n" + server, null);
+var subscriptions = Array.CreateInstance(Vpn("VpnSubscription"), 1);
+subscriptions.SetValue(subscription, 0);
+Set("Subscriptions", subscriptions);
+foreach (bool relay in new[] { true, false })
+{
+    var label = relay ? "relay" : "TUN with kill switch";
+    Set("KillSwitchEnabled", !relay);
+    Set("UseSubscriptionRules", true);
+    Set("ImportedRouting", null!);
+    JsonObject Build() => (JsonObject)Call("VpnProfiles", "BuildConfig", options, 12345, !relay,
+        new[] { @"C:\Browser\helper.exe" }, relay ? 12346 : null, false)!;
+    var config = Build();
+    var rules = config["routing"]!["rules"]!.AsArray();
+    string Tag(int index) => rules[index]!["outboundTag"]!.ToString();
+    Check(Tag(0) == "proxy" && (string?)rules[0]!["inboundTag"]![0] == "local-probe" &&
+        Tag(1) == (relay ? "app-dns" : "proxy") && (string?)rules[1]!["port"] == "53", label + " probe and DNS first");
+    Check(Tag(2) == "block" && rules[2]!["domain"]!.AsArray().Count == 2 &&
+        Tag(3) == "proxy" && (string?)rules[3]!["domain"]![0] == "domain:via-vpn.ru" &&
+        Tag(4) == "direct" && (string?)rules[4]!["domain"]![0] == category &&
+        Tag(5) == "direct" && (string?)rules[5]!["ip"]![0] == "192.0.2.0/24" &&
+        Tag(6) == "proxy", label + " subscription order, domain, IP and default");
+    Check(rules.Skip(2).Take(5).All(rule => relay
+        ? (string?)rule!["inboundTag"]![0] == "local-app-relay"
+        : rule!["process"]!.AsArray().Select(p => p!.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            .SetEquals(["chrome.exe", "C:/Browser/helper.exe"])), label + " only selected traffic");
+    if (!relay)
+        Check(Tag(7) == "direct" && Tag(8) == "block" &&
+            (bool)options.GetType().GetProperty("UsesKillSwitch", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetValue(options)!, "TUN other apps direct, unknown processes blocked, guard requested");
+    Validate(config, label);
+    Set("ImportedRouting", Call("VpnProfiles", "ParseRouting",
+        """{"RouteOrder":"direct-block-proxy","GlobalProxy":false,"DirectSites":["override.test"]}""")!);
+    rules = Build()["routing"]!["rules"]!.AsArray();
+    Check(Tag(2) == "direct" && Tag(3) == "block" && Tag(4) == "direct", label + " imported order and direct default");
+    Set("UseSubscriptionRules", false);
+    rules = Build()["routing"]!["rules"]!.AsArray();
+    Check(Tag(2) == "block" && (string?)rules[2]!["domain"]![0] == "domain:local-block.test" &&
+        Tag(3) == "proxy" && rules.Count == (relay ? 4 : 6), label + " disabled retains local block and VPN default");
 }

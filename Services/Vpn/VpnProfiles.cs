@@ -462,26 +462,29 @@ internal static class VpnProfiles
 
         var subscription = options.UseSubscriptionRules ? SubscriptionFor(options) : null;
         var routing = RoutingFor(options);
-        // Explicit application selection takes precedence over destination-based direct routing.
-        // Subscription and local block rules still apply.
-        foreach (var tag in onlySelected ? ["block"] : routing?.Order ?? ["block", "proxy", "direct"])
+        // Selection scopes the traffic. The subscription chooses the exit within that scope.
+        // Keep local blocks, but don't activate previously ignored local bypasses in OnlySelected.
+        foreach (var tag in routing?.Order ?? ["block", "proxy", "direct"])
         {
             var values = tag switch
             {
                 "block" => options.Block.Concat(routing?.Block ?? subscription?.Block ?? []),
+                "direct" when onlySelected => routing?.Direct ?? subscription?.Direct ?? [],
+                "proxy" when onlySelected => routing?.Proxy ?? subscription?.Proxy ?? [],
                 "direct" => options.Direct.Concat(routing?.Direct ?? subscription?.Direct ?? []),
                 _ => options.Proxy.Concat(routing?.Proxy ?? subscription?.Proxy ?? []),
             };
             AppendRules(values, tag);
         }
 
+        var defaultExit = routing?.GlobalProxy == false ? "direct" : "proxy";
         if (relayOnlySelected)
         {
-            rules.Add(Rule("proxy", "inboundTag", ["local-app-relay"]));
+            rules.Add(Rule(defaultExit, "inboundTag", ["local-app-relay"]));
         }
         else if (onlySelected)
         {
-            rules.Add(Rule("proxy", "process", apps));
+            rules.Add(Rule(defaultExit, "process", apps));
             var driveRoots = Enumerable.Range('A', 26)
                 .SelectMany(letter => new[] { $"{(char)letter}:/", $"{char.ToLowerInvariant((char)letter)}:/" }).ToArray();
             rules.Add(Rule("direct", "process", driveRoots));
@@ -511,7 +514,9 @@ internal static class VpnProfiles
             {
                 if (items.Length == 0) continue;
                 var rule = Rule(target, key, items);
-                if (options.AppMode == VpnAppMode.OnlySelected && !relayOnlySelected)
+                if (relayOnlySelected)
+                    rule["inboundTag"] = new JsonArray("local-app-relay");
+                else if (onlySelected)
                     rule["process"] = JsonSerializer.SerializeToNode(apps);
                 rules.Add(rule);
             }

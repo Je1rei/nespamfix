@@ -365,9 +365,7 @@ internal sealed class VpnRuntime
             {
                 string names = applications.Length == 0 ? "нет" : string.Join(", ", applications.Take(12));
                 string route = useApplicationRelay ? "маршрутизация приложений" : "TUN";
-                string fallback = options.AppMode == VpnAppMode.OnlySelected
-                    ? "выбранные — через VPN, блокировки профиля действуют"
-                    : VpnProfiles.RoutingFor(options)?.GlobalProxy == false ? "напрямую" : "VPN";
+                string fallback = VpnProfiles.RoutingFor(options)?.GlobalProxy == false ? "напрямую" : "VPN";
                 ServiceDebugLog.Write("vpn", $"Правила приложений: {route}; имён {applications.Length} ({names}); " +
                     $"дочерние пути {DescribeHelpers(descendants)}; маршрут подписки по умолчанию: {fallback}.");
             }

@@ -653,6 +653,15 @@ public partial class MainWindow : Window
         _exitInProgress = true;
         try
         {
+            if (!VpnDetails.CommitSettings() && System.Windows.MessageBox.Show(
+                    restart ? "Не удалось сохранить настройки VPN. Перезапустить без изменений?"
+                            : "Не удалось сохранить настройки VPN. Выйти без изменений?",
+                    "Nespamfix", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                != MessageBoxResult.Yes)
+            {
+                _exitInProgress = false;
+                return;
+            }
             if ((VpnDetails.WantsConnection || VpnDetails.IsArmed || VpnDetails.ConnectionPhase.Length > 0) &&
                 !await VpnDetails.RequestDisconnectAsync())
             {
