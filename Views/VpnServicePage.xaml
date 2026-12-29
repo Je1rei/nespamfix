@@ -108,7 +108,19 @@
         </DataTemplate>
     </UserControl.Resources>
     <Grid>
-        <DockPanel x:Name="ServersPage">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border x:Name="ProtectionBanner" Margin="16,10,16,0" Padding="10,8" CornerRadius="8"
+                Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushWarning}"
+                BorderThickness="1" Visibility="Collapsed">
+            <ScrollViewer MaxHeight="112" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <TextBlock x:Name="ProtectionMessage" Foreground="{DynamicResource BrushTextPrimary}" FontSize="12.5"
+                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+            </ScrollViewer>
+        </Border>
+        <DockPanel x:Name="ServersPage" Grid.Row="1">
             <TextBlock x:Name="Feedback" DockPanel.Dock="Bottom" Margin="18,6,18,12" Foreground="{DynamicResource BrushTextSecondary}"
                        TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
             <Border x:Name="PendingServerBanner" DockPanel.Dock="Top" Margin="16,12,16,0" Padding="10,7" CornerRadius="8" Height="48"
@@ -267,6 +279,6 @@
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>
-        <local:VpnSettingsPanel x:Name="SettingsPage" Visibility="Collapsed" CloseRequested="Settings_CloseRequested"/>
+        <local:VpnSettingsPanel x:Name="SettingsPage" Grid.Row="1" Visibility="Collapsed" CloseRequested="Settings_CloseRequested"/>
     </Grid>
 </UserControl>

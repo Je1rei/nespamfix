@@ -42,6 +42,34 @@ foreach (bool preferredTcp in new[] { false, true })
 
 bool Ready(int index, uint first, uint second, uint? dns) =>
     (bool)Call("VpnRouteConflict", "RoutesReady", index, first, second, dns)!;
+string Missing(string[] names, string[] paths) => (string)Call("VpnRuntime", "DescribeMissingApplications", names, paths)!;
+string[] Merge(string[] known, string[] running) => (string[])Call("VpnNativeBypass", "MergeProtectedRoots", known, running)!;
+var scratch = Directory.CreateTempSubdirectory("Nespamfix-KsPaths-");
+try
+{
+    var launcher = Path.Combine(scratch.FullName, "Codex.exe");
+    var client = Path.Combine(scratch.CreateSubdirectory("resources").FullName, "codex.exe");
+    var current = Path.Combine(scratch.FullName, "ChatGPT.exe");
+    var stale = Path.Combine(scratch.FullName, "old", "ChatGPT.exe");
+    File.WriteAllText(launcher, "");
+    File.WriteAllText(client, "");
+    var paths = Merge([stale, launcher], []);
+    Check(paths.Length == 2 && paths.Contains(client) && paths.Contains(launcher), "launcher and same-name client are separate roots");
+    var message = Missing(["Codex.exe", "ChatGPT.exe"], paths);
+    Check(message.Contains("ChatGPT.exe") && !message.Contains("Codex.exe") && !message.Contains(scratch.Name),
+        "partial warning lists only missing EXEs without private file paths");
+    Check(Missing(["First.exe", "Second.exe"], []).Contains("First.exe, Second.exe"), "all missing names are visible");
+    File.WriteAllText(current, "");
+    paths = Merge(paths, [current, current.ToLowerInvariant()]);
+    Check(paths.Length == 3 && Missing(["CODEX.exe", "chatgpt.exe"], paths) == "", "late root clears warning; paths are case insensitive");
+    Check(Merge(paths, []).SequenceEqual(paths), "idle root retained after exit");
+    File.Delete(current);
+    Check(Merge(paths, []).Length == 2, "stale image removed on update");
+    foreach (string invalid in new[] { @"C:\foo\ChatGPT.exe", @"C:\Program Files\WindowsApps\invalid\app.exe",
+                 @"C:\Program Files\WindowsApps\invalid\..\app.exe" })
+        Check(!((IEnumerable<string>)Call("VpnPackagePaths", "CurrentImages", invalid)!).Any(), "invalid package path is not widened");
+}
+finally { scratch.Delete(recursive: true); }
 Check(Ready(9, 9, 9, 9) && Ready(9, 7, 9, 9), "valid TUN routes with a specific route for one destination");
 Check(!Ready(9, 0, 9, 9) && !Ready(9, 9, 0, 9) && !Ready(9, 7, 7, 9),
     "failed lookups and old physical routes are not readiness");

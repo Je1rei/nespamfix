@@ -148,6 +148,28 @@ internal sealed class VpnRuntime
         VpnProfiles.TunnelDnsAddresses(connection.Options.DnsProvider).Contains(remote, StringComparer.OrdinalIgnoreCase);
     public event Action<string>? StatusChanged;
     public event Action? LatencyChanged;
+    internal event Action? ProtectionWarningChanged;
+    private volatile string _protectionWarning = "";
+    internal string ProtectionWarning => _protectionWarning;
+
+    internal static string DescribeMissingApplications(string[] selected, string[] paths)
+    {
+        var missing = selected.Except(paths.Select(path => Path.GetFileName(path)), StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (missing.Length == 0) return "";
+        var action = paths.Length == 0
+            ? "Укажите нужный EXE в разделе «Приложения» и подключитесь снова."
+            : "При запуске приложения Nespamfix проверит путь снова.";
+        return $"Nespamfix не нашёл {string.Join(", ", missing)}. Киллсвитч блокирует прямой выход в сеть. {action}";
+    }
+
+    private void SetProtectionWarning(string message)
+    {
+        if (_protectionWarning == message) return;
+        _protectionWarning = message;
+        if (message.Length != 0) ServiceDebugLog.Write("vpn", message);
+        ProtectionWarningChanged?.Invoke();
+    }
 
     public async Task ConnectAsync(VpnOptions options, CancellationToken token)
     {
@@ -401,8 +423,11 @@ internal sealed class VpnRuntime
             {
                 await ArmAsync(connection, descendants, token);
                 physical = VpnNativeBypass.ReadUplink(null);
-                bindingPaths = await Task.Run(() => VpnNativeBypass.ResolveProtectedRoots(options), token);
+                bindingPaths = await Task.Run(() => VpnNativeBypass.ResolveProtectedRoots(options, tracker!.LiveRootPaths), token);
+                SetProtectionWarning(DescribeMissingApplications(applications, bindingPaths));
+                if (bindingPaths.Length == 0) throw new IOException(ProtectionWarning);
             }
+            else SetProtectionWarning("");
             ServiceDebugLog.Write("vpn", $"Проверка конфигурации и подготовка фильтров заняли {stage.ElapsedMilliseconds} мс.");
             stage.Restart();
             StatusChanged?.Invoke(useApplicationRelay ? "Запуск маршрутизации приложений…" : "Запуск туннеля…");
@@ -734,8 +759,11 @@ internal sealed class VpnRuntime
         finally { _operation.Release(); }
     }
 
-    private static Task ReleaseProtectionAsync() =>
-        RunCheckedAsync(Guard, ["release"], "Не удалось снять блокировку", CancellationToken.None);
+    private async Task ReleaseProtectionAsync()
+    {
+        await RunCheckedAsync(Guard, ["release"], "Не удалось снять блокировку", CancellationToken.None);
+        SetProtectionWarning("");
+    }
 
     public bool HasDeferredSettings(VpnOptions options)
     {
@@ -1207,6 +1235,7 @@ internal sealed class VpnRuntime
     private async Task TrackDescendantsAsync(ConnectionPolicy connection, CancellationToken token)
     {
         bool updateFailed = false;
+        bool waitingForImages = false;
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(750));
         try
         {
@@ -1219,9 +1248,18 @@ internal sealed class VpnRuntime
                     try
                     {
                         if (!ReferenceEquals(_connection, connection)) return;
-                        if (!updateFailed && connection.Paths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase)) continue;
                         bool useGuard = connection.Options.UsesKillSwitch;
-                        if (useGuard && _routingUpdate is not null)
+                        var binding = useGuard ? _selectedBinding : null;
+                        var roots = binding is null ? [] :
+                            VpnNativeBypass.MergeProtectedRoots(binding.Paths, connection.ProcessTree.LiveRootPaths);
+                        // The controller rejects an empty selection. Keep the last confirmed
+                        // paths while all images are absent. When an updater restores the same
+                        // file, send it again before clearing the warning.
+                        bool rootsChanged = binding is not null && (waitingForImages
+                            ? roots.Length != 0 : !binding.Paths.SequenceEqual(roots, StringComparer.OrdinalIgnoreCase));
+                        bool childrenChanged = updateFailed || !connection.Paths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase);
+                        if (!rootsChanged && !childrenChanged) continue;
+                        if (useGuard && childrenChanged && _routingUpdate is not null)
                         {
                             // Tighten the Windows policy before changing Xray routing. Relax only after Xray accepted it.
                             var conservative = connection.Mode == "only"
@@ -1229,26 +1267,39 @@ internal sealed class VpnRuntime
                                 : connection.Paths.Intersect(paths, StringComparer.OrdinalIgnoreCase);
                             await ArmAsync(connection, conservative.ToArray(), token).ConfigureAwait(false);
                         }
-                        if (_routingUpdate is not null)
+                        if (childrenChanged && _routingUpdate is not null)
                         {
                             var routing = VpnProfiles.BuildConfig(connection.Options, _probePort, useTun: true, paths)["routing"]!;
                             await _routingUpdate.ReplaceAsync(routing, token).ConfigureAwait(false);
-                            if (useGuard && _selectedBinding is { } binding)
-                                await binding.UpdateProtectedPathsAsync(paths, token).ConfigureAwait(false);
+                        }
+                        if (binding is not null)
+                        {
+                            // The persistent WFP rules already cover the selected names.
+                            // A root-only change needs only a driver update, not a tunnel restart.
+                            waitingForImages = roots.Length == 0 && paths.Length == 0;
+                            if (!waitingForImages)
+                                await binding.UpdateProtectedPathsAsync(roots, paths, token).ConfigureAwait(false);
+                            SetProtectionWarning(DescribeMissingApplications(connection.Applications, roots));
+                            if (rootsChanged && roots.Length != 0)
+                                ServiceDebugLog.Write("vpn", $"Обновлены пути выбранных приложений: {DescribeHelpers(roots)}.");
                         }
                         if (_appRelay is { } relay)
                             await relay.UpdateApplicationsAsync(connection.Applications, paths, token).ConfigureAwait(false);
-                        if (useGuard) await ArmAsync(connection, paths, token).ConfigureAwait(false);
+                        if (useGuard && childrenChanged) await ArmAsync(connection, paths, token).ConfigureAwait(false);
                         connection.Paths = paths;
                         updateFailed = false;
-                        ServiceDebugLog.Write("vpn", $"Обновлены правила дочерних процессов: {DescribeHelpers(paths)}.");
+                        if (childrenChanged) ServiceDebugLog.Write("vpn", $"Обновлены правила дочерних процессов: {DescribeHelpers(paths)}.");
                     }
                     finally { _operation.Release(); }
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {
                     if (!updateFailed)
-                        ServiceDebugLog.Write("vpn", $"Не удалось обновить правила дочерних процессов ({ex.GetType().Name}). Повторяю проверку.");
+                    {
+                        ServiceDebugLog.Write("vpn", $"Не удалось обновить правила приложений ({ex.GetType().Name}). Повторяю проверку.");
+                        if (connection.Options.UsesKillSwitch && ReferenceEquals(_connection, connection))
+                            SetProtectionWarning("Не удалось обновить маршруты приложений. Киллсвитч активен. Повторяю проверку.");
+                    }
                     updateFailed = true;
                 }
             }

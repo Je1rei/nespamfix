@@ -14,7 +14,7 @@ internal sealed class VpnNativeBypass
     private const int CleanUnavailable = 3;
     private readonly Process _process;
     private int _stopRequested;
-    internal string[] Paths { get; }
+    internal string[] Paths { get; private set; }
     internal string Adapter { get; }
     internal IPAddress Address { get; }
     internal IPAddress? IPv6 { get; }
@@ -69,17 +69,28 @@ internal sealed class VpnNativeBypass
         return paths.Concat(family.Paths).Distinct(IgnoreCase).Order(IgnoreCase).ToArray();
     }
 
-    internal static string[] ResolveProtectedRoots(VpnOptions options)
+    internal static string[] ResolveProtectedRoots(VpnOptions options, string[] live)
     {
         var names = VpnProfiles.AppNames(options.Applications).ToHashSet(IgnoreCase);
-        var roots = VpnApplications.List(options.ApplicationFiles.Values).Applications
-            .Where(app => names.Contains(app.Name)).Select(app => app.Image).ToArray();
-        // Missing executables stay blocked by the persistent name filter. Never
-        // substitute a wildcard or route an unrelated application in their place.
-        if (roots.Length == 0) throw new IOException("Не найдены файлы выбранных приложений. Проверьте список VPN.");
-        foreach (var missing in names.Except(roots.Select(Path.GetFileName), IgnoreCase))
-            ServiceDebugLog.Write("vpn", $"Файл {missing} не найден. Прямой выход заблокирован до переподключения.");
-        return roots.Distinct(IgnoreCase).ToArray();
+        var saved = options.ApplicationFiles.Values.Where(path => VpnApplications.IsLocalExecutable(path) &&
+            names.Contains(Path.GetFileName(path))).ToArray();
+        var installed = VpnApplications.List(saved).Applications
+            .Where(app => names.Contains(app.Name)).Select(app => app.Image);
+        return MergeProtectedRoots(installed.Concat(saved.SelectMany(VpnPackagePaths.CurrentImages)), live);
+    }
+
+    internal static string[] MergeProtectedRoots(IEnumerable<string> known, string[] live)
+    {
+        // A live image is already validated against the name and process creation
+        // time in VpnProcessTree. Retain its path across exits until the file moves.
+        var roots = known.Where(File.Exists).Concat(live).ToHashSet(IgnoreCase);
+        foreach (var path in roots.Where(p => IgnoreCase.Equals(Path.GetFileName(p), "codex.exe")).ToArray())
+        {
+            // The Store launcher and the network client share their basename.
+            var client = Path.Combine(Path.GetDirectoryName(path)!, "resources", "codex.exe");
+            if (File.Exists(client)) roots.Add(client);
+        }
+        return roots.Order(IgnoreCase).ToArray();
     }
 
     internal static async Task<VpnNativeBypass> StartAsync(string[] paths,
@@ -129,16 +140,17 @@ internal sealed class VpnNativeBypass
         }
     }
 
-    internal async Task UpdateProtectedPathsAsync(string[] descendants, CancellationToken token)
+    internal async Task UpdateProtectedPathsAsync(string[] roots, string[] descendants, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
         try
         {
-            string json = System.Text.Json.JsonSerializer.Serialize(Paths.Union(descendants, IgnoreCase).ToArray());
+            string json = System.Text.Json.JsonSerializer.Serialize(roots.Union(descendants, IgnoreCase).ToArray());
             await _process.StandardInput.WriteLineAsync(json.AsMemory(), timeout.Token);
             if (await _process.StandardOutput.ReadLineAsync(timeout.Token) != "UPDATED")
                 throw new IOException("Драйвер не подтвердил обновление списка приложений.");
+            Paths = roots;
         }
         catch
         {

@@ -185,7 +185,7 @@ public static class AppDataExportService
         }, ct);
     }
 
-    private static IEnumerable<(string Source, string Name)> CollectFiles(ExportPart part)
+    internal static IEnumerable<(string Source, string Name)> CollectFiles(ExportPart part, bool strict = false)
     {
         switch (part)
         {
@@ -205,12 +205,12 @@ public static class AppDataExportService
                 break;
             case ExportPart.Tracks:
                 foreach (var dir in TrackDirs)
-                    foreach (var item in EnumerateTree(Path.Combine(AppDataDir, dir), AppDataPrefix + dir + "/"))
+                    foreach (var item in EnumerateTree(Path.Combine(AppDataDir, dir), AppDataPrefix + dir + "/", strict))
                         yield return item;
                 break;
             case ExportPart.Mods:
                 foreach (var type in ModTypeDirs)
-                    foreach (var item in EnumerateTree(Path.Combine(ModScanner.ModsRoot, type), ModsPrefix + type + "/"))
+                    foreach (var item in EnumerateTree(Path.Combine(ModScanner.ModsRoot, type), ModsPrefix + type + "/", strict))
                         yield return item;
                 break;
             case ExportPart.ZapretFiles:
@@ -232,10 +232,11 @@ public static class AppDataExportService
         }
     }
 
-    private static IEnumerable<(string Source, string Name)> EnumerateTree(string root, string prefix)
+    private static IEnumerable<(string Source, string Name)> EnumerateTree(string root, string prefix, bool strict = false)
     {
         if (!Directory.Exists(root)) yield break;
-        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        var files = strict ? UpdateInstaller.EnumeratePlainFiles(root) : Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories);
+        foreach (var file in files)
         {
             var relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
             yield return (file, prefix + relative);
@@ -260,7 +261,7 @@ public static class AppDataExportService
         }
     }
 
-    private static string? ResolveTarget(string name, IReadOnlyCollection<ExportPart> parts, out string? modKey, out int? generation)
+    internal static string? ResolveTarget(string name, IReadOnlyCollection<ExportPart> parts, out string? modKey, out int? generation)
     {
         modKey = null;
         generation = null;

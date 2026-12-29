@@ -127,9 +127,12 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
     public string ServiceServer { get; private set; } = "не выбран";
     public string ServiceServerHint { get; private set; } = "не выбран";
     public string Notice => Feedback.Text;
+    internal string ProtectionWarning => _runtime.ProtectionWarning;
     internal VpnConflictException? ConnectionConflict { get; private set; }
 
-    public VpnServicePage()
+    public VpnServicePage() : this(null) { }
+
+    internal VpnServicePage(VpnOptions? initialSettings)
     {
         InitializeComponent();
         SettingsPage.Lifetime = _lifetime.Token;
@@ -137,13 +140,14 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         SettingsPage.ApplyKillSwitch = ApplyKillSwitchAsync;
         SettingsPage.ReleaseKillSwitch = ReleaseKillSwitchAsync;
         _subscriptionTimer.Tick += async (_, _) => await AutoRefreshAsync();
-        try { _settings = VpnSettingsStore.Load(); }
+        try { _settings = initialSettings ?? VpnSettingsStore.Load(); }
         catch (Exception ex) { Feedback.Text = ex.Message; }
         RefreshServers();
         Render(Feedback.Text);
         Loaded += async (_, _) =>
         {
             _runtime.StatusChanged += RuntimeStatus;
+            _runtime.ProtectionWarningChanged += RuntimeProtectionChanged;
             _runtime.LatencyChanged += RuntimeLatencyChanged;
             _subscriptionTimer.Start();
             await RefreshProtectionAsync(Feedback.Text);
@@ -153,6 +157,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
         {
             _subscriptionTimer.Stop();
             _runtime.StatusChanged -= RuntimeStatus;
+            _runtime.ProtectionWarningChanged -= RuntimeProtectionChanged;
             _runtime.LatencyChanged -= RuntimeLatencyChanged;
         };
     }
@@ -215,6 +220,11 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
             StateChanged?.Invoke(this, EventArgs.Empty);
     });
 
+    private void RuntimeProtectionChanged() => Dispatcher.InvokeAsync(() =>
+    {
+        if (IsLoaded && !_lifetime.IsCancellationRequested && !_busy) Render(preserveFeedback: true);
+    });
+
     private void Render(string? message = null, string? pendingTitle = null, bool preserveFeedback = false)
     {
         bool connected = _runtime.IsConnected;
@@ -228,7 +238,16 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
             ? $"Сейчас подключён: {ServiceServer}\nПосле переподключения: {ServerName(nextServer)}"
             : ServiceServer;
         UpdateServerBanner(serverPending ? ServiceServerHint : connectedServer is not null ? $"Сейчас подключён: {ServiceServer}" : "");
+        string warning = ProtectionWarning;
+        if (ProtectionMessage.Text != warning)
+        {
+            ProtectionMessage.Text = warning;
+            ProtectionBanner.Visibility = warning.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (ProtectionBanner.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+                UIElementAutomationPeer.CreatePeerForElement(ProtectionMessage)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
         ServiceStatus = pendingTitle ?? (IsRecovering ? ConnectionPhase
+            : connected && warning.Length != 0 ? "Проверьте приложения"
             : connected ? "Включён" : _armed ? "Киллсвитч активен" : "Выключен");
         SettingsPage.UpdateProtection(connected, _armed);
         if (!preserveFeedback)
@@ -237,7 +256,7 @@ internal partial class VpnServicePage : System.Windows.Controls.UserControl
                 : !serverPending && _runtime.HasDeferredSettings(_settings) ? "Изменения вступят в силу при следующем подключении."
                 : connected ? (_armed ? "Киллсвитч активен." : "")
                 : _armed && pendingTitle is null ? "Повторите подключение или снимите блокировку в настройках." : "";
-            Feedback.Visibility = Feedback.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Feedback.Visibility = Feedback.Text.Length > 0 && Feedback.Text != warning ? Visibility.Visible : Visibility.Collapsed;
         }
         AddButton.IsEnabled = ImportButton.IsEnabled = ServerGroups.IsEnabled = !_busy;
         RefreshAllButton.IsEnabled = !_busy && _settings.Subscriptions.Any(item => item.Source.Length > 0);

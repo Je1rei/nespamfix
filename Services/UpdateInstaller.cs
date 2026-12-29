@@ -219,7 +219,7 @@ internal static class UpdateInstaller
             : parts[0] is "Vpn" or "Licenses";
     }
 
-    private static IEnumerable<string> EnumeratePlainFiles(string directory)
+    internal static IEnumerable<string> EnumeratePlainFiles(string directory)
     {
         EnsurePlainPath(directory);
         foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
@@ -233,7 +233,7 @@ internal static class UpdateInstaller
         }
     }
 
-    private static void EnsurePlainPath(string path)
+    internal static void EnsurePlainPath(string path)
     {
         for (DirectoryInfo? directory = new(path); directory is not null; directory = directory.Parent)
             if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)

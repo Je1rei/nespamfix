@@ -57,8 +57,9 @@ public partial class App : Application
 
         bool resumeZapret = e.Args.Contains(UpdateInstaller.ResumeZapretArgument);
         bool resumeVpn = e.Args.Contains(UpdateInstaller.ResumeVpnArgument);
+        var edition = EditionBridge.Installed();
         _mutex = new Mutex(true, MutexName, out bool isNewInstance);
-        if (!isNewInstance && e.Args.Contains("--restarted"))
+        if (!isNewInstance && (e.Args.Contains("--restarted") || edition.IsActive))
             isNewInstance = WaitForExistingInstance(8000);
         else if (!isNewInstance && !e.Args.Contains("--autostart") && VpnRuntime.HasBundledVpn)
             isNewInstance = TryTakeOverOlderVersion(out resumeZapret, out resumeVpn);
@@ -66,6 +67,15 @@ public partial class App : Application
         {
             if (!e.Args.Contains("--autostart")) SignalExistingInstance(openVpn ? "VPN" : "ACTIVATE");
             Shutdown();
+            return;
+        }
+        // Never start the WPF service manager or run its shutdown cleanup while
+        // forwarding a launch to Rust. Installer/relay workers were handled above.
+        if (edition.IsActive && !e.Args.Any(a => a.StartsWith("--update-cleanup=", StringComparison.Ordinal)) &&
+            !EditionStartup.OpenClassic(edition, e.Args, openVpn))
+        {
+            _mutex.ReleaseMutex();
+            Environment.Exit(0);
             return;
         }
         ServiceDebugLog.Write("app", $"Запуск Nespamfix {AppVersion.Display} из «{Environment.ProcessPath}».");

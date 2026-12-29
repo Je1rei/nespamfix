@@ -650,6 +650,7 @@ public partial class MainWindow : Window
             return;
         }
         if (_exitInProgress || VpnDetails.ReviewingDisconnect) return;
+        _editionTransfer?.Cancel();
         _exitInProgress = true;
         try
         {

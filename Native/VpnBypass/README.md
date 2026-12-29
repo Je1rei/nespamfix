@@ -23,9 +23,16 @@ the complete set. Close stdin to stop. The driver also inherits bindings for
 new child processes. Xray blocks unrecognized owners and ignores direct exits
 from subscriptions in this mode.
 
-Live validation is pending. Check source-bound TCP and UDP for both families,
-independent browser IPs and DNS, fresh Discord streams with a viewer, inherited
-children, loss of the physical link, helper and Xray termination, and route
-cleanup on disconnect. The offline checks do not exercise Windows networking.
+Windows can send an IPv4 connection from a dual-mode socket through the IPv6
+redirect layer. On an IPv4-only uplink the selected-mode helper supplies
+IPv4-mapped aliases for the same two IPv4 addresses. This does not assign an
+IPv6 address to the physical NIC or add an IPv6 default route. Native dual-stack
+uplinks and the direct-exclusion mode keep their original address handling.
+
+The local module in third_party contains the runtime sources of v0.1.0.
+The only change to its source is the paired-alias check in protocol.go.
+Run `go test ./...` and `go test github.com/asciimoth/mullvad-split-tunnel-go`
+from this directory. The VM-only test in Tools/SelectedVpnChecks exercises the
+driver, local VLESS relay, protected and direct clients and Xray recovery.
 
 The controller dependency and WFP sublayer code come from [mullvad-split-tunnel-go v0.1.0](https://github.com/asciimoth/mullvad-split-tunnel-go/tree/v0.1.0), which is licensed under GPL-3.0. The helper is also distributed under the project's GPL-3.0 license.

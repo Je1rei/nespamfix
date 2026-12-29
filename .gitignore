@@ -389,4 +389,7 @@ Assets/Fallback/tgwsproxy-fallback.exe
 /Tools/*
 !/Tools/UpdateChecks/
 !/Tools/VpnStartupChecks/
+!/Tools/SelectedVpnChecks/
+!/Tools/EditionChecks/
+/Tools/EditionChecks/peer/target/
 /artifacts/

@@ -4611,6 +4611,18 @@
                                     </StackPanel>
                                     <Button x:Name="SettingsUpdateBtn" Grid.Column="2" Style="{StaticResource PillButton}" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="SettingsUpdateBtn_Click"><TextBlock x:Name="SettingsUpdateBtnText" Text="Проверить"/></Button>
                                 </Grid>
+                                <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0"/>
+                                <Grid Margin="10,7" MinHeight="42" IsVisibleChanged="RustEdition_VisibilityChanged">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0">
+                                        <Path Data="{StaticResource LucideFlaskConical}" Width="24" Height="24" Stroke="{StaticResource BrushTextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Viewbox>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="Тестовая версия Rust" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="RustEditionNote" Text="По желанию, с переносом настроек" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                    <Button x:Name="RustEditionButton" Grid.Column="2" Style="{StaticResource OutlinePillButton}" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="RustEdition_Click" Content="Проверить"/>
+                                </Grid>
                                 
                                 <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
                                 <Button Style="{StaticResource ServiceRowButton}" WindowChrome.IsHitTestVisibleInChrome="True" Click="LinkNespamfix_Click">

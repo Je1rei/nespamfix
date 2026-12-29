@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text.Json;
 using NetFix.Services;
 
 const int cut = 192 * 1024;
@@ -144,7 +145,50 @@ using (var http = new HttpClient(feed))
     }
     if (feed.Downloads != 4) throw new Exception("Unexpected archive");
     Console.WriteLine("PASS replacement, withdrawal, release channels, drafts, asset URL, SHA, server error and invalid JSON");
+
+    feed.Version = "1.2.1.404";
+    feed.Fault = "rust-latest";
+    var classic = await Check("1.2.1.403");
+    if (!classic.HasUpdate || classic.Version != feed.Version) throw new Exception("Classic missed because of Rust Latest");
+    if ((await Check("1.2.1.404")).HasUpdate) throw new Exception("Rust took over Classic");
+    Console.WriteLine("PASS accidental Rust Latest, Classic fallback and equal version");
 }
+
+static JsonElement Release(string version, bool preview = false, bool draft = false, bool bridge = true,
+    string? archive = null, string? digest = null)
+{
+    var name = $"Nespamfix-{archive ?? version}-win-x64.zip";
+    return JsonSerializer.SerializeToElement(new
+    {
+        tag_name = "v" + version, draft, prerelease = preview,
+        body = bridge ? "<!-- nespamfix:classic-bridge-v1 -->" : "",
+        assets = new[] {new {name, state = "uploaded", size = 600, digest = digest ?? "sha256:" + new string('b', 64),
+            browser_download_url = $"{ForkIdentity.SourceReleasesUrl}/download/v{version}/{name}" }}
+    });
+}
+static UpdateService.ReleaseCheck Find(params JsonElement[] items) =>
+    UpdateService.FindRustRelease(JsonSerializer.SerializeToElement(items));
+var rust404 = Release("1.2.1.404rust");
+var rust405 = Release("1.2.1.405rust", preview: true);
+if (Find(Release("1.2.1.999"), rust405, rust404, Release("1.2.1.406rust", draft: true),
+        Release("1.2.1.407rust", bridge: false)).Version != "1.2.1.405rust" ||
+    Find(Release("1.2.1.404"), rust404).Version != "1.2.1.404rust" ||
+    Find(Release("1.2.1.404"), Release("1.2.1.405rust", bridge: false)).HasUpdate)
+    throw new Exception("Rust opt-in, bridge gate or numeric sort failed");
+Console.WriteLine("PASS opt-in Rust tags, prereleases, drafts, compatibility and independent versions");
+foreach (string tag in new[] {"rust-v1.2.1.404", "v1.2.1.404Rust", "v1.2.1.404-rust", "v1.2.1rust", "v1.2.1.0404rust",
+    "v1.2.1.404rust.exe", "v1.2.1.404-rc.3rust", "v1.2.1.404", "v1.2.1.404rust "})
+    if (UpdateService.TryRustTag(tag, out _)) throw new Exception("Unexpected Rust tag " + tag);
+Console.WriteLine("PASS strict rust suffix, four components, no cross-channel tags");
+foreach (var bad in new[] {Release("1.2.1.404rust", archive:"1.2.1.404"), Release("1.2.1.404rust", digest:"")})
+{
+    try { Find(bad); throw new Exception("Invalid Rust artifact"); }
+    catch (InvalidDataException) { }
+}
+if (UpdateService.SameOffer(Find(rust404), Find(Release("1.2.1.404rust", digest:"sha256:" + new string('c', 64)))) ||
+    UpdateService.SameOffer(Find(rust404), Find(rust405)) || !UpdateService.SameOffer(Find(rust404), Find(rust404)))
+    throw new Exception("Replaced Rust artifact");
+Console.WriteLine("PASS Rust ZIP identity, missing digest and stale confirmation");
 
 sealed class ReleaseFeed(byte[] payload) : HttpMessageHandler
 {
@@ -178,6 +222,7 @@ sealed class ReleaseFeed(byte[] payload) : HttpMessageHandler
         };
         string json = System.Text.Json.JsonSerializer.Serialize(release);
         if (url.Contains('?')) json = "[" + json + "]";
+        else if (Fault == "rust-latest") json = "{\"tag_name\":\"v1.2.1.405rust\",\"draft\":false,\"prerelease\":false}";
         var status = Fault == "server-error" ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK;
         return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(Fault == "invalid-json" ? "{" : json) });
     }

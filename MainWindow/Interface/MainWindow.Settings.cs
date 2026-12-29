@@ -463,7 +463,7 @@ public partial class MainWindow
 
     private async Task RunAppUpdateAsync(bool confirmShownVersion)
     {
-        if (_appUpdateBusy || _exitInProgress) return;
+        if (_appUpdateBusy || _exitInProgress || _editionTransfer != null) return;
         ++_appCheckId; // An older startup response must not replace a manual check or open a second dialog.
         SetAppBusy(true);
         try
@@ -528,7 +528,7 @@ public partial class MainWindow
 
     internal async Task InstallDownloadedUpdateAsync(UpdateService.VerifiedDownload download, CancellationToken token = default)
     {
-        if (_exitInProgress || IsBypassBusy || IsZapretSwitching || IsTgWsSwitching || _repairBusy ||
+        if (_exitInProgress || _editionTransfer != null || IsBypassBusy || IsZapretSwitching || IsTgWsSwitching || _repairBusy ||
             _configWindow is not null || _experimentalStrategyCancellation is not null || VpnDetails.IsBusy)
             throw new InvalidOperationException("Дождитесь завершения текущей операции и повторите обновление.");
 

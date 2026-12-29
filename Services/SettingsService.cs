@@ -23,6 +23,8 @@ public static class SettingsService
 
     private static bool _migrated;
 
+    internal static bool ValidProfile(byte[] data) => JsonSerializer.Deserialize<AppSettings>(data, JsonOpts) is not null;
+
     private static void EnsureMigrated()
     {
         if (_migrated) return;

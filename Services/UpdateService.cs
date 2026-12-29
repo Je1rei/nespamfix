@@ -46,6 +46,20 @@ public static class UpdateService
             var endpoint = current.Candidate.HasValue ? "?per_page=100" : "/latest";
             using var document = await GetReleaseDocumentAsync(client, ReleasesApiUrl + endpoint, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
+            // Older stable clients use /latest. Keep Classic there, but tolerate a
+            // Rust release accidentally marked Latest in the shared repository.
+            if (!current.Candidate.HasValue && document.RootElement.ValueKind == JsonValueKind.Object &&
+                TryRustTag(ReadString(document.RootElement, "tag_name"), out _))
+            {
+                using var list = await GetReleaseDocumentAsync(client, ReleasesApiUrl + "?per_page=100", token).ConfigureAwait(false);
+                if (list.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidDataException("Нет списка релизов.");
+                var best = current;
+                JsonElement? classic = null;
+                foreach (var item in list.RootElement.EnumerateArray())
+                    if (TryReadReleaseVersion(item, out var found) && !found.Candidate.HasValue && found.CompareTo(best) > 0)
+                        (classic, best) = (item, found);
+                return classic is { } entry ? new(best.ToString(), ReadVerifiedAsset(entry, best), "") : new(installed, null, "");
+            }
             var release = FindRelease(document.RootElement, current, out var latest);
             if (current.Candidate.HasValue ? document.RootElement.ValueKind != JsonValueKind.Array : release is null)
                 return new("", null, "GitHub вернул неподдерживаемые данные о релизах Nespamfix.");
@@ -203,10 +217,56 @@ public static class UpdateService
         return (prerelease.ValueKind == JsonValueKind.True) == version.Candidate.HasValue;
     }
 
-    private static ReleaseAsset ReadVerifiedAsset(JsonElement release, ReleaseVersion version)
+    internal static bool TryRustTag(string? tag, out Version version)
     {
-        var name = ArchiveName(version);
-        var uri = ArchiveUri(version);
+        version = new Version();
+        if (tag is not { Length: >= 12 and <= 48 } || tag[0] != 'v' || !tag.EndsWith("rust", StringComparison.Ordinal) ||
+            !ReleaseVersion.TryParse(tag[1..^4], out var parsed) || parsed.Candidate.HasValue ||
+            parsed.Number.Revision < 0 || tag != $"v{parsed.Number}rust") return false;
+        version = parsed.Number;
+        return true;
+    }
+
+    // Rust is an explicit edition choice. Its number is never compared to
+    // Classic's. A portable build without the v1 handoff is not an offer.
+    internal static async Task<ReleaseCheck> CheckRustAsync(CancellationToken token)
+    {
+        using var client = CreateClient();
+        using var list = await GetReleaseDocumentAsync(client, ReleasesApiUrl + "?per_page=100", token).ConfigureAwait(false);
+        return FindRustRelease(list.RootElement);
+    }
+
+    internal static ReleaseCheck FindRustRelease(JsonElement list)
+    {
+        if (list.ValueKind != JsonValueKind.Array) throw new InvalidDataException("Нет списка релизов.");
+        Version? best = null;
+        JsonElement selected = default;
+        foreach (var release in list.EnumerateArray())
+        {
+            if (release.ValueKind != JsonValueKind.Object ||
+                !release.TryGetProperty("draft", out var draft) || draft.ValueKind != JsonValueKind.False ||
+                !release.TryGetProperty("prerelease", out var preview) || preview.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                !TryRustTag(ReadString(release, "tag_name"), out var version) ||
+                ReadString(release, "body")?.Contains("<!-- nespamfix:classic-bridge-v1 -->", StringComparison.Ordinal) != true ||
+                best is not null && version <= best) continue;
+            (selected, best) = (release, version);
+        }
+        if (best is null) return new("", null, "");
+        var id = $"{best}rust";
+        string name = $"Nespamfix-{id}-win-x64.zip";
+        var uri = new Uri($"{ForkIdentity.SourceReleasesUrl}/download/v{id}/{name}");
+        return new(id, ReadAsset(selected, name, uri), "");
+    }
+
+    internal static bool SameOffer(ReleaseCheck confirmed, ReleaseCheck fresh) =>
+        confirmed.Asset is { } a && fresh.Asset is { } b && fresh.Matches(confirmed.Url) &&
+        confirmed.Version == fresh.Version && a.Size == b.Size && CryptographicOperations.FixedTimeEquals(a.Sha256, b.Sha256);
+
+    private static ReleaseAsset ReadVerifiedAsset(JsonElement release, ReleaseVersion version) =>
+        ReadAsset(release, ArchiveName(version), ArchiveUri(version));
+
+    private static ReleaseAsset ReadAsset(JsonElement release, string name, Uri uri)
+    {
         if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
         {
             foreach (var asset in assets.EnumerateArray())

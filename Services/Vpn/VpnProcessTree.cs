@@ -31,6 +31,9 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
     private readonly HashSet<string> _rootNames = new(rootNames, IgnoreCase);
     private readonly CodexFamily? _codex = rootNames.Contains("codex.exe", IgnoreCase) ? new() : null;
     private bool _initialized;
+    // Keep roots separate. WFP and Xray already match these by name, but the
+    // split driver needs every concrete image, including a second copy of an EXE.
+    internal string[] LiveRootPaths { get; private set; } = [];
 
     internal VpnProcessTree(string[] names, IEnumerable<string> configuredFiles) : this(names)
     {
@@ -160,13 +163,18 @@ internal sealed class VpnProcessTree(IEnumerable<string> rootNames)
                 if (IgnoreCase.Equals(entry.Name, "codex.exe")) _codex.IncludeRoot(ImageFor(entry)?.Path);
         }
         var candidates = new HashSet<string>(IgnoreCase);
+        var roots = new HashSet<string>(IgnoreCase);
         foreach (var entry in entries.Values)
         {
             var member = Resolve(entry, 0);
-            if (member?.RootDirectory is { } root && !_rootNames.Contains(entry.Name) &&
+            if (member is null) continue;
+            if (_rootNames.Contains(entry.Name))
+                roots.Add(member.Image.Path);
+            else if (member.RootDirectory is { } root &&
                 member.Image.Path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 candidates.Add(member.Image.Path);
         }
+        LiveRootPaths = roots.Order(IgnoreCase).ToArray();
 
         // The firewall and Xray ultimately match image paths. A shared path cannot be classified
         // separately by parent, and an unreadable process of the same name is ambiguous.

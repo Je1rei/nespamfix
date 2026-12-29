@@ -23,8 +23,13 @@ func TestSplitAddresses(t *testing.T) {
 		t.Fatal("protected processes must bind to TUN")
 	}
 	single := splitAddresses(v4, netip.Addr{}, true)
-	if single.InternetIPv6.IsValid() || single.TunnelIPv6.IsValid() ||
+	if !single.InternetIPv6.Is4In6() || !single.TunnelIPv6.Is4In6() ||
+		single.InternetIPv6.Unmap() != tun4 || single.TunnelIPv6.Unmap() != v4 ||
 		single.InternetIPv4 != tun4 || single.TunnelIPv4 != v4 {
-		t.Fatal("never introduce an IPv6 route on an IPv4-only uplink")
+		t.Fatal("dual-mode IPv4 connections must target the same private TUN address")
+	}
+	direct := splitAddresses(v4, netip.Addr{}, false)
+	if direct.InternetIPv6.IsValid() || direct.TunnelIPv6 != tun6 || direct.InternetIPv4 != v4 {
+		t.Fatal("the direct exclusion mode must not acquire IPv4-mapped aliases")
 	}
 }

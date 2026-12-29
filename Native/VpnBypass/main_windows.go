@@ -179,7 +179,11 @@ func splitAddresses(v4, v6 netip.Addr, selected bool) splittunnel.Addresses {
 	tun6 := netip.MustParseAddr("fd73:796e:1::1")
 	if selected {
 		if !v6.IsValid() {
-			tun6 = netip.Addr{}
+			// Dual-mode sockets can reach the IPv6 WFP redirect layer even for
+			// an IPv4 peer. Use the same endpoints in Winsock's mapped form.
+			// These are driver aliases only. No IPv6 route is installed.
+			v6 = netip.AddrFrom16(v4.As16())
+			tun6 = netip.AddrFrom16(tun4.As16())
 		}
 		return splittunnel.Addresses{TunnelIPv4: v4, TunnelIPv6: v6, InternetIPv4: tun4, InternetIPv6: tun6}
 	}

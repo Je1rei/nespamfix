@@ -19,6 +19,7 @@ public partial class MainWindow
     private const double VpnSettingsPanelWidth = 480;
     private bool _vpnPageOpen;
     private (bool Connected, bool TrafficBlocked) _loggedVpnState;
+    private string _shownProtectionWarning = "";
     private bool _changingVpnComponent;
     private string _detectedVpnAdapter = "";
     private DispatcherTimer? _homeVpnElapsedTimer;
@@ -309,7 +310,10 @@ public partial class MainWindow
         HomeVpnServerButton.ToolTip = page.ServiceServerHint;
         VpnServiceToggle.Tag = page.WantsConnection ? "On" : "Off";
         VpnServiceToggle.IsEnabled = _settings.EnableVpn && page.CanToggleConnection;
+        var warning = page.ProtectionWarning;
+        bool needsAttention = warning.Length != 0;
         var serviceToggleTip = !_settings.EnableVpn ? "Включите компонент VPN в настройках Nespamfix."
+            : needsAttention ? warning
             : page.Notice.Length > 0 ? page.Notice : null;
         UpdateVpnToggleToolTip(VpnServiceToggle, serviceToggleTip);
         VpnHeaderToggle.Visibility = page.InSettings ? Visibility.Collapsed : Visibility.Visible;
@@ -334,20 +338,33 @@ public partial class MainWindow
         string killSwitchState = page.IsArmed ? (page.IsConnected ? "защита активна" : "трафик заблокирован")
             : killSwitch ? "сработает при следующем подключении" : "выключен";
         VpnFeatureLabels.ToolTip = $"TUN: {splitState}.\nKill Switch: {killSwitchState}.";
-        VpnServiceDot.SetResourceReference(Shape.FillProperty, page.IsConnected ? "BrushSuccess"
+        VpnServiceDot.SetResourceReference(Shape.FillProperty, needsAttention ? "BrushWarning" : page.IsConnected ? "BrushSuccess"
             : page.IsArmed ? "BrushWarning" : "Nb_FFA1A1AA");
         ShowServiceGlow(VpnServiceGlow, page.IsConnected, needsUpdate: false);
-        VpnServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
+        VpnServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, needsAttention ? "BrushWarning" : page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
         VpnPageTitle.Text = page.InSettings ? page.SettingsTitle : "VPN";
         UpdateServicesCard();
         var state = (Connected: page.IsConnected, TrafficBlocked: !page.IsConnected && page.IsArmed);
         UpdateSpeedTestRoute(page);
+        if (!page.IsBusy && _shownProtectionWarning != warning)
+        {
+            _shownProtectionWarning = warning;
+            if (needsAttention)
+            {
+                var details = ServiceDebugLog.Compact(warning, 230);
+                AppendLog(details, "warn", activityText: "Проверьте приложения VPN");
+                if (!IsVisible || WindowState == WindowState.Minimized)
+                    _trayIcon?.ShowBalloonTip(7000, "Проверьте приложения VPN", details, System.Windows.Forms.ToolTipIcon.Warning);
+                else if (page.IsConnected && !_vpnPageOpen && _activeDialogOverlay is null)
+                    ShowNotification("Проверьте приложения VPN", details, isError: false, isWarning: true);
+            }
+        }
         if (!page.IsBusy && _loggedVpnState != state)
         {
             _loggedVpnState = state;
-            string message = state.Connected ? "VPN включён" :
+            string message = state.Connected && needsAttention ? "VPN включён с предупреждением" : state.Connected ? "VPN включён" :
                 state.TrafficBlocked ? "VPN отключился. Киллсвитч активен" : "VPN выключен";
-            string kind = state.Connected ? "ok" : state.TrafficBlocked ? "warn" : "info";
+            string kind = needsAttention ? "warn" : state.Connected ? "ok" : state.TrafficBlocked ? "warn" : "info";
             AppendLog(message, kind, activityText: state.TrafficBlocked ? "Киллсвитч блокирует сеть" : message);
         }
     }
@@ -360,6 +377,7 @@ public partial class MainWindow
             !VpnRuntime.IsOwnAdapter(_detectedVpnAdapter);
         var phase = page?.ConnectionPhase ?? "";
         string status = externalVpn ? $"Активен VPN-адаптер Windows «{_detectedVpnAdapter}»."
+            : page?.ProtectionWarning is { Length: > 0 } warning ? warning
             : connected ? "VPN Nespamfix подключён."
             : phase.Length > 0 ? phase
             : page is { IsArmed: true } ? "Киллсвитч активен."
@@ -367,6 +385,8 @@ public partial class MainWindow
         HeaderVpnLabel.SetResourceReference(TextBlock.ForegroundProperty, externalVpn ? "BrushDanger" : "Nb_FF888888");
         if (externalVpn)
             VpnDot.SetResourceReference(Shape.FillProperty, "BrushDanger");
+        else if (page?.ProtectionWarning.Length > 0)
+            VpnDot.SetResourceReference(Shape.FillProperty, "BrushWarning");
         else if (connected)
             VpnDot.Fill = StatusRunningBrush;
         else if (phase.Length > 0 || page is { IsArmed: true })
@@ -386,12 +406,14 @@ public partial class MainWindow
         HomeVpnToggle.IsEnabled = VpnServiceToggle.IsEnabled;
         AutomationProperties.SetName(HomeVpnToggle, action);
 
-        var latency = _settings.EnableVpn && phase.Length == 0 && page.IsConnected ? page.ConnectionLatencyMs : null;
+        bool warning = page.ProtectionWarning.Length != 0;
+        var latency = _settings.EnableVpn && !warning && phase.Length == 0 && page.IsConnected ? page.ConnectionLatencyMs : null;
         var status = !_settings.EnableVpn ? "VPN отключён"
             : phase.Length > 0 ? phase
+            : warning ? "Проверьте приложения"
             : page.IsConnected ? (latency is long milliseconds ? $"{milliseconds} ms" : "Нет замера")
             : page.IsArmed ? "Блокировка" : "VPN выключен";
-        MapVpnTitle.Text = _settings.EnableVpn && phase.Length == 0 && page.IsConnected
+        MapVpnTitle.Text = _settings.EnableVpn && !warning && phase.Length == 0 && page.IsConnected
             ? "VPN подключён" : status;
         HomeVpnStatus.Text = status;
         HomeVpnStatus.Visibility = latency.HasValue ? Visibility.Collapsed : Visibility.Visible;
@@ -399,10 +421,11 @@ public partial class MainWindow
         HomeVpnLatency.Visibility = latency.HasValue ? Visibility.Visible : Visibility.Collapsed;
         UpdateHomeVpnElapsed();
         AutomationProperties.SetItemStatus(HomeVpnToggle, status);
-        HomeVpnStatusDot.SetResourceReference(Shape.FillProperty, phase.Length > 0 || page.IsArmed && !page.IsConnected
+        HomeVpnStatusDot.SetResourceReference(Shape.FillProperty, warning || phase.Length > 0 || page.IsArmed && !page.IsConnected
             ? "BrushWarning" : page.IsConnected ? "BrushSuccess" : "BrushTextSecondary");
         var homeToggleTip = !_settings.EnableVpn ? serviceToggleTip
             : phase.Length > 0 ? phase
+            : warning ? page.ProtectionWarning
             : page.IsConnected ? (page.ConnectionLatencyMs is long ms ? $"{action}. Проверка соединения заняла {ms} мс."
                 : $"{action}. Контрольные сайты временно не отвечают.")
             : page.NeedsServer ? "Выберите сервер, чтобы включить VPN." : action;
