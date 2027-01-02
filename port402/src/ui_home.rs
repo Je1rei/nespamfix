@@ -638,8 +638,19 @@ impl Board<'_, '_, '_> {
             self.hit(40., y, tw, 82., "settings");
         }
         let cw = (tw + 10.) / tiles.len().max(1) as f32 - 10.;
+        // Share space only between adjacent proxy and VPN tiles.
+        let transfer = if tiles.windows(2).any(|p| p[0].0 == "services" && p[1].0 == "vpn") {
+            (cw * 0.16).min(60.).min((cw - 211.).max(0.))
+        } else { 0. };
+        let mut next_x = 40.;
         for (i, (key, name, icon, desc, on, toggle)) in tiles.into_iter().enumerate() {
-            let x = 40. + i as f32 * (cw + 10.);
+            let x = next_x;
+            let cw = match key {
+                "services" => cw - transfer,
+                "vpn" => cw + transfer,
+                _ => cw,
+            };
+            next_x += cw + 10.;
             self.service_tile(x, y, cw, i);
             self.mark_ink(key);
             self.action_glass(x + 10., y + 24., 34., 34., false, 0.82, key);

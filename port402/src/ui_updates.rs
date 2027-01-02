@@ -632,9 +632,7 @@ impl Board<'_, '_, '_> {
                 );
             }
             let ver = data.installed.as_deref().unwrap_or("");
-            let (msg, color, detail) = if k == Package::App && crate::classic::root().is_some() {
-                ("Через Classic", TEXT, ver)
-            } else if pending {
+            let (msg, color, detail) = if pending {
                 ("Проверяю…", TEXT, ver)
             } else if data.installed.is_none() {
                 ("Не установлен", TEXT, "")
@@ -660,7 +658,7 @@ impl Board<'_, '_, '_> {
             } else if data.pinned {
                 ("Версия закреплена", TEXT, "")
             } else if k == Package::App && data.latest.is_none() {
-                ("Rust Lab", TEXT, ver)
+                ("Rust", TEXT, ver)
             } else {
                 ("Актуально", GREEN, ver)
             };
@@ -788,8 +786,6 @@ impl Board<'_, '_, '_> {
                         format!("update-versions-{i}"),
                     );
                 }
-            } else if k == Package::App && crate::classic::root().is_some() {
-                self.outline(233. - gutter, y + 17., 96., 28., "Проверить", "check-classic");
             } else if k == Package::App {
                 self.outline(
                     233. - gutter,

@@ -686,6 +686,7 @@ impl Ui {
                 }
                 self.extra.scanning = false;
                 self.extra.best = best;
+                let ok = result.is_ok();
                 let s = result.unwrap_or_else(|e| e);
                 if std::mem::take(&mut self.extra.service.busy) {
                     self.extra.service.result = s.clone();
@@ -695,6 +696,7 @@ impl Ui {
                 }
                 self.extra.result = s.clone();
                 self.log(s);
+                self.component_reply(Channel::Zapret,ok);
                 if unexpected && !self.flag("notifyZapExit") {
                     self.flash = None
                 }
@@ -908,15 +910,8 @@ impl Ui {
                     Err(e) => self.log(e),
                 }
             }
-            "toggle-z" => {
-                if self.extra.active.is_some() {
-                    self.zap_job(ZJob::Stop)
-                } else if self.outside_z() {
-                    self.show(Side::Tool(Tool::Conflicts))
-                } else {
-                    self.zap_job(ZJob::Apply(choice))
-                }
-            }
+            "toggle-z" => self.component_toggle(Channel::Zapret,false),
+            "apply-z" if self.extra.active.is_none() => self.component_toggle(Channel::Zapret,false),
             "apply-z" => self.zap_job(ZJob::Apply(choice)),
             "check-z" => self.zap_job(ZJob::Check(choice)),
             "repair-z" | "repair-read" => {
@@ -1046,7 +1041,7 @@ impl Board<'_, '_, '_> {
             if u.outside_tg() {
                 "Показать конфликт"
             } else if u.tg_owned {
-                "Остановить прокси"
+                "Выключить прокси"
             } else {
                 "Запустить прокси"
             },
@@ -1094,7 +1089,7 @@ impl Board<'_, '_, '_> {
         );
         if !external {
             if x.active.is_some() {
-                self.button(16., 110., 150., "Остановить", "toggle-z");
+                self.button(16., 110., 150., "Выключить", "toggle-z");
                 self.button(174., 110., 160., "Применить", "apply-z");
             } else {
                 self.button(

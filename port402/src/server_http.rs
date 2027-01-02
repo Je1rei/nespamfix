@@ -374,7 +374,7 @@ pub(crate) fn dns_message(
 pub(super) fn request(t: &Target, stop: &AtomicBool) -> (bool, String, bool) {
     let now = Instant::now();
     let Some(mut cmd) = curl(&t.url, None) else {
-        return (false, "Нет публичного адреса".into(),true);
+        return (false, "Нет публичного адреса".into(),false);
     };
     if t.kind == "range" {
         cmd.args(["--range", "0-65535"]);
@@ -407,7 +407,11 @@ pub(super) fn request(t: &Target, stop: &AtomicBool) -> (bool, String, bool) {
     } else {
         format!("HTTP {} · {ms} мс", resp.code)
     };
-    (ok, detail, !ok)
+    // A truncated body, rate limit or server error is not conclusive.
+    // The caller records both attempts and marks intermittent results.
+    let transient=matches!(resp.code,408|425|429|500..=599) ||
+        (t.kind=="speed" && resp.code==200 && resp.body.len()<262144);
+    (ok, detail, !ok && !transient)
 }
 pub(super) fn ping(ip: &str, stop: &AtomicBool) -> (bool, String) {
     let start = Instant::now();

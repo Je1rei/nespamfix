@@ -98,7 +98,7 @@ impl Report {
         let scored = self
             .rows
             .iter()
-            .filter(|r| r.target().is_some_and(|t| !t.optional()));
+            .filter(|r| !r.skipped && r.target().is_some_and(|t| !t.optional()));
         (
             scored.clone().filter(|r| r.passed()).count(),
             scored.count(),
@@ -342,7 +342,7 @@ mod tests {
         proxy.skipped = true;
         proxy.ok = false;
         assert!(base.valid());
-        assert_eq!(base.counts(), (count - 2, count));
+        assert_eq!(base.counts(), (count - 2, count - 1));
         assert_eq!(base.skipped(), 1);
         assert!(!base.can_compare());
         assert!(!full().improves(&base));

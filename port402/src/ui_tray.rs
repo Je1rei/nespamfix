@@ -199,7 +199,7 @@ impl Ui {
                         u.show(Side::Tool(Tool::Dns));
                         u.dns_load(false)
                     }
-                    "restart" | "stop" => u.service_action(&key, w, cx),
+                    "restart" | "scenario" => u.service_action(&key, w, cx),
                     "strategies" | "vpn" | "zapret" | "tg" | "toggle-z" | "switchvpn" | "runtg" => {
                         u.click(&key, w, cx)
                     }
@@ -266,7 +266,7 @@ impl Board<'_, '_, '_> {
             self.frost(style, false, true, 10.);
         }
         self.strong(18., 12., 94., "Nespamfix", 15., FG);
-        self.label(108., 15., 78., "1.2.1.412", 11., TEXT, false);
+        self.label(108., 15., 78., "1.2.1.413", 11., TEXT, false);
         self.icon(190., 13., 16., "Activity");
         let ping = u
             .meter_latency()
@@ -415,7 +415,7 @@ impl Board<'_, '_, '_> {
         y += 10.;
         for (key, title, icon) in [
             ("restart", "Перезапустить всё", "RotateCw"),
-            ("stop", "Выключить всё", "Power"),
+            ("scenario", "Сценарии", "Workflow"),
             ("strategies", "Выбрать конфиг", "SlidersHorizontal"),
             ("vpn", "Выбрать сервер", "Server"),
             ("open", "Открыть Nespamfix", "ExternalLink"),
@@ -425,7 +425,7 @@ impl Board<'_, '_, '_> {
                 self.line(16., y + 5., 250.);
                 y += 12.;
             }
-            let enabled = !matches!(key, "restart" | "stop") || u.service_action_enabled(key);
+            let enabled = !matches!(key, "restart" | "scenario") || u.service_action_enabled(key);
             let hit_key = format!("tray:{key}");
             self.mark_ink(&hit_key);
             self.icon(18., y + 11., 18., icon);

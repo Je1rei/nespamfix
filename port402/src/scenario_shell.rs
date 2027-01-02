@@ -111,7 +111,7 @@ pub(crate) fn open(step: &Start) -> Result<(), String> {
                 .ok_or("Нет папки программы")?;
             (p.to_owned(), dir)
         }
-        Start::Telegram => return Err("Выберите программу или сайт".into()),
+        Start::Telegram|Start::Vpn|Start::Zapret => return Err("Выберите программу или сайт".into()),
     };
     let _apt = Apartment::enter()?;
     shell_open(&target, dir).map_err(|_| "Проводник не открыл выбранный сайт или программу".into())

@@ -148,7 +148,12 @@ impl Incoming {
         true
     }
 }
-pub struct Transfer {
+pub enum Transfer {
+    Portable(Portable),
+    #[cfg(not(test))]
+    Edition(super::edition::Switch),
+}
+pub struct Portable {
     child: Child,
     messages: Receiver<u8>,
     profile: [u8; 32],
@@ -161,6 +166,10 @@ pub struct Transfer {
 }
 impl Candidate {
     pub fn prepare(&self, stop: &AtomicBool) -> Res<Transfer> {
+        #[cfg(not(test))]
+        if crate::classic::root().is_some() {
+            return super::edition::prepare(self,stop).map(Transfer::Edition);
+        }
         if crate::tunnel::admin()
             || self.dir.parent() != assets::base()?.parent()
             || !newer(&self.version, VERSION)
@@ -186,7 +195,7 @@ impl Candidate {
             .spawn()
             .map_err(|_| NO_START)?;
         let messages = listen(child.stdout.take().ok_or(NO_START)?, 3);
-        let mut pending = Transfer {
+        let mut pending = Portable {
             child,
             messages,
             profile,
@@ -214,7 +223,7 @@ impl Candidate {
             }
         }
         pending.recheck()?;
-        Ok(pending)
+        Ok(Transfer::Portable(pending))
     }
 }
 
@@ -226,7 +235,7 @@ enum ResultState {
     Return,
     Waiting,
 }
-impl Transfer {
+impl Portable {
     fn send(&mut self, bytes: &[u8]) -> Res<()> {
         self.child
             .stdin
@@ -244,9 +253,15 @@ impl Transfer {
             _ => Err(NO_START.into()),
         }
     }
+}
+impl Transfer {
     /// Called by the original GUI thread after the worker's preflight.
     pub fn queue(mut self) -> Res<()> {
-        self.recheck()?;
+        match &mut self {
+            Self::Portable(p)=>p.recheck()?,
+            #[cfg(not(test))]
+            Self::Edition(e)=>e.check()?,
+        }
         let mut slot = PENDING.lock().map_err(|_| NO_START)?;
         if slot.is_some() {
             return Err(NO_START.into());
@@ -254,6 +269,8 @@ impl Transfer {
         *slot = Some(self);
         Ok(())
     }
+}
+impl Portable {
     fn supervise(&mut self) -> ResultState {
         if self.recheck().is_ok() && self.send(&[START]).is_ok() {
             match self.messages.recv_timeout(WAIT) {
@@ -284,8 +301,13 @@ impl Transfer {
 /// GPUI has returned and released the old singleton. Stay alive solely to
 /// observe this exact child. A failed transfer can start our own image once.
 pub fn after_gui() {
-    let Some(mut pending) = PENDING.lock().ok().and_then(|mut slot| slot.take()) else {
+    let Some(transfer) = PENDING.lock().ok().and_then(|mut slot| slot.take()) else {
         return;
+    };
+    let mut pending = match transfer {
+        Transfer::Portable(p)=>p,
+        #[cfg(not(test))]
+        Transfer::Edition(e)=>return e.activate(),
     };
     let state = pending.supervise();
     if state == ResultState::Opened {

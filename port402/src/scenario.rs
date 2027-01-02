@@ -9,6 +9,8 @@ pub enum Start {
     Site(String),
     Program(String),
     Telegram,
+    Vpn,
+    Zapret,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Stop {
@@ -32,6 +34,73 @@ pub struct Scenario {
     pub watch: Vec<Watch>,
 }
 pub const MAX: usize = 10;
+
+/// Shared is the original Classic-compatible plan. The four component
+/// plans never inherit its stop steps or its local application approvals.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Channel {
+    #[default]
+    Shared,
+    Vpn,
+    Zapret,
+    Telegram,
+    Socks,
+}
+impl Channel {
+    pub const ALL: [Self; 5] = [Self::Vpn, Self::Zapret, Self::Telegram, Self::Socks, Self::Shared];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Vpn => "VPN",
+            Self::Zapret => "Zapret",
+            Self::Telegram => "TgWsProxy",
+            Self::Socks => "SOCKS5",
+            Self::Shared => "Вместе",
+        }
+    }
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Vpn => "vpn",
+            Self::Zapret => "zapret",
+            Self::Telegram => "telegram",
+            Self::Socks => "socks",
+            Self::Shared => "shared",
+        }
+    }
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|&s| s == self).unwrap()
+    }
+    pub fn value(self, conf: &serde_json::Value) -> &serde_json::Value {
+        if self == Self::Shared { &conf["buttonScenario"] } else { &conf["serviceScenarios"][self.key()] }
+    }
+    pub fn plan(self, conf: &serde_json::Value) -> Scenario {
+        let mut plan=Scenario::load(self.value(conf));
+        plan.start.retain(|step|self.accepts_start(step));
+        plan.stop.retain(|step|self.accepts_stop(step));
+        plan
+    }
+    pub fn write(self, conf: &mut serde_json::Value, plan: &Scenario) -> Result<(), String> {
+        let v = serde_json::to_value(plan).map_err(|_| "Не удалось записать сценарий")?;
+        if self == Self::Shared {
+            conf["buttonScenario"] = v;
+        } else {
+            if !conf["serviceScenarios"].is_null() && !conf["serviceScenarios"].is_object() {
+                return Err("Не удалось прочитать сценарии компонентов".into());
+            }
+            conf["serviceScenarios"][self.key()] = v;
+        }
+        Ok(())
+    }
+    pub fn accepts_stop(self, step: &Stop) -> bool {
+        !matches!((self, step), (Self::Vpn, Stop::Vpn) | (Self::Zapret, Stop::Zapret)
+            | (Self::Telegram, Stop::Telegram))
+    }
+    pub fn accepts_start(self, step: &Start) -> bool {
+        !matches!((self, step), (Self::Telegram, Start::Telegram)
+            | (Self::Vpn|Self::Socks|Self::Shared,Start::Vpn)
+            | (Self::Zapret|Self::Shared,Start::Zapret))
+    }
+}
+
 #[path = "scenario_approval.rs"]
 pub(crate) mod approval;
 #[path = "scenario_shell.rs"]
@@ -109,7 +178,7 @@ impl Scenario {
         plan.start.retain(|a| match a {
             Start::Site(s) => site(s).is_ok(),
             Start::Program(s) => s.len() <= 512 && local_image(s).is_some(),
-            Start::Telegram => true,
+            Start::Telegram|Start::Vpn|Start::Zapret => true,
         });
         plan.watch
             .retain(|a| !a.file().is_empty() && !matches!(a,Watch::Path(p) if p.len()>512));
@@ -303,14 +372,17 @@ pub struct Edges {
 impl Edges {
     // Do not launch on startup, after editing the watched list, or because
     // the snapshot failed. A second instance is still the same open app.
-    pub fn update(&mut self, now: Option<Vec<bool>>) -> bool {
+    pub fn rising(&mut self, now: Option<Vec<bool>>) -> Vec<usize> {
         let last = std::mem::replace(&mut self.seen, now);
         match (last, &self.seen) {
-            (Some(old), Some(cur)) if old.len() == cur.len() => {
-                old.iter().zip(cur).any(|(x, y)| !*x && *y)
-            }
-            _ => false,
+            (Some(old), Some(cur)) if old.len() == cur.len() => old.iter().zip(cur)
+                .enumerate().filter_map(|(i, (x, y))| (!*x && *y).then_some(i)).collect(),
+            _ => Vec::new(),
         }
+    }
+    #[cfg(test)]
+    pub fn update(&mut self, now: Option<Vec<bool>>) -> bool {
+        !self.rising(now).is_empty()
     }
 }
 
@@ -350,6 +422,38 @@ mod tests {
         );
         assert_eq!(std::env::var("RUST404_TRIGGER").as_deref(), Ok("lab-only"));
         std::thread::sleep(std::time::Duration::from_secs(10));
+    }
+    #[test]
+    fn service_plans_survive_roundtrip_and_do_not_inherit_other_stops() {
+        let old = serde_json::json!({"start":["Telegram"],"stop":["Vpn"],"watch":["Discord"]});
+        let mut settings = serde_json::json!({"buttonScenario":old});
+        let mut plan = Channel::Vpn.plan(&settings);
+        assert!(plan.stop.is_empty() && plan.start.is_empty() && plan.watch.is_empty());
+        plan.start.push(Start::Site("https://example.org/".into()));
+        plan.stop.push(Stop::Telegram);
+        plan.watch.push(Watch::Discord);
+        Channel::Vpn.write(&mut settings, &plan).unwrap();
+        let copy = serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
+        assert_eq!(Channel::Vpn.plan(&copy), plan);
+        assert_eq!(Channel::Zapret.plan(&copy), Scenario::default());
+        assert_eq!(Channel::Telegram.plan(&copy), Scenario::default());
+        assert_eq!(Channel::Socks.plan(&copy), Scenario::default());
+        assert_eq!(copy["buttonScenario"], old);
+        assert!(!Channel::Vpn.accepts_stop(&Stop::Vpn));
+        assert!(!Channel::Zapret.accepts_stop(&Stop::Zapret));
+        assert!(!Channel::Telegram.accepts_start(&Start::Telegram));
+        assert!(Channel::Telegram.accepts_start(&Start::Vpn));
+        assert!(!Channel::Socks.accepts_start(&Start::Vpn));
+        assert!(Channel::Vpn.accepts_start(&Start::Zapret));
+    }
+    #[test]
+    fn rising_edges_identify_only_the_apps_just_opened() {
+        let mut edges = Edges::default();
+        assert!(edges.rising(Some(vec![true,false,false])).is_empty());
+        assert_eq!(edges.rising(Some(vec![true,true,true])), [1,2]);
+        assert!(edges.rising(Some(vec![true,true,true])).is_empty());
+        assert!(edges.rising(None).is_empty());
+        assert!(edges.rising(Some(vec![true,true,true])).is_empty());
     }
     #[test]
     fn no_command_or_credentials_in_site() {

@@ -4,6 +4,8 @@
 mod sources;
 #[path = "home_update.rs"]
 pub(crate) mod home;
+#[path = "update_edition.rs"]
+mod edition;
 #[path = "update_handoff.rs"]
 pub mod handoff;
 #[path = "update_runtime.rs"]
@@ -28,7 +30,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 type Res<T> = Result<T, String>;
-pub const VERSION: &str = "1.2.1.412";
+pub const VERSION: &str = "1.2.1.413";
 const APP_REPO: &str = "Je1rei/nespamfix";
 const Z_REPO: &str = "Flowseal/zapret-discord-youtube";
 const TG_REPO: &str = "Flowseal/tg-ws-proxy";
@@ -147,7 +149,8 @@ fn build(
     size: u64,
     date: &str,
 ) -> Option<Release> {
-    let s = if repo == APP_REPO {
+    let public = repo == APP_REPO && tag.starts_with('v') && tag.ends_with("rust");
+    let s = if public { tag.strip_suffix("rust")? } else if repo == APP_REPO {
         tag.strip_prefix("rust-").unwrap_or(tag)
     } else {
         tag
@@ -159,6 +162,9 @@ fn build(
             if version.split('.').count() != 4 {
                 return None;
             }
+            if public {
+                if tag!=format!("v{version}rust") || name!=format!("Nespamfix-{version}rust-win-x64.zip") {return None;}
+            } else {
             let prefix = format!("Nespamfix-RustLab-{version}-win-x64");
             let rest = name.strip_prefix(&prefix)?.strip_suffix(".zip")?;
             if !rest.is_empty()
@@ -172,6 +178,7 @@ fn build(
                     }))
             {
                 return None;
+            }
             }
             App
         }
@@ -250,12 +257,15 @@ struct Asset {
     browser_download_url: String,
 }
 fn parse(repo: &str, bytes: &[u8]) -> Res<Vec<Release>> {
+    parse_for(repo,bytes,crate::classic::root().is_some())
+}
+fn parse_for(repo:&str,bytes:&[u8],public:bool)->Res<Vec<Release>> {
     if bytes.len() as u64 > MAX_FEED {
         return Err(FETCH.into());
     }
     let rows: Vec<Row> = serde_json::from_slice(bytes).map_err(|_| FETCH)?;
     let mut items = BTreeMap::new();
-    for row in rows.into_iter().filter(|r| !r.draft && !r.prerelease) {
+    for row in rows.into_iter().filter(|r| !r.draft && (!r.prerelease || repo==APP_REPO && r.tag_name.ends_with("rust"))) {
         for file in row.assets {
             if file.state != "uploaded" {
                 continue;
@@ -277,6 +287,7 @@ fn parse(repo: &str, bytes: &[u8]) -> Res<Vec<Release>> {
             ) else {
                 continue;
             };
+            if r.kind==App && (r.tag.ends_with("rust") != public) {continue;}
             if r.url() != file.browser_download_url {
                 continue;
             }
@@ -321,7 +332,7 @@ fn fetch(
         "--max-filesize",
         &limit.to_string(),
         "--user-agent",
-        "Nespamfix-Rust/1.2.1.412",
+        "Nespamfix-Rust/1.2.1.413",
     ]);
     if download {
         cmd.args(["--location", "--max-redirs", "4"]);
@@ -493,7 +504,7 @@ impl Status {
             Ok(rows) => {
                 self.versions = rows.iter().filter(|r| r.kind == kind).cloned().collect();
                 self.latest = self.versions.first().cloned();
-                if self.latest.is_none() && kind != App {
+                if self.latest.is_none() && (kind != App || crate::classic::root().is_some()) {
                     self.error = Some("Нет проверяемых пакетов".into());
                 }
             }
@@ -514,7 +525,7 @@ impl Status {
 pub type Report = [Status; 4];
 pub fn scan() -> Report {
     let (a, z, t) = thread::scope(|s| {
-        let a = s.spawn(|| if crate::classic::root().is_some() { (Ok(vec![]),None) } else { feed(APP_REPO) });
+        let a = s.spawn(|| feed(APP_REPO));
         let z = s.spawn(|| feed(Z_REPO));
         let t = s.spawn(|| feed(TG_REPO));
         let join = |h: std::thread::ScopedJoinHandle<'_, sources::Feed>| {
@@ -1418,7 +1429,8 @@ pub fn install_checked(
     before: impl FnOnce() -> Res<()>,
 ) -> Res<Done> {
     let r = &job.release;
-    if r.kind == App && (!newer(&r.version, VERSION) || crate::tunnel::admin()) {
+    if r.kind == App && (!newer(&r.version, VERSION) || (crate::classic::root().is_none() && crate::tunnel::admin())
+        || r.tag.ends_with("rust") != crate::classic::root().is_some()) {
         return Err("Для смены версии откройте клиент без повышения прав.".into());
     }
     if stop.load(Ordering::Acquire) {
@@ -1433,6 +1445,7 @@ pub fn install_checked(
     if r.kind == App {
         let here = assets::base()?;
         notify("Распаковываю и проверяю файлы…".into());
+        if r.tag.ends_with("rust") {return edition::stage(r,&data,stop).map(Done::Client)}
         return stage_client(here.parent().ok_or(IO)?, r, &data, stop).map(Done::Client);
     }
     notify("Сохраняю копию перед обновлением…".into());
@@ -1631,6 +1644,27 @@ mod tests {
                     .all(|p| newer(&p[0].version, &p[1].version))
             );
         }
+    }
+    #[test]
+    fn public_channel_matches_only_verified_rust_packages() {
+        let row=|tag:&str,name:&str|serde_json::json!({"draft":false,"prerelease":true,"tag_name":tag,
+            "assets":[{"state":"uploaded","size":345,"name":name,"digest":format!("sha256:{}","ab".repeat(32)),
+            "browser_download_url":format!("https://github.com/{APP_REPO}/releases/download/{tag}/{name}")}]});
+        let good=row("v1.2.1.414rust","Nespamfix-1.2.1.414rust-win-x64.zip");
+        let mut bad=good.clone();
+        bad["assets"][0]["browser_download_url"]=serde_json::json!("https://example.invalid/other");
+        let mut draft=good.clone(); draft["draft"]=serde_json::json!(true);
+        let mut unsigned=good.clone(); unsigned["assets"][0]["digest"]=serde_json::Value::Null;
+        let mut stable=row("v1.2.1.999","Nespamfix-1.2.1.999-win-x64.zip");
+        stable["prerelease"]=serde_json::json!(false);
+        for b in [bad,draft,unsigned,stable,row("v1.2.1.414rust","Nespamfix-1.2.1.413rust-win-x64.zip")] {
+            assert!(parse_for(APP_REPO,serde_json::json!([b]).to_string().as_bytes(),true).unwrap().is_empty());
+        }
+        let bytes=serde_json::json!([good]).to_string();
+        let list=parse_for(APP_REPO,bytes.as_bytes(),true).unwrap();
+        assert_eq!(list.len(),1);
+        assert_eq!(list[0].version,"1.2.1.414");
+        assert!(parse_for(APP_REPO,bytes.as_bytes(),false).unwrap().is_empty());
     }
     #[test]
     fn app_update_requires_same_newest_release_before_staging() {

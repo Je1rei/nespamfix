@@ -1,5 +1,7 @@
-//! Read-only HomeMap sampler. No IP, PID or per-connection record leaves this
-//! thread. These are established TCP peers, not proof of a particular route.
+//! Read-only HomeMap sampler. Only aggregate country counts leave the sampler.
+#[path="traffic_routes.rs"]
+mod routes;
+pub(crate) use routes::Routes;
 use flate2::read::GzDecoder;
 use std::{
     collections::HashMap,
@@ -55,15 +57,18 @@ pub enum Network {
     Transport(u32, IpAddr, u16),
 }
 #[derive(Clone, Default)]
-pub struct Observer(Arc<Mutex<Network>>);
+pub struct Observer(Arc<Mutex<(Network,Option<Routes>)>>);
 impl Observer {
     pub fn set(&self, network: Network) {
+        self.attach(network,None)
+    }
+    pub(crate) fn attach(&self,network:Network,routes:Option<Routes>){
         if let Ok(mut mode) = self.0.lock() {
-            *mode = network;
+            *mode = (network,routes);
         }
     }
     pub(crate) fn current(&self) -> Network {
-        self.0.lock().map(|value| *value).unwrap_or_default()
+        self.0.lock().map(|value| value.0).unwrap_or_default()
     }
 }
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
@@ -87,7 +92,7 @@ impl MapPoint {
     pub fn label(&self) -> String {
         let n = self.counts.iter().sum::<usize>();
         let mut text = format!("{} · TCP {n}", self.name);
-        for (i, key) in ["физический адаптер", "не подтверждено", "сервер VPN"]
+        for (i, key) in ["напрямую", "не подтверждено", "через VPN"]
             .into_iter()
             .enumerate()
         {
@@ -333,9 +338,11 @@ impl CountryIndex {
         id.checked_sub(1).filter(|&i| i < self.countries.len())
     }
 
-    fn points(&self, network: Network, previous: &mut FlowCounters) -> Vec<MapPoint> {
+    fn points(&self, network: Network, previous: &mut FlowCounters, routes:Option<&Routes>, live:&mut routes::Live) -> Vec<MapPoint> {
         let mut totals: HashMap<usize, MapPoint> = HashMap::new();
-        let physical = if network == Network::Idle {
+        let mut next_live=live.begin(routes);
+        let sample=routes.map(Routes::snapshot);
+        let physical = if network == Network::Idle || sample.is_some() {
             physical_ips()
         } else {
             HashSet::new()
@@ -344,12 +351,14 @@ impl CountryIndex {
         let mut allowance = 512usize;
         for family in [AF_INET, AF_INET6] {
             for_each_peer(family, |flow| {
-                let id = match flow.peer {
+                let (peer,class)=sample.as_ref().and_then(|s|next_live.route(live,flow,s,&physical))
+                    .unwrap_or_else(||(flow.peer,classify(&flow,network,&physical)));
+                let id = match peer {
                     IpAddr::V4(peer) => self.lookup(&peer.octets()),
                     IpAddr::V6(peer) => self.lookup(&peer.octets()),
                 };
                 let Some(i) = id else { return };
-                let class = classify(&flow, network, &physical);
+
                 let dest = totals.entry(i).or_insert_with(|| {
                     let (x, y, name) = self.countries[i].clone();
                     MapPoint {
@@ -369,6 +378,7 @@ impl CountryIndex {
                 }
             });
         }
+        *live=next_live;
         *previous = next;
         let mut points = totals.into_values().collect::<Vec<_>>();
         points.sort_by(|a, b| {
@@ -572,14 +582,15 @@ pub fn start(observer: Observer) -> Receiver<Sample> {
         let index = CountryIndex::load();
         let mut last = (Instant::now(), Counters::new());
         let mut previous = FlowCounters::new();
+        let mut live=routes::Live::default();
         loop {
             let now = (Instant::now(), counters());
             let (down, up) = rates(&last.1, &now.1, now.0.duration_since(last.0));
             last = now;
-            let network = observer.current();
+            let (network,routes)=observer.0.lock().map(|x|x.clone()).unwrap_or_default();
             let mut points = index
                 .as_ref()
-                .map(|idx| idx.points(network, &mut previous))
+                .map(|idx| idx.points(network, &mut previous,routes.as_ref(),&mut live))
                 .unwrap_or_default();
             if observer.current() != network {
                 previous.clear();

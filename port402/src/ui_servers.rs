@@ -155,10 +155,11 @@ impl Ui {
                 report.seconds = seconds;
                 s.trial.finished = Some(Instant::now());
                 let (ok, total) = report.counts();
+                let skipped=report.skipped();
                 if let Some(warning) = s.save_result() {
                     s.note = warning.into()
                 }
-                self.log(format!("Связь с серверами · {ok} из {total} успешно"));
+                self.log(format!("Связь с серверами · успешно {ok} из {total} · сбоев {} · пропущено {skipped}",total.saturating_sub(ok)));
                 if self.side == Side::Tool(Tool::Servers) {
                     self.flash = None
                 }
@@ -440,7 +441,7 @@ impl Board<'_, '_, '_> {
         } else if s.busy() {
             format!("Проверено {n} из {total}")
         } else if done {
-            format!("Успешно · {ok} из {count}")
+            if count==0 {"Нет измерений".to_owned()}else{format!("Проверки · {ok} из {count}")}
         } else {
             "Проверка связи".into()
         };
@@ -549,7 +550,7 @@ impl Board<'_, '_, '_> {
                     y + 3.,
                     if from_archive { 300. } else { 174. },
                     45.,
-                    format!("TGWS не измерен · {} из {n} пропущено", r.skipped()),
+                    format!("TgWsProxy · пропущено {}", r.skipped()),
                 );
                 if !from_archive && !u.tg_owned && !u.status.2 && !u.tg_busy {
                     self.outline(193., y + 2., 140., 31., "Включить TGWS", "srv-tg")

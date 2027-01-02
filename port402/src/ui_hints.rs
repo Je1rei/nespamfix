@@ -119,7 +119,7 @@ impl Ui {
             k if k.starts_with("review-family-") => "Показать или скрыть процессы",
             "service-menu" => "Действия с сервисами · Shift+F10",
             "service-run" if self.scene.flow.start.is_some() => "Отменить запуск",
-            "service-run" if self.power_action() == scenario::MainAction::Stop => "Остановить сервисы по сценарию",
+            "scenario" | "tray:scenario" => "Действия при включении и выключении каждого компонента",
             "service-run" if self.power_action() == scenario::MainAction::Settings => "Выбрать компоненты для запуска",
             "service-run" if self.power_action() == scenario::MainAction::Vpn && self.vpn_active => "Отключить VPN",
             "service-run" if self.flag("fullMode") => "При запуске проверим сеть и версии компонентов",

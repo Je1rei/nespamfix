@@ -117,6 +117,7 @@ fn negotiate(port: u16, timeout: Duration, method: u8) -> io::Result<TcpStream> 
 }
 
 pub(crate) struct Session {
+    routes: Option<crate::traffic::Routes>,
     _socks_image: Option<crate::updates::xray::SocksCore>,
     job: OwnedHandle,
     child: Child,
@@ -148,6 +149,9 @@ impl Engine {
         self.0.as_mut().ok_or(START_ERROR)?._socks_image = Some(image);
         Ok(port)
     }
+    pub(crate) fn routes(&self) -> Option<crate::traffic::Routes>{
+        self.0.as_ref()?.routes.clone()
+    }
     pub(crate) fn pid(&self) -> Option<u32> {
         self.0.as_ref().map(|s| s.child.id())
     }
@@ -174,17 +178,18 @@ impl Engine {
             0
         };
         let job = new_job()?;
-        let child = Command::new(exe)
+        let mut child = Command::new(exe)
             .current_dir(working.unwrap_or(dir))
             .env("XRAY_LOCATION_ASSET", assets)
             .args(["run", "-format", "json", "-config", "stdin:"])
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|_| START_ERROR)?;
         let mut session = Session {
+            routes: crate::traffic::Routes::capture(&mut child,&cfg),
             _socks_image: None,
             job,
             child,
@@ -310,6 +315,13 @@ pub(crate) mod tests {
         peer.write_all(b"pong").unwrap();
         client.read_exact(&mut payload).unwrap();
         assert_eq!(&payload, b"pong");
+        let routes=engine.routes().unwrap();
+        let direct=||routes.observed(client.local_addr().unwrap(),server.local_addr().unwrap(),0);
+        for _ in 0..50 {
+            if direct(){break}
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(direct(),"Xray direct decision did not match the live client socket");
         engine.stop();
         assert_eq!(engine.port(), None);
         assert!(handshake(port, Duration::from_millis(250)).is_err());
@@ -347,6 +359,7 @@ pub(crate) mod split_traffic {
             .spawn()
             .unwrap();
         let mut session = Session {
+            routes: None,
             _socks_image: None,
             job,
             child,

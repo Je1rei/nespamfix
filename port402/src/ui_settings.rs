@@ -203,7 +203,7 @@ impl Board<'_, '_, '_> {
             self.outline(179., top + 122., 138., 32., "Через Windows", "windows-location");
             top += 194.;
         }
-        if "запуск сервисов режим быстро полностью сценарий запуска действия программы сайты выключение остановка".contains(&needle) {
+        if "запуск сервисов режим быстро полностью сценарий запуска сценарии vpn zapret tgwsproxy socks5 действия программы сайты выключение остановка".contains(&needle) {
             self.section(24., top, "ЗАПУСК СЕРВИСОВ");
             self.card(16., top + 22., 318., 162.);
             let full = u.flag("fullMode");
@@ -215,8 +215,8 @@ impl Board<'_, '_, '_> {
             });
             self.line(31., top + 114., 287.);
             self.icon(31., top + 138., 20., "Workflow");
-            self.title(65., top + 125., 235., "Сценарий запуска");
-            self.sub(65., top + 148., 235., "Действия при запуске и остановке");
+            self.title(65., top + 125., 235., "Сценарии");
+            self.sub(65., top + 148., 235., "VPN, Zapret, TgWsProxy и SOCKS5");
             self.icon(304., top + 142., 13., "ChevronRight");
             self.hit_round(20., top + 116., 310., 63., 16., "scenario");
             top += 206.;
@@ -325,7 +325,7 @@ impl Board<'_, '_, '_> {
                 );
             }
             let title = if r.action == "updates" && r.icon == "Info" {
-                "Nespamfix Rust 1.2.1.412"
+                "Nespamfix Rust 1.2.1.413"
             } else {
                 r.text
             };
@@ -667,14 +667,14 @@ impl Board<'_, '_, '_> {
         if crate::classic::root().is_some() {
             top = self.settings_group(top, "ВЕРСИЯ ПРИЛОЖЕНИЯ", &[
                 setting("RotateCcw", "Вернуться к Classic", "Перенести текущие настройки и выйти", "return-classic", 59.),
-                setting("Download", "Проверить обновления Rust", "Через установленную версию Classic", "check-classic", 59.),
+                setting("Download", "Проверить обновления Rust", "Установить новую версию с сохранением настроек", "updates", 59.),
             ]);
         }
         top = self.settings_group(
             top,
             "О NESPAMFIX",
             &[
-                setting("Info", "Nespamfix Rust 1.2.1.412", "", "updates", 47.),
+                setting("Info", "Nespamfix Rust 1.2.1.413", "", "updates", 47.),
                 setting(
                     "ExternalLink",
                     "Nespamfix на GitHub",

@@ -31,6 +31,8 @@ struct SubscriptionUi {
     cancel: Option<Arc<AtomicBool>>,
     manual: bool,
     problem: Option<String>,
+    measured:usize,
+    attempts:usize,
 }
 impl SubscriptionUi {
     fn expanded(&self, g: usize) -> bool {
@@ -193,6 +195,8 @@ impl Ui {
         state.end();
         state.expanded.insert(group, true);
         state.problem = None;
+        state.measured=0;
+        state.attempts=live.len()+rows.len();
         state.waiting.extend(live.iter().chain(&rows).map(|(g, i, _)| (*g, *i)));
         let token = Arc::new(AtomicBool::new(false));
         state.cancel = Some(token.clone());
@@ -243,6 +247,7 @@ impl Ui {
                 None
             }
         };
+        state.measured+=usize::from(result.is_some());
         state.latencies.insert((g, i), result);
         if self.vpn_active && self.account.as_ref().and_then(|a| a.groups().nth(g))
             .and_then(|a| a.sub.profiles.get(i))
@@ -259,11 +264,10 @@ impl Ui {
             return;
         }
         state.end();
-        if let Some(e) = result.err().or_else(|| state.problem.take()) {
-            self.log(e)
-        } else {
-            self.log("Проверка пинга через VPN завершена")
-        }
+        let detail=format!("Пинг VPN · ответили {} из {}",state.measured,state.attempts);
+        if let Some(e)=result.err().or_else(||state.problem.take()){
+            self.log(format!("{detail} · {e}"))
+        }else{self.log(detail)}
     }
     fn manual_refresh(&mut self, group: Option<usize>) {
         let sources = self

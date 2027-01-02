@@ -129,14 +129,17 @@ mod ipc {
             sid.map_err(|_| BAD.into())
         }
     }
-    pub(crate) fn reopen(update: bool) -> Res<()> {
+    pub(crate) fn launcher() -> Res<&'static Path> {
+        Ok(&LAUNCHER.get().ok_or(BAD)?.path)
+    }
+    pub(crate) fn reopen() -> Res<()> {
         let l = LAUNCHER.get().ok_or(BAD)?;
         if crate::tunnel::armed()? {
             return Err("Сначала отключите защиту VPN.".into());
         }
         std::process::Command::new(&l.path)
             .current_dir(l.path.parent().ok_or(BAD)?)
-            .arg(if update { "--update-rust" } else { "--classic" })
+            .arg("--classic")
             .arg("--after-rust")
             .arg(std::process::id().to_string())
             .stdin(std::process::Stdio::null())
@@ -202,10 +205,19 @@ mod ipc {
             return Err(BAD.into());
         }
         let pid = a[6].parse::<u32>().map_err(|_| BAD)?;
-        let parent = parent(pid, Path::new(&a[2]))?;
         let dir = PathBuf::from(&a[3]);
         let owner = dir.parent().ok_or(BAD)?;
         let base = owner.parent().ok_or(BAD)?;
+        let native = a[1]=="--classic-update-v1" && a.len()==8 && a[7]=="--from-rust";
+        let parent = if native {
+            // Bind the child to the exact active Rust image and installation,
+            // not just a process name or a PID supplied on the command line.
+            let marker = object(&owner.join("active.json"))?;
+            let old=marker["ClientId"].as_str().or_else(||marker["Id"].as_str())
+                .filter(|s|hex(s,32)).ok_or(BAD)?;
+            if marker["Id"]!=a[4] {return Err(BAD.into())}
+            parent(pid,&owner.join(old).join("client").join("NespamfixRust.exe"))?
+        } else { parent(pid,Path::new(&a[2]))? };
         let sid = user(parent.as_raw_handle())?;
         if sid != user(unsafe { GetCurrentProcess() })? {
             return Err(BAD.into());
@@ -232,7 +244,7 @@ mod ipc {
             || t["Host"] != a[2]
             || t["Id"] != a[4]
             || t["Nonce"] != a[5]
-            || t["Action"].as_str() != a.get(7).map(String::as_str)
+            || t["Action"].as_str() != a.get(7).filter(|_| !native).map(String::as_str)
             || a[1] != format!("--classic-{}-v1", t["Command"].as_str().ok_or(BAD)?)
             || contract["protocol"] != 1
             || contract["returnToClassic"] != true
@@ -240,7 +252,7 @@ mod ipc {
         {
             return Err(BAD.into());
         }
-        if let Some(action) = a.get(7) {
+        if let Some(action) = a.get(7).filter(|_| !native) {
             if t["Command"] != "run" || !matches!(action.as_str(), "--startup" | "--vpn") {
                 return Err(BAD.into());
             }
@@ -285,6 +297,10 @@ mod ipc {
             return Ok(None);
         }
         let pending = ticket(a, &exe)?;
+        if a.get(7).is_some_and(|s|s=="--from-rust") &&
+            pending.ticket["Version"]!=format!("{}rust",crate::updates::VERSION) {
+            return Err(BAD.into())
+        }
         let dir = &pending.dir;
         let cmd = pending.ticket["Command"].as_str().ok_or(BAD)?;
         let nonce = &a[5];
@@ -382,4 +398,4 @@ mod ipc {
     }
 }
 #[cfg(not(test))]
-pub(crate) use ipc::{commit, enter, launcher_dir, reopen, same_user};
+pub(crate) use ipc::{commit, enter, launcher, launcher_dir, reopen, same_user};

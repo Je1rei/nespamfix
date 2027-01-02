@@ -274,13 +274,13 @@ impl Ui {
                 let _ = feed.send(Event::Vpn(connected, state.ok(), confirmed, text));
             };
             loop {
-                map.set(if let Some(tunnel) = &vpn {
-                    tunnel.map_network()
+                if let Some(tunnel) = &vpn {
+                    map.attach(tunnel.map_network(),tunnel.map_routes());
                 } else if active {
-                    traffic::Network::Unconfirmed
+                    map.attach(traffic::Network::Unconfirmed,session.routes());
                 } else {
-                    traffic::Network::Idle
-                });
+                    map.set(traffic::Network::Idle);
+                }
                 let result = match cmds.recv_timeout(Duration::from_secs(1)) {
                     Ok(Cmd::Vpn(a, plan, include)) => {
                         meter.stop();
@@ -647,7 +647,7 @@ impl Ui {
                         self.scene.flow.external=false;
                         self.scene.flow.step_due=Some(Instant::now()+Duration::from_millis(500));
                         match result{
-                            Ok(Some(child))=>{self.scene.flow.programs.push(child);self.log("Программа из схемы запущена");}
+                            Ok(Some(child))=>{self.scene.flow.programs.push((self.scene.flow.channel,child.0,child.1));self.log("Программа из схемы запущена");}
                             Ok(None)=>self.log("Проводник принял команду запуска"),
                             Err(e)=>self.log(e),
                         }
@@ -730,6 +730,7 @@ impl Ui {
                     self.clock = on.then(Instant::now);
                     self.vpn_message = msg.clone();
                     self.log(msg);
+                    self.component_reply(Channel::Vpn,on && confirmed);
                 }
                 Event::Status((s, nearby), installed) => {
                     self.observe_services(s, nearby);
@@ -777,11 +778,13 @@ impl Ui {
                     {
                         self.scene.open_telegram = true
                     }
+                    let ok=r.is_ok();
                     self.log(match r {
                         Ok(Some(_)) => "Запущена отдельная копия TgWsProxy".into(),
                         Ok(None) => "TgWsProxy остановлен".into(),
                         Err(e) => e,
-                    })
+                    });
+                    self.component_reply(Channel::Telegram,ok);
                 }
                 Event::Connections(v, names) => {
                     self.connections = v;
@@ -812,11 +815,13 @@ impl Ui {
                     self.busy = false;
                     self.port = r.as_ref().ok().copied().flatten();
                     self.clock = self.port.map(|_| Instant::now());
+                    let ok=r.is_ok();
                     self.log(match r {
                         Ok(Some(p)) => format!("SOCKS5 · 127.0.0.1:{p} · Системный VPN выключен"),
                         Ok(None) => "Локальный прокси остановлен".into(),
                         Err(e) => e,
-                    })
+                    });
+                    self.component_reply(Channel::Socks,ok);
                 }
                 Event::Refreshed(result) => self.refresh_result(result),
                 Event::Imported(r) => {
@@ -1083,6 +1088,17 @@ impl Ui {
             self.start_review(None);
             return;
         }
+        self.connect_vpn(true);
+    }
+    // A scenario must never turn off an existing connection or open a
+    // foreground prompt in response to a background process notification.
+    fn connect_vpn(&mut self, interactive: bool) {
+        if self.busy || self.vpn_active || self.recovering { return; }
+        if self.extra.dns.pending || self.extra.scanning {
+            self.log("Сначала завершите проверку сети");
+            return;
+        }
+        if self.scene.subscriptions.cancel.is_some() { self.scene.subscriptions.end() }
         if !self.flag("enableVpn") {
             self.log("Включите VPN в настройках");
             return;
@@ -1092,14 +1108,18 @@ impl Ui {
             return;
         }
         let Some(a) = self.account.as_ref().filter(|a| a.selected < a.sub.profiles.len()).cloned() else {
-            self.show(Side::Vpn);
+            if interactive { self.show(Side::Vpn); }
             return;
         };
-        let Some(plan) = self.ready_plan(true) else {
+        let Some(plan) = self.ready_plan(interactive) else {
             return;
         };
         if !crate::tunnel::admin() {
-            self.note("VPN требует прав администратора. После перезапуска нажмите переключатель VPN ещё раз.");
+            if interactive {
+                self.note("VPN требует прав администратора. После перезапуска нажмите переключатель VPN ещё раз.");
+            } else {
+                self.log("Для подключения VPN нужны права администратора");
+            }
             return;
         }
         let include = self.flag("useRouting");
@@ -1533,11 +1553,11 @@ impl Ui {
         match k {
             "exit" if !self.show_app_offer()=>return self.park_main(w,CloseIntent::Caption,cx),
             "quit-client"|"quit-discard"=>return self.request_quit(k=="quit-discard",cx),
-            "return-classic"|"check-classic" if crate::classic::root().is_some()=>{
+            "return-classic" if crate::classic::root().is_some()=>{
                 if self.may_pass_to_new_client(cx) {
                     if self.read_only_settings || self.close_state().armed {
                         self.log("Проверьте доступ к настройкам и отключите защиту VPN.");
-                    } else if let Err(e)=self.write_settings(&self.conf).and_then(|_|crate::classic::reopen(k=="check-classic")) {
+                    } else if let Err(e)=self.write_settings(&self.conf).and_then(|_|crate::classic::reopen()) {
                         self.log(e)
                     } else {
                         cx.quit()
@@ -1814,7 +1834,7 @@ impl Ui {
                 }
             }
             _ if k.starts_with("rules-")=>self.local_rules(k,clip(cx),cx),
-            "switchvpn"=>self.switch_vpn(),
+            "switchvpn"=>self.component_toggle(Channel::Vpn,false),
             "unlock"=>{ if self.guard==Some(true)&&!self.vpn_active&&!self.busy&&!self.recovering{self.start_review(None)}},
             "elevate"=>{if !self.may_pass_to_new_client(cx){return}
                 if self.tg_owned||self.port.is_some()||self.busy||self.tg_busy||self.vpn_active||self.extra.active.is_some()||self.extra.working{self.log("Остановите тестовые компоненты перед перезапуском");return}
@@ -1831,12 +1851,8 @@ impl Ui {
             }
             "validate"=>self.check_plan(),
             _ if k.starts_with("route:")=>self.edit_plan(&k[6..]),
-            "runtg"=>{if self.tg_busy{return}
-                if self.outside_tg(){self.show(Side::Tool(Tool::Conflicts));return}
-                if !self.flag("enableTgWsProxy")&&!self.tg_owned{self.log("Включите компонент в настройках");return}
-                self.tg_busy=self.commands.send(Cmd::Telegram(!self.tg_owned,self.flag("tgWsProxyCheckUpdates"),self.tg_port(),self.flag("tgNoTls"),self.tg_preset(),crate::tg_profile::bind(&self.conf))).is_ok();
-            }
-            "proxy"=>{if !self.flag("enableVpn")&&self.port.is_none(){self.log("Включите компонент в настройках")}else{self.proxy()}},
+            "runtg"=>self.component_toggle(Channel::Telegram,false),
+            "proxy"=>self.component_toggle(Channel::Socks,false),
             "copyport"=>if let Some(port)=self.port{cx.write_to_clipboard(ClipboardItem::new_string(format!("127.0.0.1:{port}")));self.log("Адрес скопирован")}else{self.log("Локальный прокси выключен")},
             "forget"=>{let rev=self.scene.subscriptions.revision;self.subscription_action(&format!("sub-remove:{rev}:0"),cx)}
             "OpenHostsMods"|"files2"=>{
@@ -2227,7 +2243,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 412".into()),
+                    title: Some("Nespamfix · Rust 413".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),

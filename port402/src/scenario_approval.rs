@@ -1,6 +1,6 @@
 //! User-granted, local-only consent for an exact external startup step.
 //! A settings import is never authority to run an executable or open a URL.
-use super::{Start, program, site};
+use super::{Channel, Start, program, site};
 use crate::{assets, store};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,6 +20,8 @@ pub(crate) struct Approval {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Local {
+    #[serde(skip)]
+    channel: Channel,
     version: u8,
     entries: Vec<Approval>,
 }
@@ -45,7 +47,7 @@ impl Approval {
                     .map_err(|_| CHANGED)?,
             ),
             Start::Site(_) => None,
-            Start::Telegram => return Err(CHANGED.into()),
+            Start::Telegram|Start::Vpn|Start::Zapret => return Err(CHANGED.into()),
         };
         if &Self::prepare(self.step.clone())? != self {
             return Err(CHANGED.into());
@@ -60,34 +62,46 @@ impl Checked {
         result
     }
 }
-fn file() -> Res<PathBuf> {
+fn file(channel: Channel) -> Res<PathBuf> {
     let root = store::root();
     assets::ordinary(&root, true)?;
-    Ok(root.join(format!("scenario-{}.bin", crate::updates::runtime::slot()?)))
+    let slot = crate::updates::runtime::slot()?;
+    Ok(root.join(if channel == Channel::Shared {
+        format!("scenario-{slot}.bin")
+    } else {
+        format!("scenario-{slot}-{}.bin", channel.key())
+    }))
 }
 impl Default for Local {
     fn default() -> Self {
-        Self::read().unwrap_or(Self {
+        Self::for_channel(Channel::Shared)
+    }
+}
+impl Local {
+    pub(crate) fn for_channel(channel: Channel) -> Self {
+        Self::read(channel).unwrap_or(Self {
+            channel,
             version: 1,
             entries: vec![],
         })
     }
 }
 impl Local {
-    fn read() -> Res<Self> {
+    fn read(channel: Channel) -> Res<Self> {
         if crate::updates::isolated_guest() {
             return Err(STORE.into());
         }
-        let path = file()?;
+        let path = file(channel)?;
         assets::ordinary(&path, false)?;
         if fs::metadata(&path).map_err(|_| STORE)?.len() > 128 * 1024 {
             return Err(STORE.into());
         }
         let bytes = store::dpapi(&fs::read(path).map_err(|_| STORE)?, false)?;
-        let value: Self = serde_json::from_slice(&bytes).map_err(|_| STORE)?;
+        let mut value: Self = serde_json::from_slice(&bytes).map_err(|_| STORE)?;
         if value.version != 1 || value.entries.len() > super::MAX {
             return Err(STORE.into());
         }
+        value.channel = channel;
         Ok(value)
     }
     fn write(&mut self, mut entries: Vec<Approval>, steps: &[Start]) -> Res<()> {
@@ -99,11 +113,12 @@ impl Local {
             return Err("Проверочный профиль не открывает внешние программы.".into());
         }
         let next = Self {
+            channel: self.channel,
             version: 1,
             entries,
         };
         let raw = serde_json::to_vec(&next).map_err(|_| STORE)?;
-        store::save(&file()?, &store::dpapi(&raw, true)?)?;
+        store::save(&file(self.channel)?, &store::dpapi(&raw, true)?)?;
         *self = next;
         Ok(())
     }
@@ -117,7 +132,7 @@ impl Local {
         steps: &[Start],
     ) -> Res<()> {
         if !steps.contains(step)
-            || matches!(step, Start::Telegram)
+            || matches!(step, Start::Telegram|Start::Vpn|Start::Zapret)
             || proof.as_ref().is_some_and(|p| &p.step != step)
         {
             return Err(CHANGED.into());
@@ -140,6 +155,7 @@ mod tests {
         let approved = Approval::prepare(step.clone()).unwrap();
         assert!(approved.check().is_ok());
         let permissions = Local {
+            channel: Channel::Shared,
             version: 1,
             entries: vec![approved],
         };

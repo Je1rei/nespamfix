@@ -186,25 +186,12 @@ impl Board<'_, '_, '_> {
         let u = self.ui;
         let cancelling = u.scene.flow.start.is_some();
         let ready = if cancelling { u.can_cancel_home() } else { !u.group_locked() };
-        let caption = if !ready {
-            "Подождите…"
-        } else if cancelling {
-            "Отменить"
-        } else {
-            match u.power_action() {
-                scenario::MainAction::Connect(_) => "Запустить",
-                scenario::MainAction::Stop => "Остановить",
-                scenario::MainAction::Vpn if u.vpn_active => "Отключить VPN",
-                scenario::MainAction::Vpn => "Включить VPN",
-                scenario::MainAction::Settings => "Настроить",
-            }
-        };
-        let run = Face::new(139., 10., 123., 32.);
-        if ready {
-            // Cancel a pending press if the group changes during a refresh.
-            self.actions.subject(("service-run", caption, u.service_ids().zap, u.service_ids().tg));
-            self.outline(139., 10., 123., 32., caption, "service-run");
-            self.actions.clear_subject();
+        let caption=if cancelling {"Отменить"} else {"Сценарии"};
+        let run=Face::new(139.,10.,123.,32.);
+        if ready && !cancelling {
+            self.solid(139.,10.,123.,32.,caption,"scenario");
+        } else if ready {
+            self.outline(139.,10.,123.,32.,caption,"service-run");
         } else {
             self.recess(run.x, run.y, run.w, run.h, run.radius());
             self.button_caption(run, caption.to_owned(), 12.5, TEXT);
@@ -360,13 +347,13 @@ impl Board<'_, '_, '_> {
         }
         for (cy, i, s, detail, k) in [
             (111., "Layers", "Стратегия", u.strategy_name(), "strategies"),
-            (273., "Server", "Сервер", u.raw_server_name(), "vpn"),
+            (273., "", "", u.raw_server_name(), "vpn"),
         ] {
-            self.icon(31., cy - 11., 22., i);
-            self.title(66., cy - 10., 100., s);
             if k == "vpn" {
-                self.server_label(151., cy - 8.5, 146., detail, 12.5, TEXT, false);
+                self.server_label(32., cy - 9., 265., detail, 14., FG, true);
             } else {
+                self.icon(31., cy - 11., 22., i);
+                self.title(66., cy - 10., 100., s);
                 self.right(151., cy - 8.5, 146., detail, 12.5, TEXT, false);
             }
             self.icon(303., cy - 7., 14., "ChevronRight");
@@ -412,7 +399,8 @@ impl Board<'_, '_, '_> {
             1.,
         );
         self.title(66., 350., 245., heading);
-        self.sub(66., 371., 230., updates.summary());
+        let summary=updates.summary();
+        self.sub(66.,371.,230.,if summary==heading { format!("Rust {} · компоненты",updates::VERSION) }else{summary});
         self.hit_row(17., 340., 317., 56., 266., "updates");
         let enabled = !updates.checking && updates.stop.is_none() && updates.switch.is_none();
         let refresh = Face::new(285., 346., 43., 44.);

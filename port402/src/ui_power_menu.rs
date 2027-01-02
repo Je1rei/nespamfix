@@ -1,6 +1,6 @@
 // The service drawer, map shortcuts and tray share one command path.
 const POWER_ROWS: [&str; 8] = [
-    "stop",
+    "launch-group",
     "restart",
     "toggle-z",
     "restart-z",
@@ -22,7 +22,7 @@ impl Ui {
             || self.extra.dns.pending
             || self.scene.core.changing
             || self.scene.servers.trial.cancel.is_some()
-            || f.start.is_some()
+            || f.request.is_some() || f.start.is_some()
             || f.stopping.is_some()
             || !f.steps.is_empty()
             || f.pending.is_some()
@@ -36,7 +36,7 @@ impl Ui {
         let ids = self.service_ids();
         let enabled = self.enabled_services();
         match k {
-            "stop" => tray_layout::targets(false, ids.zap.is_some(), ids.tg).is_some(),
+            "launch-group" => matches!(self.power_action(),scenario::MainAction::Connect(_)),
             "restart" => enabled.any(),
             "toggle-z" => ids.zap.is_some() || enabled.zap,
             "restart-z" => ids.zap.is_some(),
@@ -53,7 +53,8 @@ impl Ui {
             return;
         }
         match k {
-            "restart" | "stop" => {
+            "launch-group" => self.begin_home(false),
+            "restart" => {
                 if self.side == Side::Services {
                     self.go(Page::Home);
                 }
@@ -179,7 +180,7 @@ impl Board<'_, '_, '_> {
         let focused = u.scene.flow.menu_focus.index().map(|i| POWER_ROWS[i]);
         let ids = u.service_ids();
         let rows = [
-            ("stop", "Выключить всё", "Power"),
+            ("launch-group", "Запустить группу", "Power"),
             ("restart", "Перезапустить всё", "RotateCw"),
             (
                 "toggle-z",
@@ -200,7 +201,7 @@ impl Board<'_, '_, '_> {
                 "Send",
             ),
             ("strategies", "Сменить стратегию…", "SlidersHorizontal"),
-            ("scenario", "Настроить запуск…", "Settings"),
+            ("scenario", "Сценарии…", "Settings"),
         ];
         for (i, (key, label, icon)) in rows.into_iter().enumerate() {
             let top = y + 9. + i as f32 * 41. + (i / 2) as f32 * 10.;

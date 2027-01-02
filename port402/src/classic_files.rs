@@ -146,6 +146,7 @@ fn project_prefs(c: &Value, old: &Value, out: &mut Value) -> Res<()> {
             Start::Site(s) => step("postStartActions", 0, s),
             Start::Program(s) => step("postStartActions", 1, s),
             Start::Telegram => step("postStartActions", 2, ""),
+            Start::Vpn|Start::Zapret=>continue,
         });
     }
     for a in &sc.stop {

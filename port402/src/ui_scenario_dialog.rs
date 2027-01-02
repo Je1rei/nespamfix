@@ -4,9 +4,18 @@ impl AuxUi {
         let Some(main) = self.owner.upgrade() else {
             return;
         };
-        let mut plan = main.read(cx).scenario();
+        let channel = Channel::ALL[self.offset.min(4)];
+        let mut plan = channel.plan(&main.read(cx).conf);
         let original = plan.clone();
         match action {
+            _ if action.starts_with("channel-") && self.tab==0 => {
+                if let Ok(index @ 0..=4) = action[8..].parse::<usize>() {
+                    self.offset=index;
+                    self.step_target=None;
+                    cx.notify();
+                }
+                return;
+            }
             "add-0" => self.tab = 1,
             "add-1" => self.tab = 2,
             "add-2" => self.tab = 3,
@@ -28,7 +37,7 @@ impl AuxUi {
                     return;
                 };
                 main.update(cx, |ui, cx| {
-                    if let Err(e) = ui.set_step_consent(&step, None) {
+                    if let Err(e) = ui.set_step_consent(channel,&step, None) {
                         self.status = e
                     }
                     cx.notify()
@@ -53,7 +62,7 @@ impl AuxUi {
                         match proof {
                             Ok(proof) => {
                                 let _ = v.owner.update(cx, |ui, cx| {
-                                    if let Err(e) = ui.set_step_consent(&step, Some(proof)) {
+                                    if let Err(e) = ui.set_step_consent(channel,&step, Some(proof)) {
                                         v.status = e
                                     }
                                     cx.notify()
@@ -85,6 +94,8 @@ impl AuxUi {
                     self.editing = true;
                 }
             },
+            "start-vpn" => {plan.start.push(StartStep::Vpn);self.tab=0}
+            "start-z" => {plan.start.push(StartStep::Zapret);self.tab=0}
             "start-tg" => {
                 plan.start.push(StartStep::Telegram);
                 self.tab = 0
@@ -142,7 +153,7 @@ impl AuxUi {
                                 Err(e) => v.status = e,
                                 Ok(path) => {
                                     let _ = v.owner.update(cx, |ui, cx| {
-                                        let mut settings = ui.scenario();
+                                        let mut settings = channel.plan(&ui.conf);
                                         if close {
                                             settings.stop.push(StopStep::Close(Watch::Path(path)))
                                         } else if watch {
@@ -150,7 +161,7 @@ impl AuxUi {
                                         } else {
                                             settings.start.push(StartStep::Program(path))
                                         }
-                                        if let Err(e) = ui.save_scenario(settings) {
+                                        if let Err(e) = ui.save_scenario(channel,settings) {
                                             v.status = e
                                         }
                                         cx.notify();
@@ -189,7 +200,7 @@ impl AuxUi {
         }
         if plan != original {
             main.update(cx, |ui, cx| {
-                if let Err(e) = ui.save_scenario(plan) {
+                if let Err(e) = ui.save_scenario(channel,plan) {
                     self.status = e
                 }
                 cx.notify()
@@ -200,10 +211,11 @@ impl AuxUi {
 impl Ui {
     fn set_step_consent(
         &mut self,
+        channel: Channel,
         step: &StartStep,
         proof: Option<scenario::approval::Approval>,
     ) -> Result<(), String> {
-        if self.scene.flow.start.is_some()
+        if self.scene.flow.request.is_some() || self.scene.flow.start.is_some()
             || self.scene.flow.stopping.is_some()
             || self.scene.flow.external
             || self.scene.flow.pending.is_some()
@@ -212,10 +224,10 @@ impl Ui {
         {
             return Err("Дождитесь завершения операции".into());
         }
-        let scenario = self.scenario();
-        self.scene.flow.approved.set(step, proof, &scenario.start)
+        let scenario = channel.plan(&self.conf);
+        self.scene.flow.approved.0[channel.index()].set(step, proof, &scenario.start)
     }
-    fn save_scenario(&mut self, plan: Scenario) -> Result<(), String> {
+    fn save_scenario(&mut self, channel: Channel, plan: Scenario) -> Result<(), String> {
         fn valid<T: PartialEq>(steps: &[T]) -> bool {
             steps.len() <= scenario::MAX
                 && steps
@@ -226,14 +238,17 @@ impl Ui {
         if !valid(&plan.start) || !valid(&plan.stop) || !valid(&plan.watch) {
             return Err("Этот шаг уже есть или список заполнен".into());
         }
-        if self.scene.flow.start.is_some()
+        if self.scene.flow.request.is_some() || self.scene.flow.start.is_some()
             || self.scene.flow.stopping.is_some()
             || self.scene.stop_after_disconnect.is_some()
         {
             return Err("Дождитесь завершения операции".into());
         }
         let mut conf = self.conf.clone();
-        conf["buttonScenario"] = json!(plan);
+        if plan.start.iter().any(|a| !channel.accepts_start(a)) || plan.stop.iter().any(|a| !channel.accepts_stop(a)) {
+            return Err("Компонент уже переключён".into());
+        }
+        channel.write(&mut conf,&plan)?;
         if self.read_only_settings
             || self.scene.backups.busy
             || self.scene.updates.stop.is_some()
@@ -241,9 +256,10 @@ impl Ui {
         {
             return Err("Профиль сейчас недоступен для записи".into());
         }
-        self.scene.flow.approved.retain(&plan.start)?;
+        self.scene.flow.approved.0[channel.index()].retain(&plan.start)?;
         self.write_settings(&conf)?;
         self.clear_home_steps();
+        self.scene.flow.triggers.clear();
         self.conf = conf;
         Ok(())
     }
@@ -255,59 +271,30 @@ fn short_program(path: &str) -> String {
         .to_string_lossy()
         .to_string()
 }
-#[derive(Clone)]
-enum Node {
-    Main(bool),
-    Add(usize),
-    Step(usize, usize, String, String, &'static str),
-    Trigger,
-}
 impl Board<'_, '_, '_> {
     fn scenario_dialog(&mut self, d: &AuxUi) {
-        let s = self.ui.scenario();
-        self.strong(25., 15., 200., "Сценарий запуска", 19.6, FG);
-        self.label(
-            224.,
-            22.,
-            440.,
-            "Действия при включении и выключении",
-            12.5,
-            TEXT,
-            false,
-        );
+        let channel=Channel::ALL[d.offset.min(4)];
+        let s=channel.plan(&self.ui.conf);
+        self.strong(24., 14., 190., "Сценарии", 20., FG);
         self.aux_close(678., 18.);
-        self.line(0., 54., 720.);
-        let parent = self.clip_start();
-        let mut y = 20.;
-        for (i, title, help, extra) in [
-            (
-                0,
-                "ПРИ ВКЛЮЧЕНИИ",
-                "Шаги выполняются по порядку. Нажмите на карточку сайта или программы, чтобы разрешить открытие\nбез подтверждения.",
-                true,
-            ),
-            (
-                1,
-                "ПРИ ВЫКЛЮЧЕНИИ",
-                "По умолчанию останавливаются Zapret и TgWsProxy. Выберите шаги, чтобы изменить порядок.",
-                false,
-            ),
-            (
-                2,
-                "ПРИ ЗАПУСКЕ ПРОГРАММ",
-                "Вы запускаете Discord, а Nespamfix сам включает обход, если он ещё выключен. Выберите программы, при\nзапуске которых это нужно.",
-                true,
-            ),
-        ] {
-            self.section(25., y, title);
-            for (n, line) in help.split('\n').enumerate() {
-                self.label(25., y + 20. + 20. * n as f32, 672., line, 12.7, TEXT, false)
-            }
-            y += if extra { 73. } else { 53. };
-            let mut cards = Vec::new();
-            if i < 2 {
-                cards.push(Node::Main(i == 0))
-            }
+        self.segments(24., 56., 672., &Channel::ALL.map(Channel::label), channel.index(), "channel-");
+        let subject=if channel==Channel::Shared { "группы сервисов" } else {channel.label()};
+        if channel==Channel::Vpn {
+            self.label(30., 111., 142., "Выбранный сервер", 13., TEXT,false);
+            self.server_label(179.,110.,505.,self.ui.raw_server_name(),14.,FG,true);
+        } else {
+            let text=if channel==Channel::Shared {"Общий запуск из меню сервисов. Переключатели используют свои сценарии."}
+                else {"Эти действия выполняются только для выбранного компонента."};
+            self.label(30.,111.,650.,text,13.,TEXT,false);
+        }
+        let parent=self.clip_start();
+        let mut y=8.;
+        for (i,(heading,help,glyph)) in [
+            (format!("После включения {subject}"),"Включить другой сервис, открыть сайт или программу".to_owned(),"Power"),
+            (format!("После выключения {subject}"),"Закрыть программу или отключить другой компонент".to_owned(),"Power"),
+            ("При запуске программы".to_owned(),if channel==Channel::Shared {"Автоматически запустить группу".into()} else {format!("Автоматически включить {subject}, когда откроется приложение")},"Workflow"),
+        ].into_iter().enumerate() {
+            let mut cards: Vec<(usize,usize,String,String,&str)>=vec![];
             let len = match i {
                 0 => {
                     for (n, a) in s.start.iter().enumerate() {
@@ -323,18 +310,20 @@ impl Board<'_, '_, '_> {
                                 "Открыть сайт".into(),
                                 "Globe",
                             ),
+                            StartStep::Vpn => ("VPN".into(),"Подключить выбранный сервер".into(),"Shield"),
+                            StartStep::Zapret => ("Zapret".into(),"Включить".into(),"Zap"),
                             StartStep::Telegram => {
                                 ("TgWsProxy".into(), "Запустить".into(), "TelegramLogoIcon")
                             }
                         };
-                        let hint = if matches!(a, StartStep::Telegram) {
+                        let hint = if matches!(a, StartStep::Telegram|StartStep::Vpn|StartStep::Zapret) {
                             hint
-                        } else if self.ui.scene.flow.approved.find(a).is_some() {
+                        } else if self.ui.scene.flow.approved.0[channel.index()].find(a).is_some() {
                             "Открывать сразу".into()
                         } else {
                             "С подтверждением".into()
                         };
-                        cards.push(Node::Step(i, n, name, hint, icon))
+                        cards.push((i, n, name, hint, icon))
                     }
                     s.start.len()
                 }
@@ -359,13 +348,13 @@ impl Board<'_, '_, '_> {
                                 (short_program(p), "Закрыть своё окно", "LayoutGrid")
                             }
                         };
-                        cards.push(Node::Step(i, n, name, hint.into(), icon))
+                        cards.push((i, n, name, hint.into(), icon))
                     }
                     s.stop.len()
                 }
                 _ => {
                     for (n, a) in s.watch.iter().enumerate() {
-                        cards.push(Node::Step(
+                        cards.push((
                             i,
                             n,
                             a.file().trim_end_matches(".exe").to_owned(),
@@ -380,157 +369,36 @@ impl Board<'_, '_, '_> {
                     s.watch.len()
                 }
             };
+            let h = 88. + len as f32 * 46.;
+            self.card(24.,y,672.,h);
+            self.face_glyph(Face::new(39.,y+21.,40.,40.),23.,glyph,if i==0 {GREEN} else {FG},1.);
+            self.strong(88.,y+19.,445.,&heading,16.,FG);
+            self.label(88.,y+45.,457.,help,13.,TEXT,false);
             if len < scenario::MAX {
-                cards.push(Node::Add(i))
+                self.outline(552.,y+25.,123.,34.,"+ Добавить",&format!("add-{i}"));
             }
-            if i == 2 {
-                cards.push(Node::Trigger)
+            for (section,index,name,hint,icon) in cards {
+                let row=y+80.+index as f32*46.;
+                self.line(45.,row,630.);
+                self.icon(50.,row+13.,20.,icon);
+                self.label(88.,row+12.,294.,name,14.,FG,true);
+                let consent=section==0 && !matches!(s.start.get(index),None|Some(StartStep::Telegram|StartStep::Zapret|StartStep::Vpn));
+                self.right(389.,row+13.,if consent{214.}else{239.},hint,13.,TEXT,false);
+                if consent {
+                    self.icon(615.,row+15.,14.,"ChevronRight");
+                    self.hit_round(37.,row+2.,603.,42.,14.,format!("approval-{index}"));
+                }
+                self.icon_action(Face::new(644.,row+6.,34.,34.),16.,"X",format!("remove-{section}-{index}"));
             }
-            for (n, node) in cards.iter().enumerate() {
-                if n > 0 && n % 3 == 0 {
-                    y += 122.
-                }
-                let x = 25. + 192. * (n % 3) as f32;
-                if n % 3 != 0 {
-                    if i == 2 && !matches!(node, Node::Trigger) {
-                        self.center(x - 36., y + 45., 36., "или", 11., GRAY, FontWeight::MEDIUM)
-                    } else {
-                        self.glyph(x - 27., y + 45., 18., "ArrowRight", TEXT, 0.70)
-                    }
-                }
-                self.surface(x, y, 156., 108., 20., CARD, 1., LINE);
-                match node {
-                    Node::Add(kind) => {
-                        self.icon(x + 68., y + 33., 20., "Plus");
-                        self.center(
-                            x + 10.,
-                            y + 59.,
-                            136.,
-                            if *kind == 2 {
-                                "Добавить программу"
-                            } else {
-                                "Добавить шаг"
-                            },
-                            13.,
-                            FG,
-                            FontWeight::SEMIBOLD,
-                        );
-                        self.hit_round(x, y, 156., 108., 20., format!("add-{kind}"))
-                    }
-                    Node::Main(_) | Node::Trigger => {
-                        let off = matches!(node, Node::Main(false));
-                        let trigger = matches!(node, Node::Trigger);
-                        let c = if off { 0xef4444 } else { 0x22c55e };
-                        self.add(
-                            rect(x + 60., y + 13., 36., 36.)
-                                .rounded(px(13.))
-                                .bg(self.ink(c, 0.13)),
-                        );
-                        self.art_at(
-                            x + 68.,
-                            y + 21.,
-                            20.,
-                            20.,
-                            if off { "scenarioOff" } else { "scenarioOn" },
-                            1.,
-                        );
-                        self.center(
-                            x + 3.,
-                            y + 60.,
-                            150.,
-                            if trigger {
-                                "Включится обход"
-                            } else {
-                                "Сервисы"
-                            },
-                            13.2,
-                            FG,
-                            FontWeight::SEMIBOLD,
-                        );
-                        self.center(
-                            x + 4.,
-                            y + 79.,
-                            148.,
-                            if trigger {
-                                "если был выключен"
-                            } else if off {
-                                "выключает"
-                            } else {
-                                "включает обход"
-                            },
-                            12.,
-                            TEXT,
-                            FontWeight::NORMAL,
-                        )
-                    }
-                    Node::Step(section, index, name, hint, icon) => {
-                        self.icon(x + 67., y + 20., 22., icon);
-                        self.center(
-                            x + 8.,
-                            y + 57.,
-                            140.,
-                            name.clone(),
-                            13.,
-                            FG,
-                            FontWeight::SEMIBOLD,
-                        );
-                        self.center(
-                            x + 6.,
-                            y + 78.,
-                            144.,
-                            hint.clone(),
-                            11.5,
-                            TEXT,
-                            FontWeight::NORMAL,
-                        );
-                        if *section == 0
-                            && !matches!(s.start.get(*index), None | Some(StartStep::Telegram))
-                        {
-                            self.hit_round(
-                                x + 2.,
-                                y + 2.,
-                                120.,
-                                104.,
-                                18.,
-                                format!("approval-{index}"),
-                            );
-                        }
-                        self.icon_action(
-                            Face::new(x + 126., y + 3., 26., 28.), 15., "X",
-                            format!("remove-{section}-{index}"),
-                        )
-                    }
-                }
-            }
-            y += 132.;
+            y+=h+14.;
         }
-        self.clip_end(parent, 0., 55., 719., 586., y + 5., "scenario-flow");
-        let count = |n: usize| match n {
-            0 => "без шагов".into(),
-            1 => "1 шаг".into(),
-            2..=4 => format!("{n} шага"),
-            _ => format!("{n} шагов"),
-        };
+        self.clip_end(parent,0.,139.,719.,498.,y,&format!("scenario-{}",channel.key()));
+        self.line(24.,640.,672.);
         let line = if d.status.is_empty() {
-            format!(
-                "Включение: {}  ·  Выключение: {}  ·  Автозапуск: {}",
-                count(s.start.len()),
-                count(s.stop.len()),
-                s.watch.len()
-            )
-        } else {
-            d.status.clone()
-        };
-        self.label(
-            25.,
-            659.,
-            540.,
-            line,
-            12.2,
-            if d.status.is_empty() { TEXT } else { 0xfbbf24 },
-            false,
-        );
-        self.solid(584., 654., 110., 26., "Готово", "close");
+            "Изменения сохраняются автоматически".to_owned()
+        } else { d.status.clone() };
+        self.label(25.,659.,532.,line,12.5,if d.status.is_empty(){TEXT}else{0xfbbf24},false);
+        self.solid(577.,650.,119.,34.,"Готово","close");
         if d.tab == 0 {
             return;
         }
@@ -542,7 +410,7 @@ impl Board<'_, '_, '_> {
             else {
                 return;
             };
-            let enabled = self.ui.scene.flow.approved.find(target).is_some();
+            let enabled = self.ui.scene.flow.approved.0[channel.index()].find(target).is_some();
             let rows = path
                 .chars()
                 .collect::<Vec<_>>()
@@ -615,7 +483,9 @@ impl Board<'_, '_, '_> {
             1 => vec![
                 ("Открыть сайт…", "site"),
                 ("Открыть программу…", "program"),
-                ("Запустить TgWsProxy", "start-tg"),
+                ("Подключить VPN", "start-vpn"),
+                ("Включить Zapret", "start-z"),
+                ("Включить TgWsProxy", "start-tg"),
             ],
             2 => vec![
                 ("Выключить Zapret", "stop-z"),
@@ -633,6 +503,9 @@ impl Board<'_, '_, '_> {
         };
         let mut options = base
             .into_iter()
+            .filter(|(_,key)| !matches!((channel,*key),
+                (Channel::Vpn|Channel::Socks|Channel::Shared,"start-vpn") | (Channel::Zapret|Channel::Shared,"start-z") |
+                (Channel::Vpn,"stop-vpn") | (Channel::Telegram,"start-tg"|"stop-tg") | (Channel::Zapret,"stop-z")))
             .map(|(a, b)| (a.to_string(), b.to_string()))
             .collect::<Vec<_>>();
         if d.tab == 2 {

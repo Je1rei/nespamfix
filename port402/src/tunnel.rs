@@ -1491,6 +1491,10 @@ impl Supervisor {
         }
         plan
     }
+    pub(crate) fn map_routes(&self)->Option<crate::traffic::Routes>{
+        let active=self.active.as_ref()?;
+        Some(active.core.routes()?.vpn(&active.plan,&active.children))
+    }
     pub fn map_network(&self) -> crate::traffic::Network {
         use crate::traffic::Network;
         // Never resolve a profile hostname separately for the map.

@@ -554,6 +554,7 @@ fn preserve(s: &mut Snapshot, current: &Value) -> Res<()> {
         "activeHosts",
         "checkAppUpdates",
         "buttonScenario",
+        "serviceScenarios",
         "watchStrategy",
         "fullModeConfirmed",
     ] {

@@ -18,7 +18,7 @@ impl AuxKind {
             Self::Telegram => (552., 678., "TgWsProxy"),
             Self::Sites => (520., 570., "Проверка сайтов"),
             Self::Game => (552., 616., "Диагностика игр"),
-            Self::Scenario => (720., 700., "Сценарий запуска"),
+            Self::Scenario => (720., 700., "Сценарии"),
             Self::Generation => (552., 412., "Автогенерация 2.0"),
         }
     }

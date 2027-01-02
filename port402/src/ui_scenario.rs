@@ -1,4 +1,4 @@
-use crate::scenario::{self, Scenario, Start as StartStep, Stop as StopStep, Targets, Watch};
+use crate::scenario::{self, Channel, Scenario, Start as StartStep, Stop as StopStep, Targets, Watch};
 use std::collections::VecDeque;
 
 #[derive(Clone)]
@@ -16,6 +16,12 @@ struct Stopping {
     due: Instant,
     custom: bool,
 }
+struct ScenarioApprovals([scenario::approval::Local; 5]);
+impl Default for ScenarioApprovals {
+    fn default() -> Self {
+        Self(Channel::ALL.map(scenario::approval::Local::for_channel))
+    }
+}
 #[derive(Default)]
 struct HomeFlow {
     epoch: u64,
@@ -28,8 +34,12 @@ struct HomeFlow {
     steps: VecDeque<StartStep>,
     step_due: Option<Instant>,
     pending: Option<StartStep>,
-    programs: Vec<(String, std::process::Child)>,
-    approved: scenario::approval::Local,
+    programs: Vec<(Channel,String, std::process::Child)>,
+    approved: ScenarioApprovals,
+    channel: Channel,
+    request: Option<(Channel, bool, bool)>,
+    watched_channels: Vec<Channel>,
+    triggers: VecDeque<Channel>,
     background: bool,
     watched: Vec<Watch>,
     watch_at: Option<Instant>,
@@ -54,7 +64,7 @@ struct HomeStart {
 
 impl Ui {
     fn scenario(&self) -> Scenario {
-        Scenario::load(&self.conf["buttonScenario"])
+        Channel::Shared.plan(&self.conf)
     }
     fn service_ids(&self) -> scenario::InstanceIds {
         scenario::InstanceIds {
@@ -177,6 +187,9 @@ impl Ui {
         }
     }
     fn stop_owned_services(&mut self, intent: StopIntent) {
+        if self.scene.flow.channel!=Channel::Shared && !intent.config.stop.is_empty() {
+            self.record(format!("Сценарий {} · после выключения",self.scene.flow.channel.label()));
+        }
         let selected = intent.ids.group().stop(&intent.config, intent.restart);
         if !intent.ids.still_same(selected, self.service_ids()) {
             self.log("Состав работающих служб изменился. Повторите действие");
@@ -285,7 +298,9 @@ impl Ui {
             }
             StopStep::Program(path) => {
                 let mut asked = false;
-                for (file, child) in &mut self.scene.flow.programs {
+                let channel=self.scene.flow.channel;
+                for (owner,file, child) in &mut self.scene.flow.programs {
+                    if *owner!=channel {continue}
                     if file.eq_ignore_ascii_case(path) && matches!(child.try_wait(), Ok(None)) {
                         ask_child_to_close(child);
                         asked = true;
@@ -297,7 +312,7 @@ impl Ui {
                 self.scene
                     .flow
                     .programs
-                    .retain_mut(|(_, child)| matches!(child.try_wait(), Ok(None)));
+                    .retain_mut(|(_, _, child)| matches!(child.try_wait(), Ok(None)));
             }
             StopStep::Vpn => unreachable!(),
         }
@@ -312,6 +327,8 @@ impl Ui {
             req.cancel.store(true, Ordering::Release)
         }
         flow.steps.clear();
+        flow.channel = Channel::Shared;
+        flow.request = None;
         flow.step_due = None;
         flow.pending = None;
         flow.external = false;
@@ -534,7 +551,7 @@ impl Ui {
             .filter(|s| {
                 !req.automatic
                     || matches!(s, StartStep::Telegram)
-                    || self.scene.flow.approved.find(s).is_some()
+                    || self.scene.flow.approved.0[Channel::Shared.index()].find(s).is_some()
             })
             .collect();
         self.scene.flow.step_due = Some(Instant::now() + Duration::from_millis(800));
@@ -564,16 +581,31 @@ impl Ui {
             s.remind_at = None;
             self.show(Side::Tool(Tool::LongCheck));
         }
-        let watched = if self.conf["buttonScenario"]["watch"]
-            .as_array()
-            .is_some_and(|v| !v.is_empty())
-        {
-            self.scenario().watch
-        } else {
-            Vec::new()
-        };
+        if !self.scene.flow.triggers.is_empty() && !self.group_locked()
+            && self.scene.flow.menu.is_none() && !self.scene.transfer.visible
+            && !self.scene.mod_dialog.visible && !self.refreshing && !self.scene.backups.busy {
+            let channel = self.scene.flow.triggers.pop_front().unwrap();
+            if channel != Channel::Shared {
+                self.component_toggle(channel, true);
+            } else if matches!(self.power_action(),scenario::MainAction::Connect(_) | scenario::MainAction::Vpn)
+                && self.port.is_none() && self.targets().can_trigger(self.guard) {
+                self.begin_home(true);
+            }
+        }
+        let mut watched = Vec::new();
+        let mut channels = Vec::new();
+        for channel in Channel::ALL {
+            if channel.value(&self.conf)["watch"].as_array().is_some_and(|v| !v.is_empty()) {
+                for key in channel.plan(&self.conf).watch {
+                    watched.push(key);
+                    channels.push(channel);
+                }
+            }
+        }
         let flow = &mut self.scene.flow;
-        if flow.watched != watched {
+        if flow.watched != watched || flow.watched_channels != channels {
+            flow.watched_channels = channels;
+            flow.triggers.clear();
             flow.watched = watched.clone();
             flow.watch_at = None;
             flow.edges = Default::default();
@@ -604,7 +636,7 @@ impl Ui {
         {
             return;
         }
-        if !self.owned().any() || self.recovering {
+        if !self.scenario_online() || self.recovering {
             self.clear_home_steps();
             return;
         }
@@ -613,8 +645,19 @@ impl Ui {
         };
         self.scene.flow.step_due = Some(Instant::now() + Duration::from_millis(500));
         match &step {
+            StartStep::Vpn => {
+                if !self.vpn_active && self.guard==Some(false) && self.port.is_none() {
+                    self.connect_vpn(false);
+                }
+            }
+            StartStep::Zapret => {
+                if self.extra.active.is_none() && !self.outside_z() && self.flag("enableZapret")
+                    && crate::tunnel::admin() {
+                    self.zap_job(ZJob::Apply(Choice::from(&self.conf)));
+                }
+            }
             StartStep::Telegram => {
-                if !self.tg_owned && !self.status.2 {
+                if !self.tg_owned && !self.status.2 && self.flag("enableTgWsProxy") {
                     self.scene.flow.step_due = Some(Instant::now() + Duration::from_millis(2000));
                     self.tg_busy = self
                         .commands
@@ -630,7 +673,7 @@ impl Ui {
                 }
             }
             StartStep::Site(_) | StartStep::Program(_) => {
-                if let Some(proof) = self.scene.flow.approved.find(&step).cloned() {
+                if let Some(proof) = self.scene.flow.approved.0[self.scene.flow.channel.index()].find(&step).cloned() {
                     let tx = self.tx.clone();
                     self.scene.flow.external = true;
                     let epoch = self.scene.flow.epoch;
@@ -654,9 +697,9 @@ impl Ui {
         }
         self.scene.flow.external = false;
         if self.recovering
-            || !self.owned().any()
-            || !self.scenario().start.contains(&step)
-            || self.scene.flow.approved.find(&step).is_none()
+            || !self.scenario_online()
+            || !self.active_plan().start.contains(&step)
+            || self.scene.flow.approved.0[self.scene.flow.channel.index()].find(&step).is_none()
         {
             self.clear_home_steps();
             return;
@@ -664,9 +707,9 @@ impl Ui {
         let guard = match verified {
             Ok(guard) => guard,
             Err(e) => {
-                let mut steps = self.scenario().start;
+                let mut steps = self.active_plan().start;
                 steps.retain(|v| v != &step);
-                if let Err(why) = self.scene.flow.approved.retain(&steps) {
+                if let Err(why) = self.scene.flow.approved.0[self.scene.flow.channel.index()].retain(&steps) {
                     self.log(why)
                 }
                 self.log(e);
@@ -694,7 +737,7 @@ impl Ui {
         let msg = match &step {
             StartStep::Site(s) => format!("Открыть сайт из сценария запуска?\n\n{s}"),
             StartStep::Program(p) => format!("Запустить программу из сценария запуска?\n\n{p}"),
-            StartStep::Telegram => return,
+            StartStep::Telegram|StartStep::Zapret|StartStep::Vpn => return,
         };
         self.scene.flow.pending = Some(step);
         self.prompt(msg, "run-scenario-step");
@@ -703,7 +746,7 @@ impl Ui {
         let Some(step) = self.scene.flow.pending.take() else {
             return;
         };
-        if !self.owned().any() || self.recovering || !self.scenario().start.contains(&step) {
+        if !self.scenario_online() || self.recovering || !self.active_plan().start.contains(&step) {
             return;
         }
         if updates::isolated_guest() {
@@ -731,7 +774,7 @@ impl Ui {
             StartStep::Program(s) => {
                 let result = spawn_step(&s);
                 match result {
-                    Ok(child) => self.scene.flow.programs.push((s, child)),
+                    Ok(child) => self.scene.flow.programs.push((self.scene.flow.channel,s, child)),
                     Err(e) => self.log(e),
                 }
             }
@@ -772,7 +815,7 @@ impl Ui {
         };
         if !accepted
             || !self
-                .scenario()
+                .active_plan()
                 .stop
                 .contains(&StopStep::Close(which.clone()))
         {
@@ -792,24 +835,112 @@ impl Ui {
     fn watched_apps(&mut self, keys: Vec<Watch>, seen: Option<Vec<bool>>) {
         let flow = &mut self.scene.flow;
         flow.watching = false;
-        if flow.watched != keys || !flow.edges.update(seen) {
+        if flow.watched != keys { return; }
+        for i in flow.edges.rising(seen) {
+            if let Some(&ch) = flow.watched_channels.get(i) {
+                if !flow.triggers.contains(&ch) { flow.triggers.push_back(ch); }
+            }
+        }
+    }
+    fn active_plan(&self) -> Scenario {
+        self.scene.flow.channel.plan(&self.conf)
+    }
+    fn scenario_online(&self) -> bool {
+        self.component_active(self.scene.flow.channel)
+    }
+    fn component_active(&self, ch: Channel) -> bool {
+        match ch {
+            Channel::Shared => self.owned().any(),
+            Channel::Vpn => self.vpn_active && !self.recovering,
+            Channel::Socks => self.port.is_some(),
+            Channel::Telegram => self.tg_owned,
+            Channel::Zapret => self.extra.active.is_some(),
+        }
+    }
+    fn component_toggle(&mut self, ch: Channel, automatic: bool) {
+        let on = !self.component_active(ch);
+        if self.scene.flow.start.is_some() || self.scene.flow.stopping.is_some()
+            || self.scene.flow.request.is_some() || self.scene.flow.external
+            || self.scene.stop_after_disconnect.is_some() || self.recovering {
+            if !automatic { self.log("Дождитесь завершения текущего действия"); }
             return;
         }
-        if !self.group_locked()
-            && self.scene.flow.menu.is_none()
-            && !self.scene.transfer.visible
-            && !self.scene.mod_dialog.visible
-            && self.scenario().watch == keys
-            && matches!(
-                self.power_action(),
-                scenario::MainAction::Connect(_) | scenario::MainAction::Vpn
-            )
-            && self.port.is_none()
-            && self.targets().can_trigger(self.guard)
-            && !self.refreshing
-        {
-            self.begin_home(true)
+        if automatic && (!on || self.guard != Some(false)
+            || (matches!(ch, Channel::Vpn | Channel::Zapret) && !crate::tunnel::admin())) {
+            return;
         }
+        let mut plan = ch.plan(&self.conf);
+        plan.stop.retain(|step|ch.accepts_stop(step));
+        let configured = if on { !plan.start.is_empty() } else { !plan.stop.is_empty() };
+        if configured || (!on && self.scene.flow.channel == ch) {
+            self.clear_home_steps();
+        }
+        let sent = match ch {
+            Channel::Shared => return,
+            Channel::Vpn | Channel::Socks if self.busy => return,
+            Channel::Vpn if !on => {
+                if configured {
+                    self.start_component_stop(ch,plan);
+                } else { self.switch_vpn() }
+                return;
+            }
+            Channel::Vpn => { self.connect_vpn(!automatic); self.busy }
+            Channel::Socks => {
+                if on && !self.flag("enableVpn") { self.log("Включите VPN в настройках"); return; }
+                self.proxy();
+                self.busy
+            }
+            Channel::Telegram => {
+                if self.tg_busy {return}
+                if self.outside_tg(){
+                    if !automatic {self.show(Side::Tool(Tool::Conflicts))}
+                    return;
+                }
+                if on && !self.flag("enableTgWsProxy"){self.log("Включите компонент в настройках");return}
+                self.tg_busy=self.commands.send(Cmd::Telegram(on,self.flag("tgWsProxyCheckUpdates"),self.tg_port(),self.flag("tgNoTls"),self.tg_preset(),crate::tg_profile::bind(&self.conf))).is_ok();
+                self.tg_busy
+            }
+            Channel::Zapret => {
+                if self.extra.working {return}
+                if !on {self.zap_job(ZJob::Stop)}
+                else if self.outside_z() {
+                    if !automatic {self.show(Side::Tool(Tool::Conflicts))}
+                    return;
+                } else if !automatic || self.flag("enableZapret") {
+                    self.zap_job(ZJob::Apply(Choice::from(&self.conf)))
+                }
+                self.extra.working
+            }
+        };
+        if sent && configured {
+            self.scene.flow.request = Some((ch,on,automatic));
+        }
+    }
+    fn start_component_stop(&mut self, ch:Channel, plan:Scenario) {
+        if plan.stop.is_empty() {return}
+        self.scene.flow.channel = ch;
+        let review = self.vpn_active && (ch==Channel::Vpn || plan.stop.contains(&StopStep::Vpn));
+        let intent=StopIntent{ config:plan, ids:self.service_ids(), restart:false, enabled:self.enabled_services() };
+        if review { self.start_review(Some(intent)) } else { self.stop_owned_services(intent) }
+    }
+    fn component_reply(&mut self, ch:Channel, ok:bool) {
+        let Some((source,on,automatic))=self.scene.flow.request else{return};
+        if source!=ch {return}
+        self.scene.flow.request=None;
+        if !ok || self.component_active(ch)!=on {return}
+        let mut plan=ch.plan(&self.conf);
+        if !on {
+            plan.stop.retain(|step|ch.accepts_stop(step));
+            self.start_component_stop(ch,plan);
+            return
+        }
+        let f=&mut self.scene.flow;
+        f.channel=ch;
+        f.background=automatic;
+        f.steps=plan.start.into_iter().filter(|s|ch.accepts_start(s) &&
+            (!automatic || matches!(s,StartStep::Telegram|StartStep::Zapret|StartStep::Vpn) || f.approved.0[ch.index()].find(s).is_some())).collect();
+        f.step_due=Some(Instant::now()+Duration::from_millis(800));
+        if !f.steps.is_empty(){self.record(format!("Сценарий {} · после включения",ch.label()));}
     }
 }
 
