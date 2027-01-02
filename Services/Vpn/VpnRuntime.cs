@@ -585,7 +585,8 @@ internal sealed class VpnRuntime
             {
                 probeTimeout.CancelAfter(TimeSpan.FromSeconds(15));
                 var proxy = LogStartupProbeAsync("SOCKS Xray", VpnProxyProbe.CheckAsync(_probePort, null,
-                    probeTimeout.Token, connection.ObserveServerPeer));
+                    probeTimeout.Token, connection.ObserveServerPeer,
+                    detail => ServiceDebugLog.Write("vpn", $"SOCKS Xray · HTTPS · {detail}")));
                 int dnsFailures = 0;
                 var windows = options.AppMode == VpnAppMode.All ||
                     useApplicationRelay && options.AppMode == VpnAppMode.ExceptSelected
@@ -1104,8 +1105,9 @@ internal sealed class VpnRuntime
                 timeout.CancelAfter(TimeSpan.FromSeconds(8));
                 if (_connection?.Options.UsesKillSwitch == true)
                     await RunCheckedAsync(Guard, ["status"], "Фильтры киллсвитча недоступны", timeout.Token);
+                var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
                 var proxy = ReadProbeAsync(VpnProxyProbe.CheckAsync(port, null, timeout.Token,
-                    _connection?.ObserveServerPeer), token);
+                    _connection?.ObserveServerPeer, failures.Enqueue), token);
                 var windows = checkWindows ? ReadProbeAsync(VpnProxyProbe.CheckWindowsTrafficAsync(timeout.Token), token) : null;
                 var check = await proxy;
                 bool windowsAnswered = windows is null || await windows is not null;
@@ -1139,6 +1141,8 @@ internal sealed class VpnRuntime
                 else
                 {
                     SetConnectionLatency(-1);
+                    foreach (var detail in failures)
+                        ServiceDebugLog.Write("vpn", $"SOCKS Xray · HTTPS · {detail}");
                     ServiceDebugLog.Write("vpn", $"Контрольный HTTPS-запрос не прошёл ({++failedProbes} из {maxFailedProbes}).");
                     if (failedProbes >= maxFailedProbes)
                         throw new IOException("VPN перестал отвечать на контрольные запросы.");
@@ -1540,15 +1544,27 @@ internal sealed class VpnRuntime
             string message = line switch
             {
                 _ when Has("failed to get process") || Has("find local process") => "Xray не определил приложение для маршрутизации.",
-                _ when Has("failed to lookup") || Has("lookup failed") => "Xray не получил ответ DNS.",
+                _ when Has("failed to retrieve response for") && Has("context deadline exceeded") =>
+                    "Xray не дождался ответа DNS по HTTPS (DoH).",
+                _ when Has("failed to retrieve response for") || Has("failed to handle DOH response") =>
+                    "Xray не получил корректный ответ DNS по HTTPS (DoH).",
+                _ when Has("failed to lookup") || Has("lookup failed") || Has("no such host") ||
+                    Has("failed to resolve") || Has("empty response from dns") => "Xray не получил ответ DNS.",
+                _ when Has("failed to set interface") || Has("falied to set interface") || Has("failed to bind") ||
+                    Has("cannot assign requested address") => "Xray не смог привязать исходящее соединение к сетевому интерфейсу.",
+                _ when Has("access permissions") || Has("permission denied") => "Windows запретила Xray открыть сокет.",
+                _ when Has("x509:") || Has("failed to verify certificate") => "Xray не смог проверить сертификат.",
+                _ when Has("reality") && Has("invalid connection") => "Xray отклонил соединение REALITY.",
                 _ when Has("connection reset") || Has("forcibly closed") => "Соединение Xray было сброшено.",
                 _ when Has("connection refused") || Has("actively refused") => "Удалённый узел отклонил соединение Xray.",
                 _ when Has("no route to host") || Has("network is unreachable") || Has("host is unreachable") =>
                     "Для соединения Xray нет доступного маршрута.",
-                _ when Has("failed to set interface") || Has("falied to set interface") =>
-                    "Xray не смог привязать исходящее соединение к сетевому интерфейсу.",
-                _ when Has("tls handshake") => "Не удалось установить TLS-соединение Xray.",
-                _ when Has("i/o timeout") || Has("timed out") => "Истекло время ожидания соединения Xray.",
+                _ when Has("tls handshake") || Has("tls:") => "Не удалось установить TLS-соединение Xray.",
+                _ when Has("i/o timeout") || Has("timed out") || Has("context deadline exceeded") => "Истекло время ожидания соединения Xray.",
+                _ when Has("unexpected eof") => "Соединение Xray закрыто до получения полного ответа.",
+                _ when Has("failed to dial") || Has("failed to find an available destination") =>
+                    "Xray не смог установить исходящее соединение.",
+                _ when Has("failed to process outbound") => "Xray не смог обработать исходящее соединение.",
                 _ when Has("[Error]") => "Ошибка Xray во время работы туннеля.",
                 _ => "Предупреждение Xray во время работы туннеля.",
             };

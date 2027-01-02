@@ -2,6 +2,9 @@
 // Only run Xray in configuration test mode. No system adapter or user profile is needed.
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Text.Json.Nodes;
 
@@ -17,6 +20,24 @@ void Check(bool ok, string description)
     if (!ok) throw new InvalidOperationException(description);
     Console.WriteLine($"PASS {++passed} {description}");
 }
+
+var diagnostics = new System.Collections.Concurrent.ConcurrentQueue<string>();
+async Task Probe(bool success)
+{
+    using var client = new HttpClient(new ProbeHandler(success));
+    await (Task)Call("VpnProxyProbe", "CheckSitesAsync", client, CancellationToken.None,
+        null, (Action<string>)diagnostics.Enqueue)!;
+}
+await Probe(true);
+Check(diagnostics.IsEmpty, "successful race does not report cancelled checks");
+await Probe(false);
+Check(diagnostics.Count == 2 && diagnostics.Any(s => s.Contains("Google") && s.Contains("ConnectionReset")) &&
+    diagnostics.Any(s => s.Contains("Cloudflare") && s.Contains("HTTP 403")) &&
+    diagnostics.All(s => !s.Contains("sensitive")), "safe SOCKS error and wrong status per site");
+var revoked = new HttpRequestException(HttpRequestError.SecureConnectionError, "sensitive",
+    new System.ComponentModel.Win32Exception(unchecked((int)0x80092013)));
+Check(Call("VpnProxyProbe", "DescribeFailure", revoked) is string detailText &&
+    detailText.Contains("0x80092013") && !detailText.Contains("sensitive"), "revocation offline diagnostic");
 
 bool Tun(int code, bool retried, string? detail, long ms) =>
     (bool)Call("VpnRuntime", "IsTunSetupFailure", code, retried, detail, ms)!;
@@ -124,6 +145,23 @@ foreach (var (provider, address) in new[] { ("Cloudflare", "1.1.1.1"), ("Google"
     Set("DnsProvider", Enum.Parse(Vpn("VpnDnsProvider"), provider));
     var before = (JsonObject)Call("VpnProfiles", "BuildConfig", options, 12345, true)!;
     var after = (JsonObject)Call("VpnProfiles", "BuildConfig", options, 12345, true, Array.Empty<string>(), null, true)!;
+    var backup = provider == "Google" ? "8.8.4.4" : "1.0.0.1";
+    var bootstrap = before["dns"]!["servers"]!.AsArray();
+    Check(bootstrap.Count == 3 && (string?)bootstrap[2] == "localhost" &&
+        (bool)before["dns"]!["disableFallbackIfMatch"]! &&
+        (string?)bootstrap[0]!["address"] == $"https+local://{address}/dns-query" &&
+        (string?)bootstrap[1]!["address"] == $"https+local://{backup}/dns-query" &&
+        bootstrap.Take(2).All(r => (bool)r!["skipFallback"]! && (string?)r["domains"]![0] == "full:example.org") &&
+        bootstrap.Take(2).Sum(r => (int)r!["timeoutMs"]!) < 6000, provider + " private endpoint DNS retry");
+    var ping = (JsonObject)Call("VpnProxyProbe", "BuildProbeConfig",
+        options.GetType().GetProperty("ActiveServer")!.GetValue(options), 12345, new NetworkCredential("test","test"),
+        Enum.Parse(Vpn("VpnDnsProvider"), provider), "Ethernet0")!;
+    var resolvers = ping["dns"]!["servers"]!.AsArray();
+    Check(resolvers.Count == 2 && resolvers.All(r => (string?)r!["tag"] == "relay-dns") &&
+        (string?)resolvers[1]!["address"] == $"https://{backup}/dns-query" &&
+        (string?)ping["outbounds"]!.AsArray().Last()!["streamSettings"]!["sockopt"]!["interface"] == "Ethernet0",
+        provider + " both probe DNS servers use the selected uplink");
+    Validate(ping, provider + " protected ping");
     Check(JsonNode.DeepEquals(before["inbounds"], after["inbounds"]) &&
           JsonNode.DeepEquals(before["dns"], after["dns"]) &&
           (string?)before["routing"]!["rules"]![1]!["outboundTag"] == "proxy", provider + " preserve TUN, leak filters and bootstrap");
@@ -230,4 +268,16 @@ foreach (bool relay in new[] { true, false })
     rules = Build()["routing"]!["rules"]!.AsArray();
     Check(Tag(2) == "block" && (string?)rules[2]!["domain"]![0] == "domain:local-block.test" &&
         Tag(3) == "proxy" && rules.Count == (relay ? 4 : 5), label + " disabled retains local block and VPN default");
+}
+
+sealed class ProbeHandler(bool success) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        if (success) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+        if (request.RequestUri!.Host == "www.gstatic.com")
+            throw new HttpRequestException(HttpRequestError.ConnectionError, "sensitive",
+                new SocketException((int)SocketError.ConnectionReset));
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+    }
 }

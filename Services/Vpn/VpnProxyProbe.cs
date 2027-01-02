@@ -77,8 +77,10 @@ internal static class VpnProxyProbe
     {
         var proxy = VpnProfiles.ParseServer(link);
         var configuration = BuildConfig(proxy, port, credentials);
+        const string bootstrap = "relay-dns";
         if (guardedDns.HasValue || uplink is not null)
-            VpnProfiles.ConfigureServerDns(configuration, proxy, guardedDns ?? VpnDnsProvider.Cloudflare);
+            VpnProfiles.ConfigureServerDns(configuration, proxy, guardedDns ?? VpnDnsProvider.Cloudflare,
+                uplink is null ? null : bootstrap);
         if (uplink is null) return configuration;
 
         // Bind both the relay connection and its bootstrap DNS. Only numeric DoH endpoints enter the DNS outbound.
@@ -90,19 +92,14 @@ internal static class VpnProxyProbe
         }
         socket["interface"] = uplink;
 
-        if (configuration["dns"] is not JsonObject dns || dns["servers"]?[0] is not JsonObject resolver)
+        if (configuration["dns"] is not JsonObject)
         {
             string relay = proxy["settings"]!["vnext"]![0]!["address"]!.GetValue<string>();
             if (!IPAddress.TryParse(relay.Trim('[', ']'), out _))
                 throw new InvalidDataException("Для этого локального адреса нельзя проверить пинг в обход VPN.");
             return configuration;
         }
-        const string bootstrap = "relay-dns";
         const string direct = "direct-dns";
-        string address = resolver["address"]!.GetValue<string>();
-        resolver["address"] = address.Replace("https+local://", "https://", StringComparison.Ordinal);
-        resolver["tag"] = bootstrap;
-        dns["servers"]!.AsArray().RemoveAt(1);
         configuration["outbounds"]!.AsArray().Add(new JsonObject
         {
             ["tag"] = direct, ["protocol"] = "freedom",
@@ -122,7 +119,7 @@ internal static class VpnProxyProbe
         CheckAsync(port, credentials, token, null);
 
     internal static async Task<Result?> CheckAsync(int port, NetworkCredential? credentials, CancellationToken token,
-        Action? onSuccess)
+        Action? onSuccess, Action<string>? onFailure = null)
     {
         using var http = new HttpClient(new HttpClientHandler
         {
@@ -130,13 +127,29 @@ internal static class VpnProxyProbe
             UseProxy = true,
             AllowAutoRedirect = false,
         }) { Timeout = Timeout.InfiniteTimeSpan };
-        var result = await CheckSitesAsync(http, token).ConfigureAwait(false);
+        var result = await CheckSitesAsync(http, token, onFailure: onFailure).ConfigureAwait(false);
         if (result is not null) onSuccess?.Invoke();
         return result;
     }
 
+    // Exception messages can carry the full URL or a proxy credential.
+    internal static string DescribeFailure(HttpRequestException ex)
+    {
+        string code = ex.HttpRequestError.ToString();
+        for (Exception? cause = ex; cause is not null; cause = cause.InnerException)
+        {
+            if (cause.HResult == unchecked((int)0x80092013))
+                return $"{code} · проверка отзыва сертификата недоступна (0x80092013)";
+            if (cause is SocketException socket)
+                return $"{code} · {socket.SocketErrorCode} ({socket.NativeErrorCode})";
+            if (cause is Win32Exception native)
+                return $"{code} · Windows 0x{native.NativeErrorCode:X8}";
+        }
+        return code;
+    }
+
     internal static async Task<Result?> CheckSitesAsync(HttpClient http, CancellationToken token,
-        Action<string, HttpRequestError>? onRequestError = null)
+        Action<string, HttpRequestError>? onRequestError = null, Action<string>? onFailure = null)
     {
         using var race = CancellationTokenSource.CreateLinkedTokenSource(token);
         Task<Result?> google = TryGetAsync(GoogleCheck, HttpStatusCode.NoContent, "Google", 0);
@@ -157,20 +170,29 @@ internal static class VpnProxyProbe
 
         async Task<Result?> TryGetAsync(Uri address, HttpStatusCode expected, string site, int delay)
         {
+            var elapsed = new Stopwatch();
+            void Failed(string why) => onFailure?.Invoke($"{site} · {why} · {elapsed.ElapsedMilliseconds} мс");
             try
             {
                 await Task.Delay(delay, race.Token).ConfigureAwait(false);
-                var elapsed = Stopwatch.StartNew();
+                elapsed.Start();
                 using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, race.Token).ConfigureAwait(false);
-                return response.StatusCode == expected ? new Result(elapsed.ElapsedMilliseconds, site) : null;
+                if (response.StatusCode == expected) return new Result(elapsed.ElapsedMilliseconds, site);
+                if (!race.IsCancellationRequested) Failed($"HTTP {(int)response.StatusCode}, ожидался {(int)expected}");
+                return null;
             }
             catch (HttpRequestException ex)
             {
-                if (!race.IsCancellationRequested) onRequestError?.Invoke(site, ex.HttpRequestError);
+                if (!race.IsCancellationRequested)
+                {
+                    onRequestError?.Invoke(site, ex.HttpRequestError);
+                    Failed(DescribeFailure(ex));
+                }
                 return null;
             }
             catch (OperationCanceledException)
             {
+                if (token.IsCancellationRequested && elapsed.IsRunning) Failed("ожидание прервано");
                 return null;
             }
         }

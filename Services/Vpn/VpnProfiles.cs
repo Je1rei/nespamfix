@@ -340,14 +340,33 @@ internal static class VpnProfiles
         .Where(name => Regex.IsMatch(name, @"^[\p{L}\p{N} _().+-]{1,120}\.exe$", RegexOptions.IgnoreCase))
         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-    internal static void ConfigureServerDns(JsonObject config, JsonObject proxy, VpnDnsProvider provider)
+    internal static void ConfigureServerDns(JsonObject config, JsonObject proxy, VpnDnsProvider provider,
+        string? bootstrapTag = null)
     {
         string host = proxy["settings"]!["vnext"]![0]!["address"]!.GetValue<string>().TrimEnd('.');
         if (!host.Contains('.') || IPAddress.TryParse(host.Trim('[', ']'), out _) ||
             host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)) return;
 
         // Only resolve the proxy itself directly. Application DNS keeps using the tunnel's rules.
-        string resolver = provider == VpnDnsProvider.Google ? "8.8.8.8" : "1.1.1.1";
+        var (primary, secondary) = provider == VpnDnsProvider.Google
+            ? ("8.8.8.8", "8.8.4.4") : ("1.1.1.1", "1.0.0.1");
+        // Xray tries matching servers in order. Keep both attempts within
+        // the HTTPS probe budget and never fall back to plaintext DNS.
+        JsonObject Resolver(string ip, int timeout)
+        {
+            string scheme = bootstrapTag is null ? "https+local" : "https";
+            var value = new JsonObject
+            {
+                ["address"] = $"{scheme}://{ip}/dns-query",
+                ["domains"] = new JsonArray($"full:{host}"),
+                ["skipFallback"] = true,
+                ["timeoutMs"] = timeout,
+            };
+            if (bootstrapTag is not null) value["tag"] = bootstrapTag;
+            return value;
+        }
+        JsonArray servers = [Resolver(primary, 1850), Resolver(secondary, 3000)];
+        if (bootstrapTag is null) servers.Add("localhost");
         proxy["streamSettings"]!["sockopt"] = new JsonObject
         {
             ["domainStrategy"] = "ForceIP",
@@ -357,12 +376,7 @@ internal static class VpnProfiles
         {
             ["useSystemHosts"] = true,
             ["disableFallbackIfMatch"] = true,
-            ["servers"] = new JsonArray(new JsonObject
-            {
-                ["address"] = $"https+local://{resolver}/dns-query",
-                ["domains"] = new JsonArray($"full:{host}"),
-                ["skipFallback"] = true,
-            }, "localhost"),
+            ["servers"] = servers,
         };
     }
 
