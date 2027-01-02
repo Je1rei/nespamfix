@@ -604,21 +604,13 @@ impl Board<'_, '_, '_> {
                 for (i, p) in profiles {
                     let selected = index == 0 && i == account.selected;
                     let connected = u.connected_vpn().is_some_and(|s| &s.profile == p);
-                    if selected {
-                        self.choice_plate(26., top + 2., 299., 42., 14., true);
-                    }
-                    if connected || selected {
-                        self.panel(
-                            31.,
-                            top + 11.,
-                            3.,
-                            24.,
-                            1.5,
-                            if connected && !u.recovering {
-                                GREEN
-                            } else {
-                                BLUE
-                            },
+                    let row = Face::new(26., top + 2., 299., 42.);
+                    if selected || connected {
+                        // The selection can change while the previous connection is live.
+                        // Keep both outlines visible and tint only the selected row.
+                        self.surface(
+                            row.x, row.y, row.w, row.h, 14., GREEN,
+                            if selected { 0.095 } else { 0. }, GREEN,
                         );
                     }
                     let right = if g.source.is_some() { 317. } else { 290. };
@@ -647,7 +639,7 @@ impl Board<'_, '_, '_> {
                     );
                     self.hit_face(
                         Face::new(28., top, end - 28., 45.),
-                        Face::new(26., top + 2., 299., 42.),
+                        row,
                         14.,
                         hit_key,
                     );
