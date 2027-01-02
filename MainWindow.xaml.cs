@@ -5395,7 +5395,7 @@ public partial class MainWindow : Window
         _settings.ZapretPath       = ZapretBox.Text.Trim();
         _settings.TgWsProxyPath    = TgWsBox.Text.Trim();
         _settings.AutostartTgWsProxy = AutoTgWsCB.IsChecked == true;
-        bool wasAutostart = _settings.AutostartApp || _settings.EnableVpn && _settings.AutostartVpn;
+        bool wasAutostart = WantsAutostart;
         _settings.AutostartApp     = AutoAppCB.IsChecked == true;
         _settings.EnableVpn = UseVpnCB.IsChecked == true;
         _settings.AutostartVpn = AutoVpnCB.IsChecked == true;
@@ -5420,11 +5420,13 @@ public partial class MainWindow : Window
         _settings.ShowAdvancedSettings = AdvancedSettingsCB.IsChecked == true;
         _settings.AlwaysGrayscaleServiceIcons = AlwaysGrayscaleIconsCB.IsChecked == true;
         _settings.QuickDnsInTray = QuickDnsTrayCB.IsChecked == true;
-        SettingsService.Save(_settings);
+        bool saved = SettingsService.Save(_settings);
         LoadDnsServers();
-        bool autostart = _settings.AutostartApp || _settings.EnableVpn && _settings.AutostartVpn;
-        if (wasAutostart != autostart)
-            SetAutostart(autostart);
+        if (wasAutostart != WantsAutostart)
+        {
+            if (saved) UpgradeAutostartTask(fromSettings: true);
+            else ShowNotification("Автозапуск", "Не удалось сохранить настройки. Задание Windows не изменено.", isError: true);
+        }
 
         if (_settings.AutoEacBypass)
             AntiCheatBypassService.StartWatcher(OnAntiCheatDetected);
@@ -5797,6 +5799,10 @@ public partial class MainWindow : Window
                 SetAppBusy(true);
                 try { ShowAppOffer(result, verifyOnOpen: false); }
                 finally { SetAppBusy(false); }
+            }
+            else if (result.Error.Length == 0 && !result.HasUpdate && _settings.AutoUpdates)
+            {
+                await CheckRustInvitationAsync(id);
             }
         }
         catch (Exception ex)
@@ -6689,52 +6695,37 @@ public partial class MainWindow : Window
         return tmpl;
     }
 
-    private bool WantsAutostart => _settings.AutostartApp || _settings.EnableVpn && _settings.AutostartVpn;
+    private bool WantsAutostart => ClassicAutostart.Wanted(_settings);
+    private int _loginRevision;
 
-    private async void UpgradeAutostartTask()
+    private async void UpgradeAutostartTask(bool fromSettings = false)
     {
+        int revision = ++_loginRevision;
+        bool wanted = WantsAutostart;
         try
         {
-            if (!WantsAutostart) return;
-            string? currentPath = Environment.ProcessPath;
-            if (!App.TryReadPackagedVersion(currentPath, out var currentVersion)) return;
-            string? exePath = await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName));
-            if (!WantsAutostart || exePath == "") return;
-            if (!string.Equals(exePath, currentPath, StringComparison.OrdinalIgnoreCase))
+            if (Environment.ProcessPath is not { } path) return;
+            bool verified = await Task.Run(() =>
+                ClassicAutostart.Reconcile(ForkIdentity.AppName, path, ClassicAutostart.Profile));
+            if (revision != _loginRevision || wanted != WantsAutostart || _exitInProgress) return;
+            if (!verified)
             {
-                if (exePath is not null && File.Exists(exePath))
-                {
-                    if (!App.TryReadPackagedVersion(exePath, out var registered) ||
-                        !currentVersion.CanReplaceAutostart(registered, exePath))
-                    {
-                        UiLog($"Автозапуск: сохранена задача для «{exePath}».");
-                        return;
-                    }
-                    UiLog($"Автозапуск: перенос с {registered} на {currentVersion}.");
-                }
-                bool verified = await Task.Run(() =>
-                    CreateAutostartTaskFromXml(ForkIdentity.AppName, currentPath, overwrite: exePath is not null) &&
-                    string.Equals(ReadAutostartTaskCommand(ForkIdentity.AppName), currentPath, StringComparison.OrdinalIgnoreCase));
-                if (!verified)
-                {
-                    UiLog($"Автозапуск: Windows не подтвердила путь «{currentPath}».");
-                    return;
-                }
-                if (!WantsAutostart)
-                {
-                    SetAutostart(false);
-                    return;
-                }
-                UiLog($"Автозапуск: подтверждена версия {currentVersion} из «{currentPath}».");
+                UiLog("Автозапуск: задача или профиль не подтверждены. Чужие записи не изменены.");
+                if (fromSettings)
+                    ShowNotification("Автозапуск", "Windows не подтвердила изменение. Проверьте задание Nespamfix в Планировщике.", isError: true);
+                return;
             }
-            RemoveLegacyAutostart();
-            if (_settings.AutostartTaskVersion == AppVersion.Current) return;
-            _settings.AutostartTaskVersion = AppVersion.Current;
+            if (wanted || fromSettings) RemoveLegacyAutostart();
+            string? version = wanted ? AppVersion.Current : null;
+            if (_settings.AutostartTaskVersion == version) return;
+            _settings.AutostartTaskVersion = version;
             SettingsService.Save(_settings);
         }
         catch (Exception ex)
         {
             UiLog($"Автозапуск: обновление задачи не удалось: {ex.Message}");
+            if (fromSettings && revision == _loginRevision)
+                ShowNotification("Автозапуск", "Не удалось изменить задание Nespamfix в Windows.", isError: true);
         }
     }
 
@@ -6749,160 +6740,6 @@ public partial class MainWindow : Window
         using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", writable: true);
         if (key != null && HasLegacyAutostart(key))
             key.DeleteValue(ForkIdentity.AppName, throwOnMissingValue: false);
-    }
-
-    private static string? ReadAutostartTaskCommand(string taskName)
-    {
-        try
-        {
-            using var proc = Process.Start(new ProcessStartInfo("schtasks.exe", $"/query /tn \"{taskName}\" /xml")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true
-            });
-            if (proc is null) return null;
-            string output = proc.StandardOutput.ReadToEnd();
-            if (!proc.WaitForExit(15000) || proc.ExitCode != 0) return null;
-            var root = System.Xml.Linq.XDocument.Parse(output).Root;
-            if (root is null) return "";
-            var ns = root.Name.Namespace;
-            var actions = root.Element(ns + "Actions")?.Elements().ToArray() ?? [];
-            var triggers = root.Element(ns + "Triggers")?.Elements().ToArray() ?? [];
-            var principals = root.Element(ns + "Principals")?.Elements().ToArray() ?? [];
-            if (actions is not [var action] || action.Name != ns + "Exec" ||
-                triggers is not [var trigger] || trigger.Name != ns + "LogonTrigger" ||
-                principals is not [var principal] || !ExternalZapretRepair.IsCurrentUser(principal.Element(ns + "UserId")?.Value) ||
-                trigger.Element(ns + "UserId") is { } user && !ExternalZapretRepair.IsCurrentUser(user.Value) ||
-                action.Element(ns + "Arguments")?.Value.Trim() != "--autostart" ||
-                root.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value == "false" ||
-                trigger.Element(ns + "Enabled")?.Value == "false")
-                return "";
-            var path = action.Element(ns + "Command")?.Value.Trim().Trim('"');
-            return Path.IsPathFullyQualified(path ?? "") && string.Equals(Path.GetFileName(path), "Nespamfix.exe",
-                StringComparison.OrdinalIgnoreCase) ? path : "";
-        }
-        catch (Exception ex)
-        {
-            UiLog($"Автозапуск: задача не прочитана: {ex.Message}");
-            return null;
-        }
-    }
-
-    private static bool CreateAutostartTaskFromXml(string taskName, string? exePath, bool overwrite = true)
-    {
-        if (string.IsNullOrEmpty(exePath)) return false;
-        string xmlPath = Path.Combine(Path.GetTempPath(), $"NetFix_autostart_{Guid.NewGuid():N}.xml");
-        try
-        {
-            string user = System.Security.SecurityElement.Escape(System.Security.Principal.WindowsIdentity.GetCurrent().Name) ?? "";
-            string command = System.Security.SecurityElement.Escape(exePath) ?? "";
-            string xml = $"""
-                <?xml version="1.0" encoding="UTF-16"?>
-                <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-                  <Triggers>
-                    <LogonTrigger>
-                      <Enabled>true</Enabled>
-                      <UserId>{user}</UserId>
-                    </LogonTrigger>
-                  </Triggers>
-                  <Principals>
-                    <Principal id="Author">
-                      <UserId>{user}</UserId>
-                      <LogonType>InteractiveToken</LogonType>
-                      <RunLevel>HighestAvailable</RunLevel>
-                    </Principal>
-                  </Principals>
-                  <Settings>
-                    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-                    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-                    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-                    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-                    <AllowHardTerminate>true</AllowHardTerminate>
-                    <StartWhenAvailable>false</StartWhenAvailable>
-                    <Enabled>true</Enabled>
-                    <Priority>7</Priority>
-                  </Settings>
-                  <Actions Context="Author">
-                    <Exec>
-                      <Command>{command}</Command>
-                      <Arguments>--autostart</Arguments>
-                    </Exec>
-                  </Actions>
-                </Task>
-                """;
-            File.WriteAllText(xmlPath, xml, System.Text.Encoding.Unicode);
-            using var proc = Process.Start(new ProcessStartInfo("schtasks.exe",
-                $"/create /tn \"{taskName}\" /xml \"{xmlPath}\"{(overwrite ? " /f" : "")}")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
-            if (proc is null) return false;
-            if (!proc.WaitForExit(15000))
-            {
-                proc.Kill();
-                return false;
-            }
-            UiLog($"Автозапуск: schtasks /xml вернул {proc.ExitCode}");
-            return proc.ExitCode == 0;
-        }
-        catch (Exception ex)
-        {
-            UiLog($"Автозапуск: задача из XML не создана: {ex.Message}");
-            return false;
-        }
-        finally
-        {
-            try { if (File.Exists(xmlPath)) File.Delete(xmlPath); }
-            catch (IOException ex) { UiLog($"Автозапуск: временный файл не удалён: {ex.Message}"); }
-        }
-    }
-
-    private void SetAutostart(bool enable)
-    {
-        try
-        {
-            string taskName = ForkIdentity.AppName;
-            string path = Environment.ProcessPath;
-
-            if (enable)
-            {
-                if (!CreateAutostartTaskFromXml(taskName, path))
-                {
-                    var psi = new ProcessStartInfo("schtasks.exe",
-                        $"/create /tn \"{taskName}\" /tr \"\\\"{path}\\\" --autostart\" /sc onlogon /rl highest /f")
-                    {
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using var proc = Process.Start(psi);
-                    if (proc is not null && !proc.WaitForExit(15000))
-                        proc.Kill();
-                    else if (proc is { ExitCode: not 0 })
-                        AppendLog("Не удалось включить автозапуск Nespamfix с Windows: Планировщик заданий вернул ошибку.", "error");
-                }
-            }
-            else
-            {
-                var psi = new ProcessStartInfo("schtasks.exe",
-                    $"/delete /tn \"{taskName}\" /f")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                using var proc = Process.Start(psi);
-                if (proc is not null && !proc.WaitForExit(15000))
-                    proc.Kill();
-            }
-
-            if (!enable || string.Equals(ReadAutostartTaskCommand(taskName), path, StringComparison.OrdinalIgnoreCase))
-                RemoveLegacyAutostart();
-        }
-        catch (Exception ex)
-        {
-            ShowNotification("Автозапуск", $"Не удалось изменить автозапуск: {ex.Message}", isError: true);
-        }
     }
 
     private static object CreateButtonContentWithIcon(string iconKey, string text, Brush iconBrush)

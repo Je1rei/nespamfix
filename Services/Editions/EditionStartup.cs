@@ -33,6 +33,23 @@ internal static class EditionStartup
         finally { foreach (var p in peers) p.Dispose(); }
     }
 
+    // A verified peer can ask the launcher to wait for its normal exit.
+    // The PID is only a hint. It never authorizes a transfer or a process kill.
+    internal static bool WaitForPeer(string[] args)
+    {
+        if (args is not ["--classic" or "--update-rust", "--after-rust", var value] ||
+            !int.TryParse(value, out var pid) || pid <= 0) return false;
+        var peers = Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(EditionPackage.Executable));
+        try
+        {
+            foreach (var peer in peers)
+                if (peer.Id == pid && !peer.HasExited && !peer.WaitForExit(15000))
+                    throw new System.IO.IOException("Rust ещё завершает работу.");
+        }
+        finally { foreach (var peer in peers) peer.Dispose(); }
+        return true;
+    }
+
     // Runs on the STA before any profile read or network startup.
     internal static bool OpenClassic(EditionBridge bridge, string[] args, bool openVpn)
     {
@@ -41,6 +58,8 @@ internal static class EditionStartup
             System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift));
         try
         {
+            bool fromRust = WaitForPeer(args);
+            if (fromRust) args = [args[0]];
             if (!returning)
             {
                 if (!automatic && args is ["--update-rust"] && !RustRunning())
@@ -71,7 +90,11 @@ internal static class EditionStartup
             }
             if (MessageBox.Show("Перенести текущие настройки из Rust и вернуться к классической версии?",
                 "Nespamfix", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            {
+                if (fromRust)
+                    Task.Run(() => bridge.LaunchAsync(null, CancellationToken.None)).GetAwaiter().GetResult();
                 return false;
+            }
             CheckProtection();
             Task.Run(() => bridge.ReturnAsync(CancellationToken.None)).GetAwaiter().GetResult();
             return true;

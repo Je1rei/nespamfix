@@ -111,6 +111,10 @@ public class AppSettings
     public bool TgWsProxySilentStart { get; set; } = false;
     public bool AutostartApp { get; set; } = false;
     public bool AutoUpdates { get; set; } = true;
+    public string RustInvitationSeen { get; set; } = "";
+    // Keep Rust's visual preferences through subsequent Classic saves.
+    public string? RustGlassBackground { get; set; }
+    public string? RustGlassDensity { get; set; }
     public bool ShowLongCheckDialog { get; set; }
     public bool ShowDnsBrowserHint { get; set; } = true;
     public bool ShowHostsInfoDialog { get; set; } = true;

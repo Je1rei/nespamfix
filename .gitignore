@@ -391,5 +391,6 @@ Assets/Fallback/tgwsproxy-fallback.exe
 !/Tools/VpnStartupChecks/
 !/Tools/SelectedVpnChecks/
 !/Tools/EditionChecks/
+!/Tools/ClassicRoundtrip/
 /Tools/EditionChecks/peer/target/
 /artifacts/

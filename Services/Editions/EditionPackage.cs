@@ -1,5 +1,7 @@
 using System.IO;
 using System.IO.Compression;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -65,6 +67,16 @@ internal sealed record EditionPackage(string Id, string Version, string TreeHash
         var id = Guid.NewGuid().ToString("N");
         string folder = Path.Combine(root, id);
         if (Directory.Exists(folder)) throw new IOException("Каталог перехода занят.");
+        // Unlike a portable executable this session also holds private profile files.
+        // Set the DACL at creation, before writing any user data.
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(true, false);
+        foreach (var sid in new[] { WindowsIdentity.GetCurrent().User!,
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null) })
+            security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        Directory.CreateDirectory(root);
+        new DirectoryInfo(folder).Create(security);
         string client = Directory.CreateDirectory(Path.Combine(folder, "client")).FullName;
         try
         {

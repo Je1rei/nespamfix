@@ -18,6 +18,7 @@ public static class UpdateService
 
     internal sealed record ReleaseCheck(string Version, ReleaseAsset? Asset, string Error)
     {
+        internal bool IsPreview { get; init; }
         internal string Url => Asset?.DownloadUri.AbsoluteUri ?? "";
         internal bool HasUpdate => Asset != null && Error.Length == 0;
         internal bool Matches(string? confirmedUrl) =>
@@ -229,14 +230,14 @@ public static class UpdateService
 
     // Rust is an explicit edition choice. Its number is never compared to
     // Classic's. A portable build without the v1 handoff is not an offer.
-    internal static async Task<ReleaseCheck> CheckRustAsync(CancellationToken token)
+    internal static async Task<ReleaseCheck> CheckRustAsync(CancellationToken token, bool stableOnly = false)
     {
         using var client = CreateClient();
         using var list = await GetReleaseDocumentAsync(client, ReleasesApiUrl + "?per_page=100", token).ConfigureAwait(false);
-        return FindRustRelease(list.RootElement);
+        return FindRustRelease(list.RootElement, stableOnly);
     }
 
-    internal static ReleaseCheck FindRustRelease(JsonElement list)
+    internal static ReleaseCheck FindRustRelease(JsonElement list, bool stableOnly = false)
     {
         if (list.ValueKind != JsonValueKind.Array) throw new InvalidDataException("Нет списка релизов.");
         Version? best = null;
@@ -246,8 +247,9 @@ public static class UpdateService
             if (release.ValueKind != JsonValueKind.Object ||
                 !release.TryGetProperty("draft", out var draft) || draft.ValueKind != JsonValueKind.False ||
                 !release.TryGetProperty("prerelease", out var preview) || preview.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                (stableOnly && preview.GetBoolean()) ||
                 !TryRustTag(ReadString(release, "tag_name"), out var version) ||
-                ReadString(release, "body")?.Contains("<!-- nespamfix:classic-bridge-v1 -->", StringComparison.Ordinal) != true ||
+                ReadString(release, "body")?.Split('\n').Any(line => line.Trim() == "<!-- nespamfix:classic-bridge-v1 -->") != true ||
                 best is not null && version <= best) continue;
             (selected, best) = (release, version);
         }
@@ -255,12 +257,16 @@ public static class UpdateService
         var id = $"{best}rust";
         string name = $"Nespamfix-{id}-win-x64.zip";
         var uri = new Uri($"{ForkIdentity.SourceReleasesUrl}/download/v{id}/{name}");
-        return new(id, ReadAsset(selected, name, uri), "");
+        return new(id, ReadAsset(selected, name, uri), "") { IsPreview = selected.GetProperty("prerelease").GetBoolean() };
     }
+
+    internal static bool ShouldInvite(ReleaseCheck offer, string? seen) =>
+        offer.HasUpdate && !offer.IsPreview && TryRustTag("v" + offer.Version, out var candidate) &&
+        (!TryRustTag("v" + seen, out var previous) || candidate > previous);
 
     internal static bool SameOffer(ReleaseCheck confirmed, ReleaseCheck fresh) =>
         confirmed.Asset is { } a && fresh.Asset is { } b && fresh.Matches(confirmed.Url) &&
-        confirmed.Version == fresh.Version && a.Size == b.Size && CryptographicOperations.FixedTimeEquals(a.Sha256, b.Sha256);
+        confirmed.IsPreview == fresh.IsPreview && confirmed.Version == fresh.Version && a.Size == b.Size && CryptographicOperations.FixedTimeEquals(a.Sha256, b.Sha256);
 
     private static ReleaseAsset ReadVerifiedAsset(JsonElement release, ReleaseVersion version) =>
         ReadAsset(release, ArchiveName(version), ArchiveUri(version));

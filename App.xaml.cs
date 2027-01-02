@@ -69,6 +69,21 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // A stale task can itself be the first launch after switching off login.
+        // Do not open the window, run services or enter WPF shutdown cleanup.
+        if (e.Args is ["--autostart"] && !edition.IsActive &&
+            SettingsService.ReadLoginPreference(ClassicAutostart.Profile) == false)
+        {
+            try
+            {
+                if (Environment.ProcessPath is { } path)
+                    ClassicAutostart.Reconcile(ForkIdentity.AppName, path, ClassicAutostart.Profile);
+            }
+            catch (Exception ex) { ServiceDebugLog.Write("autostart", $"Не удалось проверить задачу ({ex.GetType().Name})."); }
+            _mutex.ReleaseMutex();
+            Environment.Exit(0);
+            return;
+        }
         // Never start the WPF service manager or run its shutdown cleanup while
         // forwarding a launch to Rust. Installer/relay workers were handled above.
         if (edition.IsActive && !e.Args.Any(a => a.StartsWith("--update-cleanup=", StringComparison.Ordinal)) &&

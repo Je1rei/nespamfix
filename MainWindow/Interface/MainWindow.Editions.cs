@@ -29,8 +29,8 @@ public partial class MainWindow
         {
             var result = await UpdateService.CheckRustAsync(CancellationToken.None);
             _rustOffer = result.HasUpdate ? result : null;
-            RustEditionNote.Text = result.HasUpdate ? $"Доступна v{result.Version} · можно вернуться" :
-                "Совместимых сборок пока нет";
+            RustEditionNote.Text = result.HasUpdate ? (result.IsPreview ? $"Тестовая {result.Version}" : $"Доступна {result.Version}") :
+                "Нет подходящей версии";
         }
         catch (Exception ex)
         {
@@ -43,6 +43,7 @@ public partial class MainWindow
             _checkingRust = false;
             RustEditionButton.Content = _rustOffer == null ? "Проверить" : "Перейти";
             RustEditionButton.IsEnabled = true;
+            RenderServicesUpdate();
         }
     }
 
@@ -50,12 +51,79 @@ public partial class MainWindow
     {
         if (_editionTransfer != null) { _editionTransfer.Cancel(); return; }
         if (_exitInProgress || _appUpdateBusy || _checkingRust) return;
-        if (_rustOffer is not { Asset: { } asset } offer) { await RefreshRustEditionAsync(); return; }
-        if (!await ShowConfirmDialogAsync($"Перейти на v{offer.Version}?",
-            "Это тестовая версия. Nespamfix сохранит копию настроек, перенесёт профиль и откроет Rust. " +
-            "Дальше вы будете получать обновления Rust.\n\nВернуться можно в настройках Rust или при запуске Nespamfix с зажатой Shift.",
-            "Перейти", "Остаться")) return;
-        if (_exitInProgress || _appUpdateBusy || _editionTransfer != null) return;
+        if (_rustOffer is not { HasUpdate: true } offer) { await RefreshRustEditionAsync(); return; }
+        ShowRustInvitation(offer, automatic: false);
+    }
+
+    private bool CanInviteToRust(int checkId) =>
+        checkId == _appCheckId && _settings.AutoUpdates && SettingsService.IsOnboarded &&
+        IsLoaded && IsVisible && IsActive && WindowState != WindowState.Minimized &&
+        !_exitInProgress && !_appUpdateBusy && !_checkingRust && _editionTransfer == null &&
+        !_settingsOpen && !_servicesOpen && !_vpnPageOpen && _activeDialogOverlay == null && _configWindow == null &&
+        !_isInstalling && !_backupOperationRunning && !_repairBusy && !IsBypassBusy &&
+        !IsZapretSwitching && !IsTgWsSwitching && _serverCheckCancellation == null &&
+        _experimentalStrategyCancellation == null && !VpnDetails.IsBusy && !VpnDetails.WantsConnection &&
+        !VpnDetails.IsArmed && !VpnDetails.ReviewingDisconnect && !VpnRuntime.HasActiveTun;
+
+    private async Task CheckRustInvitationAsync(int checkId)
+    {
+        if (Environment.GetCommandLineArgs().Any(a => a is "--autostart" or "--classic" or "--vpn") ||
+            System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift)) return;
+        try
+        {
+            // Give the existing startup prompts priority. Never queue a dialog over another task.
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            if (!CanInviteToRust(checkId)) return;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var offer = await UpdateService.CheckRustAsync(timeout.Token, stableOnly: true);
+            if (!CanInviteToRust(checkId) || !UpdateService.ShouldInvite(offer, _settings.RustInvitationSeen)) return;
+            EditionStartup.VerifyOwner();
+            _rustOffer = offer;
+            _nextRustCheck = DateTime.UtcNow.AddMinutes(5);
+            RustEditionButton.Content = "Перейти";
+            RustEditionNote.Text = $"Доступна {offer.Version}";
+            RenderServicesUpdate();
+            ShowRustInvitation(offer, automatic: true);
+        }
+        catch (Exception ex)
+        {
+            ServiceDebugLog.Write("edition", $"Проверка приглашения Rust завершена ({ex.GetType().Name}).");
+        }
+    }
+
+    private void ShowRustInvitation(UpdateService.ReleaseCheck offer, bool automatic)
+    {
+        void Remember()
+        {
+            if (_settings.RustInvitationSeen == offer.Version) return;
+            _settings.RustInvitationSeen = offer.Version;
+            if (!SettingsService.Save(_settings))
+                AppendLog("Не удалось сохранить выбор версии", "warn");
+        }
+
+        ShowDialogCard("Попробуйте Nespamfix на Rust",
+            "Версия на Rust работает в 4–10 раз быстрее." +
+            $"\n\nВерсия {offer.Version}" + (offer.IsPreview ? " · предварительная сборка" : "") +
+            "\n\nNespamfix сохранит копию настроек и перенесёт профиль. Вы сможете вернуться к Classic.",
+            "LucideDownload", DialogTone.Normal, "Перейти на Rust", () =>
+            {
+                Remember();
+                _nextRustCheck = DateTime.UtcNow.AddMinutes(5);
+                if (!_settingsOpen && !_servicesOpen)
+                {
+                    OpenSettings();
+                    SettingsSectionAbout.BringIntoView();
+                }
+                _ = SwitchToRustAsync(offer, automatic);
+            },
+            secondaryText: "Остаться на текущей", onSecondary: Remember,
+            onDismiss: () => { }, width: 478, focusSecondary: true);
+    }
+
+    private async Task SwitchToRustAsync(UpdateService.ReleaseCheck offer, bool automatic)
+    {
+        if (_exitInProgress || _appUpdateBusy || _editionTransfer != null || _checkingRust ||
+            offer.Asset is not { } asset || _rustOffer != offer || (!_settingsOpen && !_servicesOpen)) return;
         using var cancel = _editionTransfer = new CancellationTokenSource();
         var token = cancel.Token;
         bool switching = false;
@@ -66,10 +134,11 @@ public partial class MainWindow
             RustEditionButton.Content = "Отменить";
             RustEditionNote.Text = "Проверяю выбранную версию…";
             EditionStartup.VerifyOwner();
-            var fresh = await UpdateService.CheckRustAsync(token);
+            var fresh = await UpdateService.CheckRustAsync(token, stableOnly: automatic);
             if (!UpdateService.SameOffer(offer, fresh))
             {
                 _rustOffer = null;
+                RenderServicesUpdate();
                 throw new InvalidOperationException("Состав релиза изменился. Проверьте доступную версию ещё раз.");
             }
             var progress = new Progress<int>(p =>

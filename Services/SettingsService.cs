@@ -25,6 +25,27 @@ public static class SettingsService
 
     internal static bool ValidProfile(byte[] data) => JsonSerializer.Deserialize<AppSettings>(data, JsonOpts) is not null;
 
+    // A fallback AppSettings after an I/O or JSON error is not permission to
+    // remove a Windows task. Only trust an explicit choice in a valid profile.
+    internal static bool? ReadLoginPreference(string path)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("autostartApp", out _) ||
+                !root.TryGetProperty("autostartVpn", out _) ||
+                !root.TryGetProperty("enableVpn", out _) ||
+                root.Deserialize<AppSettings>(JsonOpts) is not { } settings) return null;
+            return ClassicAutostart.Wanted(settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     private static void EnsureMigrated()
     {
         if (_migrated) return;

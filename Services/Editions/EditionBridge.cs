@@ -110,7 +110,14 @@ internal sealed class EditionBridge(string root, string host, EditionProfile pro
             package.Id, nonce, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) })
             info.ArgumentList.Add(arg);
         if (action is "--startup" or "--vpn") info.ArgumentList.Add(action);
-        return Process.Start(info) ?? throw new IOException("Не удалось запустить Rust.");
+        // The child checks the OS parent and this per-call binding independently.
+        var ticket = Path.Combine(package.Folder(root), $"request-{nonce}.json");
+        EditionProfile.WriteAtomic(ticket, JsonSerializer.SerializeToUtf8Bytes(new {
+            Host = host, Pid = Environment.ProcessId, Nonce = nonce, Command = command,
+            package.Id, ClientId = package.ClientId ?? package.Id, package.Version, Action = action
+        }));
+        try { return Process.Start(info) ?? throw new IOException("Не удалось запустить Rust."); }
+        catch { File.Delete(ticket); throw; }
     }
 
     private async Task StartAsync(EditionPackage package, string command, string? action, CancellationToken token)
@@ -139,7 +146,15 @@ internal sealed class EditionBridge(string root, string host, EditionProfile pro
         {
             // EOF before COMMIT tells the peer to discard its tentative profile.
             try { child.StandardInput.Close(); } catch (IOException) { }
+            DeleteTicket(package, nonce);
         }
+    }
+
+    private void DeleteTicket(EditionPackage package, string nonce)
+    {
+        try { File.Delete(Path.Combine(package.Folder(root), $"request-{nonce}.json")); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     internal async Task ReturnAsync(CancellationToken token)
@@ -153,8 +168,13 @@ internal sealed class EditionBridge(string root, string host, EditionProfile pro
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
         string result = Path.Combine(folder, $"return-{nonce}.dat");
-        string? reply = await child.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false);
-        await child.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        string? reply;
+        try
+        {
+            reply = await child.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+            await child.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        finally { DeleteTicket(package, nonce); }
         if (child.ExitCode != 0 || !File.Exists(result) || reply != $"EXPORTED {nonce} {Digest(result)}")
             throw new IOException("Rust не подтвердил сохранение изменений. Профиль оставлен без изменений.");
         var patch = EditionProfile.Load(result, nonce);

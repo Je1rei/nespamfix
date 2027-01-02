@@ -197,6 +197,7 @@ public partial class MainWindow
             (_, _, true, _) => ("LucideCircleAlert", "Не удалось проверить", appFailed && _componentCheckFailed ? all : appFailed ? "Nespamfix" : "Компоненты"),
             (_, _, _, true) => ("LucideCircleArrowDown", "Есть обновления", "Проверить ещё раз"),
             _ when _appRelease == null || !_componentsChecked => ("LucideRefreshCw", "Проверить обновления", all),
+            _ when _rustOffer is { HasUpdate: true } => ("LucideCircleCheck", "Classic обновлён", "Rust доступен в «Версии и откат»"),
             _ => ("LucideCircleCheck", "Всё обновлено", "Проверить ещё раз")
         };
 
@@ -208,14 +209,14 @@ public partial class MainWindow
 
     private async void ServicesRecheckBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_servicesChecking || _appUpdateBusy || _exitInProgress) return;
+        if (_servicesChecking || _appUpdateBusy || _exitInProgress || _editionTransfer != null) return;
         _servicesChecking = true;
         RenderServicesUpdate();
         var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
         ServicesRecheckSpin.BeginAnimation(RotateTransform.AngleProperty, spin);
         try
         {
-            await Task.WhenAll(UpdateVersionStatusAsync(), RunAppUpdateAsync(confirmShownVersion: false));
+            await Task.WhenAll(UpdateVersionStatusAsync(), RunAppUpdateAsync(confirmShownVersion: false), RefreshRustEditionAsync());
         }
         finally
         {

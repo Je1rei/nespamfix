@@ -61,7 +61,7 @@ public partial class MainWindow
         Action? onDismiss = null,
         Func<bool>? canClose = null,
         UIElement? wideContent = null,
-        double width = 420)
+        double width = 420, bool focusSecondary = false)
     {
         CloseActiveDialog();
         var accent = DialogToneColor(tone);
@@ -206,7 +206,7 @@ public partial class MainWindow
         MainGrid.Children.Add(overlay);
 
         PlayEnterAnimation(card, 8, 0.2);
-        (tone == DialogTone.Error && secondary is not null ? secondary : primary).Focus();
+        ((focusSecondary || tone == DialogTone.Error) && secondary is not null ? secondary : primary).Focus();
     }
 
     private Border CreateDialogSwitch(string text, bool isChecked, out System.Windows.Controls.CheckBox toggle)

@@ -14,7 +14,7 @@ public partial class MainWindow
     private async Task CheckStaleAutostartAsync()
     {
         if (WantsAutostart) return;
-        var path = await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName));
+        var path = await Task.Run(() => ClassicAutostart.Read(ForkIdentity.AppName));
         using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
         bool legacy = HasLegacyAutostart(key);
         bool differentCopy = !string.IsNullOrEmpty(path) &&
@@ -28,15 +28,9 @@ public partial class MainWindow
         if (!await AskStartupAsync("Отключить старый автозапуск?", reason.Trim() +
             "\n\nАвтозапуск выключен в настройках. Убрать эти записи из автозагрузки Windows?",
             "Отключить", confirm: true) || WantsAutostart) return;
-        if (differentCopy && path == await Task.Run(() => ReadAutostartTaskCommand(ForkIdentity.AppName)) && !WantsAutostart)
-        {
-            using var process = Process.Start(new ProcessStartInfo(
-                System.IO.Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/delete /tn \\Nespamfix /f")
-                { CreateNoWindow = true, UseShellExecute = false });
-            if (process == null) throw new IOException("Не удалось открыть планировщик.");
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0) throw new IOException("Не удалось удалить старую задачу.");
-        }
+        if (differentCopy && !await Task.Run(() => ClassicAutostart.RemoveVerified(
+                ForkIdentity.AppName, path!, ClassicAutostart.Profile)))
+            throw new IOException("Не удалось подтвердить удаление старой задачи.");
         if (legacy && !WantsAutostart) RemoveLegacyAutostart();
     }
 

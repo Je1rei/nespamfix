@@ -170,6 +170,19 @@ static UpdateService.ReleaseCheck Find(params JsonElement[] items) =>
     UpdateService.FindRustRelease(JsonSerializer.SerializeToElement(items));
 var rust404 = Release("1.2.1.404rust");
 var rust405 = Release("1.2.1.405rust", preview: true);
+static UpdateService.ReleaseCheck Automatic(params JsonElement[] items) =>
+    UpdateService.FindRustRelease(JsonSerializer.SerializeToElement(items), stableOnly: true);
+var stable = Automatic(rust404, rust405);
+if (UpdateService.ShouldInvite(Find(rust405), "") ||
+    UpdateService.SameOffer(stable, Find(Release("1.2.1.404rust", preview: true))) ||
+    stable.Version != "1.2.1.404rust" || Automatic(rust405).HasUpdate ||
+    Automatic(Release("1.2.1.407rust", bridge: false)).HasUpdate ||
+    Automatic(Release("1.2.1.407rust", draft: true)).HasUpdate ||
+    !UpdateService.ShouldInvite(stable, "") || UpdateService.ShouldInvite(stable, stable.Version) ||
+    UpdateService.ShouldInvite(stable, "1.2.1.500rust") || !UpdateService.ShouldInvite(stable, "1.2.1.99rust") ||
+    UpdateService.ShouldInvite(Automatic(), ""))
+    throw new Exception("Unexpected automatic Rust invitation");
+Console.WriteLine("PASS stable opt-in invitation, compatibility, dismissal and version ordering");
 if (Find(Release("1.2.1.999"), rust405, rust404, Release("1.2.1.406rust", draft: true),
         Release("1.2.1.407rust", bridge: false)).Version != "1.2.1.405rust" ||
     Find(Release("1.2.1.404"), rust404).Version != "1.2.1.404rust" ||

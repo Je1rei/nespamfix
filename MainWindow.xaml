@@ -4618,7 +4618,7 @@
                                         <Path Data="{StaticResource LucideFlaskConical}" Width="24" Height="24" Stroke="{StaticResource BrushTextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                     </Viewbox>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                                        <TextBlock Text="Тестовая версия Rust" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Nespamfix на Rust" FontFamily="{StaticResource FontText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
                                         <TextBlock x:Name="RustEditionNote" Text="По желанию, с переносом настроек" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                                     </StackPanel>
                                     <Button x:Name="RustEditionButton" Grid.Column="2" Style="{StaticResource OutlinePillButton}" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="RustEdition_Click" Content="Проверить"/>
@@ -4970,7 +4970,7 @@
                                 <Border Background="{StaticResource BrushSurface}" CornerRadius="20" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4">
                                     <StackPanel>
                                         <Button x:Name="ServicesRecheckBtn" Style="{StaticResource ServiceRowButton}" Height="52"
-                                                ToolTip="Проверить обновления Nespamfix, Zapret и TgWsProxy"
+                                                ToolTip="Проверить обновления Classic, Zapret и TgWsProxy и доступность Rust"
                                                 WindowChrome.IsHitTestVisibleInChrome="True" Click="ServicesRecheckBtn_Click">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions>
@@ -5519,7 +5519,7 @@
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0"><Path x:Name="VersionsAppIcon" Data="{StaticResource LucideInfo}" Width="24" Height="24" Stroke="{DynamicResource Nb_FFA1A1AA}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox>
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,8,8,8">
-                                                        <TextBlock Text="Nespamfix" FontFamily="{StaticResource FontText}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                                        <TextBlock Text="Nespamfix Classic" FontFamily="{StaticResource FontText}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
                                                         <Grid Margin="0,3,0,0">
                                                             <Grid.ColumnDefinitions><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                                             <Ellipse Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,6,0,0" Fill="{Binding Foreground, ElementName=VersionsAppNote}"/>
@@ -5531,6 +5531,18 @@
                                                     </Button>
                                                 </Grid>
                                                 <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0,10,0"/>
+                                                <Grid Margin="10,0" MinHeight="62" IsVisibleChanged="RustEdition_VisibilityChanged">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0">
+                                                        <Path Data="{StaticResource LucideFlaskConical}" Width="24" Height="24" Stroke="{StaticResource BrushTextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                    </Viewbox>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,8,8,8">
+                                                        <TextBlock Text="Nespamfix на Rust" FontFamily="{StaticResource FontText}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                                        <TextBlock Text="{Binding Text, ElementName=RustEditionNote}" Margin="0,3,0,0" FontFamily="{StaticResource FontText}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="2" Style="{StaticResource OutlinePillButton}" MinWidth="96" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" Click="RustEdition_Click" Content="{Binding Content, ElementName=RustEditionButton}" IsEnabled="{Binding IsEnabled, ElementName=RustEditionButton}"/>
+                                                </Grid>
+                                                <Border Height="1" Background="{DynamicResource Nb_14FFFFFF}" Margin="10,0"/>
                                                 <StackPanel x:Name="ComponentsContainer"/>
                                             </StackPanel>
                                         </Border>
