@@ -30,7 +30,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 type Res<T> = Result<T, String>;
-pub const VERSION: &str = "1.2.1.413";
+pub const VERSION: &str = "1.2.1.414";
 const APP_REPO: &str = "Je1rei/nespamfix";
 const Z_REPO: &str = "Flowseal/zapret-discord-youtube";
 const TG_REPO: &str = "Flowseal/tg-ws-proxy";
@@ -332,7 +332,7 @@ fn fetch(
         "--max-filesize",
         &limit.to_string(),
         "--user-agent",
-        "Nespamfix-Rust/1.2.1.413",
+        "Nespamfix-Rust/1.2.1.414",
     ]);
     if download {
         cmd.args(["--location", "--max-redirs", "4"]);
@@ -1650,20 +1650,20 @@ mod tests {
         let row=|tag:&str,name:&str|serde_json::json!({"draft":false,"prerelease":true,"tag_name":tag,
             "assets":[{"state":"uploaded","size":345,"name":name,"digest":format!("sha256:{}","ab".repeat(32)),
             "browser_download_url":format!("https://github.com/{APP_REPO}/releases/download/{tag}/{name}")}]});
-        let good=row("v1.2.1.414rust","Nespamfix-1.2.1.414rust-win-x64.zip");
+        let good=row("v1.2.1.415rust","Nespamfix-1.2.1.415rust-win-x64.zip");
         let mut bad=good.clone();
         bad["assets"][0]["browser_download_url"]=serde_json::json!("https://example.invalid/other");
         let mut draft=good.clone(); draft["draft"]=serde_json::json!(true);
         let mut unsigned=good.clone(); unsigned["assets"][0]["digest"]=serde_json::Value::Null;
         let mut stable=row("v1.2.1.999","Nespamfix-1.2.1.999-win-x64.zip");
         stable["prerelease"]=serde_json::json!(false);
-        for b in [bad,draft,unsigned,stable,row("v1.2.1.414rust","Nespamfix-1.2.1.413rust-win-x64.zip")] {
+        for b in [bad,draft,unsigned,stable,row("v1.2.1.415rust","Nespamfix-1.2.1.414rust-win-x64.zip")] {
             assert!(parse_for(APP_REPO,serde_json::json!([b]).to_string().as_bytes(),true).unwrap().is_empty());
         }
         let bytes=serde_json::json!([good]).to_string();
         let list=parse_for(APP_REPO,bytes.as_bytes(),true).unwrap();
         assert_eq!(list.len(),1);
-        assert_eq!(list[0].version,"1.2.1.414");
+        assert_eq!(list[0].version,"1.2.1.415");
         assert!(parse_for(APP_REPO,bytes.as_bytes(),false).unwrap().is_empty());
     }
     #[test]

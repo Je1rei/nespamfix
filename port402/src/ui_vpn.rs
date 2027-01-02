@@ -746,7 +746,7 @@ impl Board<'_, '_, '_> {
                 if opened { "ChevronDown" } else { "ChevronRight" },
                 format!("tree:{name}"),
             );
-            self.icon(42., y + 11., 19., "Box");
+            self.application_icon(42., y + 10., 20., &name);
             self.label(71., y + 10., 281., name.clone(), 13., FG, true);
             let k = format!("route:{name}");
             self.toggle(VPN_SWITCH_X - 23., y + 7., selected, &k);

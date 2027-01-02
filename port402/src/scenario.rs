@@ -34,6 +34,8 @@ pub struct Scenario {
     pub watch: Vec<Watch>,
 }
 pub const MAX: usize = 10;
+#[path = "scenario_apps.rs"]
+pub(crate) mod apps;
 
 /// Shared is the original Classic-compatible plan. The three component
 /// plans never inherit its stop steps or its local application approvals.

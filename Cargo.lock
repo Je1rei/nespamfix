@@ -3098,6 +3098,7 @@ dependencies = [
  "flate2",
  "gpui",
  "gpui_platform",
+ "image",
  "raw-window-handle",
  "roxmltree",
  "serde",

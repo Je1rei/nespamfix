@@ -221,6 +221,16 @@ pub fn run(
     retry: bool,
     notify: impl Fn(Row) + Sync,
 ) {
+    run_with_progress(list,pid,stop,retry,|_,_|{},notify)
+}
+pub fn run_with_progress(
+    list:&[&Target],
+    pid:Option<u32>,
+    stop:&AtomicBool,
+    retry:bool,
+    started:impl Fn(&str,bool)+Sync,
+    notify:impl Fn(Row)+Sync,
+) {
     let index = AtomicUsize::new(0);
     let proxy = pid.and_then(Proxy::capture);
     std::thread::scope(|scope| {
@@ -236,6 +246,7 @@ pub fn run(
             } else {
                 None
             };
+            started(&t.key,false);
             let mut row = measure(t, pid, stop);
             if retry
                 && !row.skipped
@@ -243,6 +254,7 @@ pub fn run(
                 && ((row.ok && t.confirm_success())
                     || (!row.ok && !row.final_response && t.kind != "tgws"))
             {
+                started(&t.key,true);
                 if !row.ok {
                     for _ in 0..7 {
                         if stop.load(Ordering::Acquire) {
@@ -323,7 +335,12 @@ mod tests {
         for quick in [true, false] {
             let list = targets(quick);
             let rows = std::sync::Mutex::new(vec![]);
-            run(&list, None, &AtomicBool::new(false), false, |row| {
+            let progress=std::sync::Mutex::new(std::collections::BTreeMap::new());
+            run_with_progress(&list, None, &AtomicBool::new(false), true, |key,repeat| {
+                let previous=progress.lock().unwrap().insert(key.to_owned(),repeat);
+                assert_eq!(previous,repeat.then_some(false));
+            }, |row| {
+                assert_eq!(progress.lock().unwrap().remove(&row.key),Some(row.first.is_some()));
                 let target = row.target().unwrap();
                 println!(
                     "{} {} | {} | {}",
@@ -336,7 +353,7 @@ mod tests {
                     },
                     target.group,
                     target.title,
-                    row.detail
+                    row.first.as_ref().map_or_else(||row.detail.clone(),|first|format!("{} -> {}",first.detail,row.detail))
                 );
                 rows.lock().unwrap().push(row);
             });
@@ -349,10 +366,14 @@ mod tests {
             assert!(r.valid());
             let (ok, total) = r.counts();
             println!(
-                "mode quick={quick}: {ok}/{total} ({} not measured)",
-                list.len() - total
+                "mode quick={quick}: {ok}/{total}, unstable={}, skipped={}, optional={}",
+                r.unstable(),r.skipped(),r.optional_count()
             );
-            assert!(ok > 0);
+            assert!(progress.into_inner().unwrap().is_empty());
+            assert_eq!(list.len(),total+r.skipped()+r.optional_count());
+            assert!(ok+r.unstable()<=total && ok>0);
+            assert!(r.rows.iter().all(|row| !row.detail.is_empty() && (!row.skipped ||
+                row.target().unwrap().kind=="tgws")));
             v.push(r);
         }
         save_history(&root, &v).unwrap();

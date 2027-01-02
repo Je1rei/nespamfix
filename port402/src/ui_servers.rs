@@ -13,6 +13,7 @@ struct ServerPanel {
     archive: bool,
     selected: Option<usize>,
     expanded: std::collections::BTreeSet<String>,
+    running: std::collections::BTreeMap<String,bool>,
     note: String,
 }
 impl Default for ServerPanel {
@@ -32,6 +33,7 @@ impl Default for ServerPanel {
             archive: false,
             selected: None,
             expanded: Default::default(),
+            running: Default::default(),
             note: if read_error {
                 "Не удалось прочитать историю. Копия сохранена.".into()
             } else {
@@ -101,6 +103,7 @@ impl ServerPanel {
     }
 }
 enum ServerEvent {
+    Started(u64, String, bool),
     Row(u64, servers::Row),
     End(u64, String, Option<servers::Proxy>),
 }
@@ -113,12 +116,18 @@ impl Ui {
     fn server_received(&mut self, ev: ServerEvent) {
         let s = &mut self.scene.servers;
         match ev {
+            ServerEvent::Started(epoch,key,repeat) => {
+                if epoch==s.epoch && s.busy() && !s.stopping() {
+                    s.running.insert(key,repeat);
+                }
+            }
             ServerEvent::Row(epoch, row) => {
                 if epoch == s.epoch
                     && s.busy()
                     && !s.stopping()
                     && let Some(r) = &mut s.current
                 {
+                    s.running.remove(&row.key);
                     r.rows.push(row);
                     if let Some(timer) = &mut s.clock {
                         timer.progress(
@@ -135,6 +144,7 @@ impl Ui {
                 if epoch != s.epoch || !s.busy() {
                     return;
                 }
+                s.running.clear();
                 let seconds = s.clock.take().map_or(0, |t| t.elapsed());
                 let cancelled = s.stopping();
                 s.stop = None;
@@ -156,10 +166,13 @@ impl Ui {
                 s.trial.finished = Some(Instant::now());
                 let (ok, total) = report.counts();
                 let skipped=report.skipped();
+                let unstable=report.unstable();
+                let optional=report.optional_count();
+                let failed=total.saturating_sub(ok+unstable);
                 if let Some(warning) = s.save_result() {
                     s.note = warning.into()
                 }
-                self.log(format!("Связь с серверами · успешно {ok} из {total} · сбоев {} · пропущено {skipped}",total.saturating_sub(ok)));
+                self.log(format!("Связь с серверами · успешно {ok} из {total} · сбоев {failed} · нестабильно {unstable} · пропущено {skipped} · дополнительных {optional}"));
                 if self.side == Side::Tool(Tool::Servers) {
                     self.flash = None
                 }
@@ -292,11 +305,16 @@ impl Ui {
                         };
                         let before = fingerprint();
                         let proxy = pid.and_then(servers::Proxy::capture);
-                        servers::run(
+                        servers::run_with_progress(
                             &servers::targets(quick),
                             proxy.map(|p| p.pid),
                             &token,
                             true,
+                            |key,repeat| {
+                                if !send(ServerEvent::Started(id,key.to_owned(),repeat)) {
+                                    token.store(true,Ordering::Release);
+                                }
+                            },
                             |r| {
                                 if !send(ServerEvent::Row(id, r)) {
                                     token.store(true, Ordering::Release)
@@ -375,7 +393,7 @@ impl Board<'_, '_, '_> {
                     64.,
                     format!("{ok}/{n}"),
                     13.,
-                    if ok == n { GREEN } else { TEXT },
+                    if n>0 && ok == n { GREEN } else { TEXT },
                     true,
                 );
                 self.icon(306., y + 21., 13., "ChevronRight");
@@ -484,7 +502,7 @@ impl Board<'_, '_, '_> {
                 289. * n as f32 / total as f32,
                 4.,
                 2.,
-                if done { GREEN } else { BLUE },
+                if !done { BLUE } else if count==0 || ok<count { 0xeab308 } else { GREEN },
             );
         }
         y += 93.;
@@ -516,6 +534,23 @@ impl Board<'_, '_, '_> {
         }
         if let Some(r) = report {
             if done {
+                let failures=count.saturating_sub(ok+r.unstable());
+                if failures>0 {
+                    self.label(24.,y,304.,format!("Не прошли проверку · {failures}"),13.,0xfbbf24,true);
+                    y+=24.;
+                    for row in r.rows.iter().filter(|v| !v.passed() && !v.skipped && !v.unstable()
+                        && v.target().is_some_and(|t|!t.optional() && t.kind!="speed")).take(3) {
+                        if let Some(t)=row.target() {
+                            self.label(24.,y,302.,format!("{} · {}",t.group,t.title),12.5,FG,true);
+                            self.sub(24.,y+19.,302.,row.detail.clone());
+                            y+=43.;
+                        }
+                    }
+                }
+                if r.optional_count()!=0 {
+                    self.sub(24.,y,302.,format!("Вне общей оценки · {}",r.optional_count()));
+                    y+=24.;
+                }
                 if r.seconds > 0 || !r.strategy.is_empty() {
                     let prefix = if r.seconds > 0 {
                         format!("{} · ", servers::duration(r.seconds))
@@ -562,18 +597,15 @@ impl Board<'_, '_, '_> {
                 .iter()
                 .find(|v| v.target().is_some_and(|t| t.kind == "speed"))
             {
-                self.card(17., y, 317., 56.);
+                let extra=if speed.first.is_some(){22.}else{0.};
+                self.card(17., y, 317., 56.+extra);
                 self.label(31., y + 8., 272., "Загрузка · 256 КБ", 12., TEXT, false);
-                self.label(
-                    31.,
-                    y + 27.,
-                    283.,
-                    speed.detail.clone(),
-                    13.,
-                    if speed.ok { GREEN } else { TEXT },
-                    true,
-                );
-                y += 65.;
+                if let Some(first)=&speed.first {
+                    self.label(31.,y+28.,283.,format!("1 · {}",first.detail),12.5,if first.ok {GREEN}else{TEXT},false);
+                }
+                let detail=if speed.first.is_some(){format!("2 · {}",speed.detail)}else{speed.detail.clone()};
+                self.label(31.,y+28.+extra,283.,detail,12.5,if speed.ok || speed.recovered {GREEN}else{TEXT},true);
+                y += 65.+extra;
             }
         }
         if done && let Some(r) = report {
@@ -684,7 +716,11 @@ impl Board<'_, '_, '_> {
                         }
                         let detail = row.map(|v| v.detail.clone()).unwrap_or_else(|| {
                             if s.busy() {
-                                "Ожидает проверки".into()
+                                match s.running.get(&t.key) {
+                                    Some(true) => "Повторная проверка…",
+                                    Some(false) => "Проверяем…",
+                                    None => "Ожидает проверки",
+                                }.into()
                             } else if t.kind == "tgws" {
                                 "Через локальный TgWsProxy".into()
                             } else {

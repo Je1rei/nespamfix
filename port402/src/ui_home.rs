@@ -276,11 +276,10 @@ impl Board<'_, '_, '_> {
                 false,
             );
         } else {
-            self.icon(left + 1., top + 33., 15., "Shield");
             self.server_label(
-                left + 22.,
+                left,
                 top + 29.,
-                span - 25.,
+                span - 3.,
                 u.raw_server_name(),
                 13.,
                 TEXT,

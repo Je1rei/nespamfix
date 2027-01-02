@@ -5,7 +5,7 @@ use super::Target;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::{
     io::{self, BufRead, BufReader, Read},
-    net::{Ipv4Addr, ToSocketAddrs, UdpSocket},
+    net::{IpAddr, Ipv4Addr, ToSocketAddrs, UdpSocket},
     process::{ChildStdout, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
@@ -55,29 +55,83 @@ fn curl(url: &str, address: Option<Ipv4Addr>) -> Option<Command> {
     curl_for(url, address, false)
 }
 fn curl_for(url: &str, address: Option<Ipv4Addr>, plain_ws: bool) -> Option<Command> {
-    let target = url::Url::parse(url).ok()?;
+    checked_curl(url, address, plain_ws).ok()
+}
+
+// Give curl a bounded, prevalidated list. It can race IPv4 and IPv6 and
+// retry a failed TCP connection under the same deadline, without re-resolving.
+fn pins(addresses: impl IntoIterator<Item = IpAddr>) -> Option<String> {
+    let mut families = [Vec::new(), Vec::new()];
+    let mut first = None;
+    for addr in addresses {
+        let (family, pin) = match addr {
+            IpAddr::V4(ip) if public(ip) => (0, ip.to_string()),
+            IpAddr::V6(ip) => {
+                let [a, b, ..] = ip.segments();
+                // Global unicast only. Exclude special use, transition and documentation ranges.
+                if a & 0xe000 != 0x2000
+                    || a == 0x2002
+                    || a == 0x2001 && (b < 0x200 || b == 0xdb8)
+                    || a == 0x3fff && b < 0x1000
+                {
+                    continue;
+                }
+                (1, format!("[{ip}]"))
+            }
+            _ => continue,
+        };
+        first.get_or_insert(family);
+        if families[family].len() < 4 && !families[family].contains(&pin) {
+            families[family].push(pin);
+        }
+    }
+    let i = first?;
+    let mut list = Vec::new();
+    for index in 0..4 {
+        for family in [i, 1 - i] {
+            if let Some(ip) = families[family].get(index) {
+                list.push(ip.as_str());
+            }
+        }
+    }
+    list.truncate(4);
+    Some(list.join(","))
+}
+fn checked_curl(
+    url: &str,
+    address: Option<Ipv4Addr>,
+    plain_ws: bool,
+) -> Result<Command, &'static str> {
+    const BAD: &str = "Некорректный адрес проверки";
+    let target = url::Url::parse(url).map_err(|_| BAD)?;
     let port = if plain_ws { 80 } else { 443 };
     if target.scheme() != (if plain_ws { "http" } else { "https" })
         || target.port_or_known_default() != Some(port)
         || !target.username().is_empty()
         || target.password().is_some()
     {
-        return None;
+        return Err(BAD);
     }
-    let host = target.host_str()?;
+    let host = target.host_str().ok_or(BAD)?;
     if host.is_empty()
         || host.len() > 253
         || !host
             .bytes()
             .all(|v| v.is_ascii_alphanumeric() || matches!(v, b'-' | b'.'))
     {
-        return None;
+        return Err(BAD);
     }
-    let ip = address.or_else(|| resolve(host))?;
-    if !public(ip) {
-        return None;
+    let ip = match address {
+        Some(ip) => pins([IpAddr::V4(ip)]),
+        None => pins(
+            (host, port)
+                .to_socket_addrs()
+                .map_err(|_| "DNS · адрес не найден")?
+                .map(|s| s.ip()),
+        ),
     }
-    let mut c = crate::dns::system("curl.exe").ok()?;
+    .ok_or("DNS · нет публичного адреса")?;
+    let mut c = crate::dns::system("curl.exe").map_err(|_| "Не найден системный curl")?;
     c.args([
         "-q",
         "--silent",
@@ -102,7 +156,7 @@ fn curl_for(url: &str, address: Option<Ipv4Addr>, plain_ws: bool) -> Option<Comm
         "--url",
         url,
     ]);
-    Some(c)
+    Ok(c)
 }
 fn read_process<R: Send + 'static>(
     cmd: Command,
@@ -113,10 +167,20 @@ fn read_process<R: Send + 'static>(
     with_input(cmd, stop, duration, None, work)
 }
 fn with_input<R: Send + 'static>(
+    cmd: Command,
+    stop: &AtomicBool,
+    duration: u64,
+    input: Option<&[u8]>,
+    work: impl FnOnce(BufReader<ChildStdout>) -> Option<R> + Send + 'static,
+) -> Option<R> {
+    monitored(cmd, stop, duration, input, &mut None, work)
+}
+fn monitored<R: Send + 'static>(
     mut cmd: Command,
     stop: &AtomicBool,
     duration: u64,
     input: Option<&[u8]>,
+    exit: &mut Option<i32>,
     work: impl FnOnce(BufReader<ChildStdout>) -> Option<R> + Send + 'static,
 ) -> Option<R> {
     if stop.load(Ordering::Acquire) {
@@ -128,7 +192,11 @@ fn with_input<R: Send + 'static>(
         }
         cmd.stdin(Stdio::piped());
     }
-    let mut child = cmd.stdout(Stdio::piped()).spawn().ok()?;
+    let mut child = cmd
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|_| *exit = Some(-1))
+        .ok()?;
     if let Some(b) = input {
         use std::io::Write;
         if !child
@@ -150,13 +218,27 @@ fn with_input<R: Send + 'static>(
             std::thread::sleep(Duration::from_millis(12))
         }
         if !thread.is_finished() {
+            *exit = Some(28);
             let _ = child.kill();
         }
         thread.join().ok().flatten()
     });
     // A header or complete WebSocket greeting is sufficient. Do not retain the
     // socket while reading a long/streaming response from a public service.
-    if !matches!(child.try_wait(), Ok(Some(_))) {
+    // At EOF the child may be just about to return its transport code.
+    for _ in 0..5 {
+        if let Ok(Some(status)) = child.try_wait() {
+            if exit.is_none() {
+                *exit = status.code();
+            }
+            break;
+        }
+        if stop.load(Ordering::Acquire) || Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    if exit.is_none() {
         let _ = child.kill();
     }
     let _ = child.wait();
@@ -220,15 +302,24 @@ impl Response {
                         .and_then(|u| u.host_str())
                         .unwrap_or("")
                         .trim_start_matches("www.");
-                    next.scheme() == "https"
+                    let allowed = match t.url.as_str() {
+                        "https://steamcommunity.com/chat/" => {
+                            host == "steamcommunity.com" && next.path().starts_with("/login/")
+                        }
+                        "https://store.steampowered.com/login/" => false,
+                        _ => {
+                            host == base
+                                || host.ends_with(&format!(".{base}"))
+                                || base == "youtu.be"
+                                    && matches!(host, "youtube.com" | "www.youtube.com")
+                                || base == "steamcommunity.com" && host == "store.steampowered.com"
+                        }
+                    };
+                    allowed
+                        && next.scheme() == "https"
                         && next.port().is_none()
                         && next.username().is_empty()
                         && next.password().is_none()
-                        && (host == base
-                            || host.ends_with(&format!(".{base}"))
-                            || base == "youtu.be"
-                                && matches!(host, "youtube.com" | "www.youtube.com")
-                            || base == "steamcommunity.com" && host == "store.steampowered.com")
                 }),
             _ if code != 200 => false,
             "html" => {
@@ -260,7 +351,13 @@ impl Response {
                         .is_none_or(|v| v.parse::<usize>() == Ok(n))
             }
             "png" => n >= 128 && b.starts_with(b"\x89PNG\r\n\x1a\n"),
-            "speed" => n == 262144 && ty != "text/html",
+            "speed" => {
+                n == 262144
+                    && !matches!(ty.as_str(), "text/html" | "application/xhtml+xml")
+                    && self
+                        .header("content-length")
+                        .is_none_or(|v| v.parse::<usize>() == Ok(n))
+            }
             "json" | "gateway" => {
                 let Ok(j) = serde_json::from_slice::<serde_json::Value>(b) else {
                     return false;
@@ -268,7 +365,14 @@ impl Response {
                 if t.kind == "gateway" {
                     j["url"]
                         .as_str()
-                        .is_some_and(|s| s.starts_with("wss://gateway.discord.gg"))
+                        .and_then(|s| url::Url::parse(s).ok())
+                        .is_some_and(|u| {
+                            u.scheme() == "wss"
+                                && u.host_str() == Some("gateway.discord.gg")
+                                && u.username().is_empty()
+                                && u.password().is_none()
+                                && u.port().is_none()
+                        })
                 } else if t.url.contains("api.github.com/") {
                     j["tag_name"].is_string() && j["assets"].is_array()
                 } else if t.url.contains("discordstatus.com/") {
@@ -294,11 +398,15 @@ impl Response {
                 }
             }
             "site" => {
+                let html = String::from_utf8_lossy(b).to_ascii_lowercase();
+                let steam = matches!(
+                    t.url.as_str(),
+                    "https://store.steampowered.com/login/" | "https://steamcommunity.com/chat/"
+                );
                 n >= 64
-                    && ty == "text/html"
-                    && String::from_utf8_lossy(b)
-                        .to_ascii_lowercase()
-                        .contains("<html")
+                    && matches!(ty.as_str(), "text/html" | "application/xhtml+xml")
+                    && html.contains("<html")
+                    && (!steam || n >= 1024 && html.contains("steamstatic.com/"))
             }
             _ => false,
         }
@@ -371,10 +479,48 @@ pub(crate) fn dns_message(
         Some(bytes)
     })
 }
+fn transfer_error(code: Option<i32>) -> (String, bool) {
+    match code {
+        Some(-1) => ("Не удалось запустить curl".into(), true),
+        Some(6) => ("DNS · адрес не найден".into(), true),
+        Some(7) => ("TCP · нет соединения".into(), true),
+        Some(28) => ("HTTPS · время истекло".into(), false),
+        Some(35) => ("TLS · нет соединения".into(), false),
+        Some(51 | 60 | 77) => ("TLS · ошибка сертификата".into(), true),
+        Some(52) => ("HTTPS · пустой ответ".into(), false),
+        Some(56) => ("HTTPS · ошибка приёма".into(), false),
+        Some(63) => ("Превышен размер ответа".into(), true),
+        Some(code) if code > 0 => (format!("HTTPS · код curl {code}"), false),
+        _ => ("Нет заголовков HTTP".into(), false),
+    }
+}
+fn download_issue(resp: &Response, exit: Option<i32>) -> (String, bool) {
+    if matches!(resp.mime().as_str(), "text/html" | "application/xhtml+xml") {
+        return ("HTML вместо файла".into(), true);
+    }
+    let bytes = resp.body.len();
+    let expected = resp
+        .header("content-length")
+        .and_then(|n| n.parse::<usize>().ok());
+    if bytes < 262144 && (expected.is_some_and(|n| n > bytes) || matches!(exit, Some(18 | 28 | 56)))
+    {
+        let reason = if exit == Some(28) {
+            "Тайм-аут"
+        } else {
+            "Обрыв"
+        };
+        return (format!("{reason} · {} из 256 КБ", bytes / 1024), false);
+    }
+    (format!("Другой размер · {bytes} Б"), true)
+}
 pub(super) fn request(t: &Target, stop: &AtomicBool) -> (bool, String, bool) {
+    if stop.load(Ordering::Acquire) {
+        return (false, "Остановлено".into(), true);
+    }
     let now = Instant::now();
-    let Some(mut cmd) = curl(&t.url, None) else {
-        return (false, "Нет публичного адреса".into(),false);
+    let mut cmd = match checked_curl(&t.url, None, false) {
+        Ok(cmd) => cmd,
+        Err(e) => return (false, e.into(), true),
     };
     if t.kind == "range" {
         cmd.args(["--range", "0-65535"]);
@@ -387,19 +533,26 @@ pub(super) fn request(t: &Target, stop: &AtomicBool) -> (bool, String, bool) {
         "html" | "small" | "image" | "api" | "css" | "js" => 2 * 1024 * 1024,
         _ => 131072,
     };
-    let Some(resp) = read_process(cmd, stop, 9, move |mut rd| {
+    let mut exit = None;
+    let Some((resp, body_time)) = monitored(cmd, stop, 9, None, &mut exit, move |mut rd| {
         let mut resp = headers(&mut rd)?;
+        let started = Instant::now();
         rd.take(cap).read_to_end(&mut resp.body).ok()?;
-        Some(resp)
+        Some((resp, started.elapsed()))
     }) else {
-        return (false, "Нет ответа HTTPS".into(),false);
+        let (detail, definitive) = transfer_error(exit);
+        return (false, detail, definitive);
     };
     let ms = now.elapsed().as_millis().max(1);
     let ok = resp.valid(t);
     let detail = if ok && t.kind == "speed" {
-        format!("{:.1} Мбит/с · 256 КБ", 2097.152 / ms as f64)
-    } else if !ok && t.kind == "speed" && resp.code == 200 && resp.body.len() < 262144 {
-        format!("Передача прервалась · {} из 256 КБ", resp.body.len() / 1024)
+        format!(
+            "{:.1} Мбит/с · 256 КБ",
+            2.097152 / body_time.as_secs_f64().max(0.001)
+        )
+    } else if !ok && t.kind == "speed" && resp.code == 200 {
+        let (reason, definitive) = download_issue(&resp, exit);
+        return (false, reason, definitive);
     } else if ok && t.kind == "transport" {
         format!("HTTPS · {ms} мс")
     } else if !ok && resp.code == 200 {
@@ -409,8 +562,8 @@ pub(super) fn request(t: &Target, stop: &AtomicBool) -> (bool, String, bool) {
     };
     // A truncated body, rate limit or server error is not conclusive.
     // The caller records both attempts and marks intermittent results.
-    let transient=matches!(resp.code,408|425|429|500..=599) ||
-        (t.kind=="speed" && resp.code==200 && resp.body.len()<262144);
+    let transient =
+        matches!(resp.code, 408 | 425 | 429 | 500..=599) || matches!(exit, Some(18 | 28 | 56));
     (ok, detail, !ok && !transient)
 }
 pub(super) fn ping(ip: &str, stop: &AtomicBool) -> (bool, String) {
@@ -683,6 +836,74 @@ mod tests {
         assert!(!valid_binding(&q, &b))
     }
     #[test]
+    fn fallback_only_uses_public_addresses() {
+        let list = |v: &[&str]| pins(v.iter().map(|s| s.parse().unwrap()));
+        assert_eq!(
+            list(&[
+                "127.0.0.1",
+                "192.168.1.1",
+                "::1",
+                "fc00::1",
+                "::ffff:8.8.8.8",
+                "2001:db8::1",
+                "fe80::1"
+            ]),
+            None
+        );
+        assert_eq!(
+            list(&[
+                "1.1.1.1",
+                "1.1.1.1",
+                "8.8.8.8",
+                "2606:4700:4700::1111",
+                "9.9.9.9",
+                "8.8.4.4"
+            ])
+            .as_deref(),
+            Some("1.1.1.1,[2606:4700:4700::1111],8.8.8.8,9.9.9.9")
+        );
+        assert!(transfer_error(Some(7)).1);
+        assert!(!transfer_error(Some(28)).1);
+    }
+    #[test]
+    fn detect_wrong_content_and_incomplete_body() {
+        let mut r = Response {
+            code: 200,
+            headers: "Content-Type: text/html\r\n".into(),
+            body: vec![0; 22464],
+        };
+        assert_eq!(
+            download_issue(&r, Some(0)),
+            ("HTML вместо файла".to_string(), true)
+        );
+        r.headers = "Content-Length: 22464\r\n".into();
+        assert!(download_issue(&r, Some(0)).1);
+        r.headers = "Content-Length: 262144\r\n".into();
+        assert_eq!(
+            download_issue(&r, Some(28)),
+            ("Тайм-аут · 21 из 256 КБ".to_string(), false)
+        );
+        let target = super::super::catalog()
+            .iter()
+            .find(|t| t.kind == "gateway")
+            .unwrap();
+        r.body = br#"{"url":"wss://gateway.discord.gg.example"}"#.to_vec();
+        assert!(!r.valid(target));
+        r.body = br#"{"url":"wss://gateway.discord.gg"}"#.to_vec();
+        assert!(r.valid(target));
+        let chat = super::super::find("site:https://steamcommunity.com/chat/").unwrap();
+        r.headers = "Content-Type: text/html\r\n".into();
+        r.body = format!("<html>{}", "x".repeat(1500)).into_bytes();
+        assert!(!r.valid(chat));
+        r.body.extend_from_slice(b"steamstatic.com/");
+        assert!(r.valid(chat));
+        r.code = 302;
+        r.headers = "Location: https://store.steampowered.com/\r\n".into();
+        assert!(!r.valid(chat));
+        r.headers = "Location: /login/home/\r\n".into();
+        assert!(r.valid(chat));
+    }
+    #[test]
     fn require_actual_downloads() {
         let mut r = Response {
             code: 200,
@@ -772,9 +993,12 @@ pub fn measure_site(i: usize, cancel: &AtomicBool) -> Option<(u16, u64)> {
     }
     let host = SITES.get(i)?.1;
     let start = Instant::now();
-    let code = resolve(host).and_then(|addr| dns_service(host, addr, cancel))
+    let code = curl(&format!("https://{host}/"), None)
+        .and_then(|cmd| read_process(cmd, cancel, 9, |mut r| Some(headers(&mut r)?.code)))
         .or_else(|| {
-            if cancel.load(Ordering::Acquire) { return None; }
+            if cancel.load(Ordering::Acquire) {
+                return None;
+            }
             crate::diagnostics::https(host, "/").and_then(|status| u16::try_from(status).ok())
         })?;
     (200..600)

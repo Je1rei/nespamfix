@@ -1,6 +1,8 @@
 use crate::ui_ids as ids;
 #[path = "input.rs"]
 mod input;
+#[path = "app_icons.rs"]
+mod app_icons;
 use crate::{
     atlas,
     backup_panel::BackupPanel,
@@ -50,6 +52,7 @@ struct Section {
 }
 type Checks = Vec<(String, String, bool)>;
 enum Event {
+    AppIcons(app_icons::Batch),
     Extra(ExtraEvent),
     ScenarioPackages(u64,Result<updates::home::Plan,String>),
     ScenarioInstalled(u64,Result<Vec<updates::Release>,String>),
@@ -147,6 +150,7 @@ struct Ui {
     season: bool,
     connections: Vec<(String, usize, usize)>,
     running: Vec<String>,
+    app_icons: app_icons::Cache,
     watching: Arc<std::sync::atomic::AtomicBool>,
     economy: Arc<AtomicBool>,
     art: Art,
@@ -509,6 +513,7 @@ impl Ui {
             economy,
             connections: vec![],
             running: vec![],
+            app_icons: app_icons::Cache::default(),
             art: atlas::art(),
             page: Page::Home,
             side,
@@ -786,7 +791,11 @@ impl Ui {
                     });
                     self.component_reply(Channel::Telegram,ok);
                 }
+                Event::AppIcons(batch) => self.app_icons.insert(batch),
                 Event::Connections(v, names) => {
+                    if self.side == Side::Routing && names!=self.running {
+                        self.app_icons.request(&self.tx,vec![],true);
+                    }
                     self.connections = v;
                     self.running = names;
                     self.refresh_family();
@@ -936,6 +945,9 @@ impl Ui {
             self.scene.flow.stopping=None;
         }
         self.side = s;
+        if s == Side::Routing {
+            self.app_icons.request(&self.tx,Plan::from_settings(&self.conf).protected_paths,true);
+        }
         if s != Side::Routing {
             self.scene.family = Default::default();
         }
@@ -1245,6 +1257,13 @@ impl Board<'_, '_, '_> {
     }
     fn section(&mut self, x: f32, y: f32, s: &str) {
         self.label(x, y, 300., s.to_owned(), 11., TEXT, true)
+    }
+    fn application_icon(&mut self, x:f32,y:f32,size:f32,key:&str) {
+        if let Some(icon)=self.ui.app_icons.get(key) {
+            self.add(img(icon).absolute().left(px(x)).top(px(y)).w(px(size)).h(px(size)).object_fit(ObjectFit::Contain));
+        } else {
+            self.icon(x,y,size,"Box");
+        }
     }
     fn icon(&mut self, x: f32, y: f32, size: f32, name: &str) {
         self.glyph(x, y, size, name, TEXT, 1.)
@@ -2247,7 +2266,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 413".into()),
+                    title: Some("Nespamfix · Rust 414".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),
@@ -2446,6 +2465,7 @@ impl Ui {
                 {
                     plan.protected_paths.push(path.to_owned());
                 }
+                self.app_icons.request(&self.tx,vec![path.to_owned()],false);
                 self.search.clear();
             }
             name if crate::routing::app_name(name) => {
@@ -2664,6 +2684,7 @@ include!("ui_home.rs");
 include!("ui_scenario.rs");
 include!("ui_home_update.rs");
 include!("ui_scenario_dialog.rs");
+include!("ui_scenario_apps.rs");
 include!("ui_generation.rs");
 include!("ui_tools.rs");
 include!("ui_dns.rs");

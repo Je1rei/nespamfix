@@ -247,7 +247,8 @@ impl Board<'_, '_, '_> {
         }
         for n in &f.nodes {
             let x = 47. + (n.depth.min(5) as f32) * 14.;
-            self.label(x, y, 307. - x, n.name.clone(), 12., TEXT, false);
+            self.application_icon(x,y+2.,14.,&n.name);
+            self.label(x+20., y, 287. - x, n.name.clone(), 12., TEXT, false);
             self.right(309., y, 102., format!("PID {}", n.pid), 11.5, TEXT, false);
             y += 23.;
         }

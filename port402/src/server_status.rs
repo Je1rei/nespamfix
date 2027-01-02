@@ -108,7 +108,10 @@ impl Report {
         self.rows.iter().filter(|r| r.skipped).count()
     }
     pub fn unstable(&self) -> usize {
-        self.rows.iter().filter(|r| r.unstable()).count()
+        self.rows.iter().filter(|r| r.unstable() && r.target().is_some_and(|t|!t.optional())).count()
+    }
+    pub fn optional_count(&self) -> usize {
+        self.rows.iter().filter(|r| !r.skipped && r.target().is_some_and(Target::optional)).count()
     }
     pub fn complete_for_comparison(&self) -> bool {
         self.valid() && !self.context.is_empty() && self.skipped() == 0

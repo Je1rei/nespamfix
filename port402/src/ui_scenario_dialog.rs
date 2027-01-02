@@ -130,49 +130,13 @@ impl AuxUi {
                 self.tab = 0;
             }
             "program" | "watch-path" | "close-path" => {
-                let watch = action == "watch-path";
-                let close = action == "close-path";
-                let paths = cx.prompt_for_paths(PathPromptOptions {
-                    files: true,
-                    directories: false,
-                    multiple: false,
-                    prompt: Some("Выбрать приложение".into()),
-                });
-                self.tab = 0;
-                cx.spawn(async move |weak, cx| {
-                    if let Ok(Ok(Some(files))) = paths.await
-                        && let Some(file) = files.first()
-                    {
-                        let path = file.to_string_lossy().to_string();
-                        let resolved = cx
-                            .background_executor()
-                            .spawn(async move { scenario::pick(&path) })
-                            .await;
-                        let _ = weak.update(cx, |v, cx| {
-                            match resolved {
-                                Err(e) => v.status = e,
-                                Ok(path) => {
-                                    let _ = v.owner.update(cx, |ui, cx| {
-                                        let mut settings = channel.plan(&ui.conf);
-                                        if close {
-                                            settings.stop.push(StopStep::Close(Watch::Path(path)))
-                                        } else if watch {
-                                            settings.watch.push(Watch::Path(path))
-                                        } else {
-                                            settings.start.push(StartStep::Program(path))
-                                        }
-                                        if let Err(e) = ui.save_scenario(channel,settings) {
-                                            v.status = e
-                                        }
-                                        cx.notify();
-                                    });
-                                }
-                            }
-                            cx.notify()
-                        });
-                    }
-                })
-                .detach();
+                self.tab = match action { "program" => 7, "close-path" => 8, _ => 9 };
+                self.text.clear();
+                self.load_scenario_apps(&plan, cx);
+            }
+            _ if matches!(self.tab, 7..=9) => {
+                self.scenario_app_action(action, channel, plan, cx);
+                return;
             }
             _ if action.starts_with("remove-") => {
                 if let Some((part, index)) = action[7..].split_once('-')
@@ -275,6 +239,10 @@ impl Board<'_, '_, '_> {
     fn scenario_dialog(&mut self, d: &AuxUi) {
         let channel=Channel::ALL[d.offset.min(Channel::ALL.len() - 1)];
         let s=channel.plan(&self.ui.conf);
+        if matches!(d.tab, 7..=9) {
+            self.scenario_app_list(d, channel, &s);
+            return;
+        }
         self.strong(24., 14., 190., "Сценарии", 20., FG);
         self.aux_close(678., 18.);
         self.segments(24., 56., 672., &Channel::ALL.map(Channel::label), channel.index(), "channel-");
@@ -482,7 +450,7 @@ impl Board<'_, '_, '_> {
         let base = match d.tab {
             1 => vec![
                 ("Открыть сайт…", "site"),
-                ("Открыть программу…", "program"),
+                ("Открыть приложения…", "program"),
                 ("Подключить VPN", "start-vpn"),
                 ("Включить Zapret", "start-z"),
                 ("Включить TgWsProxy", "start-tg"),
@@ -492,13 +460,13 @@ impl Board<'_, '_, '_> {
                 ("Выключить TgWsProxy", "stop-tg"),
                 ("Закрыть Discord", "close-discord"),
                 ("Закрыть Telegram", "close-telegram"),
-                ("Закрыть другую программу…", "close-path"),
+                ("Закрыть приложения…", "close-path"),
                 ("Отключить VPN", "stop-vpn"),
             ],
             _ => vec![
                 ("Discord", "watch-discord"),
                 ("Telegram", "watch-tg"),
-                ("Другая программа…", "watch-path"),
+                ("Выбрать приложения…", "watch-path"),
             ],
         };
         let mut options = base
