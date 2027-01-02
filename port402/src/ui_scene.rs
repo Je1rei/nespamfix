@@ -255,6 +255,7 @@ impl Ui {
         self.scene.dragging = None;
         self.scene.map_hover = Default::default();
         let skip = immediate || self.flag("reduceMotion") || self.flag("lowQuality");
+        if open { self.scene.scroll("log-overlay").set_offset(point(px(0.), px(0.))); }
         self.scene.log_slide.aim(open, Instant::now(), skip);
     }
     fn scene_update(&mut self, w: &mut Window) -> bool {
@@ -779,6 +780,16 @@ impl Board<'_, '_, '_> {
     fn hit_round(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, k: impl Into<String>) {
         let face = Face::new(x, y, w, h);
         self.hit_face(face, face, r, k)
+    }
+    // A row owns the wash behind both lines and the trailing controls.
+    // Only the leading section is clickable here. Buttons and switches retain
+    // their own hover, press, keyboard and right-click behaviour.
+    fn hit_row(&mut self, x: f32, y: f32, width: f32, height: f32, pick_width: f32, key: impl Into<String>) {
+        self.hit_face(
+            Face::new(x, y, pick_width.min(width), height),
+            Face::new(x + 3., y + 2.5, width - 6., height - 5.),
+            15., key,
+        );
     }
     fn hit_face(&mut self, pick: Face, face: Face, r: f32, k: impl Into<String>) {
         self.action_region(pick, face, r, k.into(), None);

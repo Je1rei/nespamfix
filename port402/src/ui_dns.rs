@@ -768,7 +768,7 @@ impl Board<'_, '_, '_> {
                     true,
                 );
             }
-            self.hit_round(22., y, 202., height, 9., format!("dns-item-{}", p.primary));
+            self.hit_row(17., y, 317., height, 207., format!("dns-item-{}", p.primary));
             let text = if checking {
                 "Проверяю…"
             } else if report.is_some() {

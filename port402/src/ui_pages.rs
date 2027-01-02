@@ -532,7 +532,7 @@ impl Board<'_, '_, '_> {
             for (i, (kind, name)) in selected.iter().take(5).enumerate() {
                 self.title(48., y + 14., w - 132., name.clone());
                 self.icon(20., y + 15., 17., ["Layers", "List", "FileText"][*kind]);
-                self.hit(2., y, w - 80., 47., format!("pack-edit-{i}"));
+                self.hit_row(0., y, w, 47., w - 78., format!("pack-edit-{i}"));
                 self.switch_for(
                     w - 63.,
                     y + 11.,

@@ -266,7 +266,7 @@ impl Board<'_, '_, '_> {
             self.frost(style, false, true, 10.);
         }
         self.strong(18., 12., 94., "Nespamfix", 15., FG);
-        self.label(108., 15., 78., "1.2.1.411", 11., TEXT, false);
+        self.label(108., 15., 78., "1.2.1.412", 11., TEXT, false);
         self.icon(190., 13., 16., "Activity");
         let ping = u
             .meter_latency()
@@ -337,7 +337,7 @@ impl Board<'_, '_, '_> {
             };
             self.panel(50., y + 31., 6., 6., 3., color);
             self.label(62., y + 25., 149., desc, 12., color, false);
-            self.hit_round(6., y, 202., 49., 10., hit_key);
+            self.hit_face(Face::new(6., y, 202., 49.), Face::new(6., y, 270., 49.), 10., hit_key);
             if busy || foreign {
                 self.switch_at(221., y + 13., 42., 24., on, "");
                 self.hit_round(219., y + 10., 46., 30., 15., format!("tray:{view}"));

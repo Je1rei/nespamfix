@@ -654,7 +654,7 @@ impl Board<'_, '_, '_> {
                     15.,
                     if open { "ChevronDown" } else { "ChevronRight" },
                 );
-                self.hit(17., y, 317., 46., format!("srv-group:{i}"));
+                self.hit_row(17., y, 317., 46., 317., format!("srv-group:{i}"));
                 y += 46.;
                 if open {
                     for t in list {

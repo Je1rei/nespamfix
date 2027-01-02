@@ -26,14 +26,7 @@ impl Ui {
         x.initial = true;
         x.labels = labels;
         if !x.labels.is_empty() {
-            self.logs.push(format!(
-                "{}  Возможный конфликт · {signature}",
-                desktop::local_clock()
-            ));
-            if self.logs.len() > crate::journal::LIMIT {
-                self.logs.remove(0);
-            }
-            let _ = crate::journal::save(&store::root(), &self.logs);
+            self.record(format!("Возможный конфликт · {signature}"));
         }
     }
     fn outside_z(&self) -> bool {

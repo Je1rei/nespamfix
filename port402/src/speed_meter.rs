@@ -9,8 +9,7 @@ use std::{
 
 const CHUNK: usize = 4 * 1024 * 1024;
 const NORMAL: usize = 768 * 1024;
-const SHORT: usize = 16 * 1024;
-const COUNT: usize = 8;
+const SHORT: usize = 128 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Probe {
@@ -20,28 +19,38 @@ enum Probe {
     Download,
     Selectel,
     Upload,
+    Libre,
     Sample,
 }
 
 impl Probe {
     fn timeout(self) -> u64 {
         match self {
-            Self::Delay | Self::Gstatic | Self::Trace => 3,
-            Self::Download | Self::Upload => 5,
-            Self::Selectel | Self::Sample => 6,
+            Self::Delay | Self::Gstatic | Self::Trace => 4,
+            Self::Download | Self::Selectel => 8,
+            Self::Upload | Self::Libre | Self::Sample => 7,
         }
     }
 
     fn upload(self) -> usize {
         match self {
-            Self::Upload => NORMAL,
+            Self::Upload | Self::Libre => NORMAL,
             Self::Sample => SHORT,
             _ => 0,
         }
     }
 
-    fn count(self) -> usize {
-        if self == Self::Sample { COUNT } else { 1 }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Delay => "Пинг Cloudflare",
+            Self::Gstatic => "Пинг Google",
+            Self::Trace => "Пинг Cloudflare Trace",
+            Self::Download => "Загрузка Cloudflare",
+            Self::Selectel => "Загрузка Selectel",
+            Self::Upload => "Отдача Cloudflare",
+            Self::Libre => "Отдача LibreSpeed",
+            Self::Sample => "Короткая отдача Cloudflare",
+        }
     }
 }
 
@@ -65,7 +74,7 @@ struct Sample {
 // error, redirect, HTML block page or truncated transfer is never a speed.
 fn interpret(probe: Probe, raw: &[u8]) -> Option<Sample> {
     let rows = std::str::from_utf8(raw).ok()?.lines().collect::<Vec<_>>();
-    if rows.len() != probe.count() {
+    if rows.len() != 1 {
         return None;
     }
     let mut seconds = 0.;
@@ -112,6 +121,13 @@ fn interpret(probe: Probe, raw: &[u8]) -> Option<Sample> {
                 }
                 bytes += received;
             }
+            Probe::Libre => {
+                // LibreSpeed's empty.php sends no body and may declare text/html.
+                if status != "200" || received != 0 || !range.is_empty() {
+                    return None;
+                }
+                bytes += sent;
+            }
             Probe::Upload | Probe::Sample => {
                 if !matches!(status, "200" | "201" | "204")
                     || mime.eq_ignore_ascii_case("text/html")
@@ -140,106 +156,60 @@ fn interpret(probe: Probe, raw: &[u8]) -> Option<Sample> {
     Some(Sample { latency, mbps })
 }
 
-fn measure(probe: Probe, proxy: Option<u16>, cancel: &AtomicBool) -> Option<Sample> {
-    if cancel.load(Ordering::Acquire) {
-        return None;
+fn verified_meter() -> Result<(std::path::PathBuf, std::fs::File), String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let base = crate::assets::base()?;
+    crate::assets::ordinary(&base, true)?;
+    let path = base.join("NespamfixMeter.exe");
+    crate::assets::ordinary(&path, false)?;
+    let pin = std::fs::File::options().read(true)
+        .share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ)
+        .open(&path).map_err(|_| "Не удалось открыть измеритель скорости")?;
+    crate::assets::check(&path, env!("NESPAMFIX_METER_SHA256"))?;
+    Ok((path, pin))
+}
+
+fn failure(raw: &str) -> String {
+    match raw.trim() {
+        "ERR tls" => "ошибка сертификата TLS".into(),
+        "ERR dns" => "ошибка DNS".into(),
+        "ERR timeout" => "тайм-аут".into(),
+        "ERR connection" => "соединение не установлено".into(),
+        "ERR partial" => "передача прервана".into(),
+        "ERR size" => "превышен размер ответа".into(),
+        s if s.starts_with("ERR HTTP") && s.len() == 11 && s[8..].bytes().all(|b| b.is_ascii_digit()) => format!("HTTP {}", &s[8..]),
+        _ => "неожиданный ответ".into(),
     }
-    let mut cmd = crate::dns::system("curl.exe").ok()?;
-    // The total response-body budget of both downloads is 8 MiB. On the
-    // Selectel file the range and the client-side size limit both apply.
-    let max = if matches!(probe, Probe::Download | Probe::Selectel) {
-        CHUNK
-    } else {
-        8192
-    };
-    let format = if probe == Probe::Selectel {
-        "%{http_code}|%{size_download}|%{size_upload}|%{time_starttransfer}|%{time_pretransfer}|%{time_total}|%{content_type}|%header{content-range}\n"
-    } else {
-        "%{http_code}|%{size_download}|%{size_upload}|%{time_starttransfer}|%{time_pretransfer}|%{time_total}|%{content_type}|\n"
-    };
-    cmd.args([
-        "-q",
-        "--silent",
-        "--fail",
-        "--fail-early",
-        "--proto",
-        "=https",
-        "--connect-timeout",
-        "3",
-        "--max-time",
-        &probe.timeout().to_string(),
-        "--max-filesize",
-        &max.to_string(),
-        "--write-out",
-        format,
-    ]);
-    if let Some(port) = proxy {
-        cmd.args([
-            "--noproxy",
-            "",
-            "--proxy",
-            &format!("socks5h://127.0.0.1:{port}"),
-        ]);
-    } else {
-        cmd.args(["--noproxy", "*"]);
+}
+
+fn measure(path: &std::path::Path, probe: Probe, proxy: Option<u16>, cancel: &AtomicBool) -> Result<Sample, String> {
+    use std::os::windows::process::CommandExt;
+    if cancel.load(Ordering::Acquire) || proxy == Some(0) {
+        return Err("нет активного маршрута".into());
     }
-    let address = match probe {
-        Probe::Delay => "https://cp.cloudflare.com/generate_204".to_owned(),
-        Probe::Gstatic => "https://www.gstatic.com/generate_204".to_owned(),
-        Probe::Trace => "https://www.cloudflare.com/cdn-cgi/trace".to_owned(),
-        Probe::Download => format!("https://speed.cloudflare.com/__down?bytes={CHUNK}"),
-        Probe::Selectel => {
-            cmd.args(["--range", &format!("0-{}", CHUNK - 1)]);
-            let nonce = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()?
-                .as_millis();
-            format!("https://speedtest.selectel.ru/100MB?nocache={nonce}")
-        }
-        Probe::Upload | Probe::Sample => {
-            if probe == Probe::Sample {
-                cmd.args(["--http1.1", "-H", "Connection: close"]);
-            }
-            cmd.args(["-H", "Content-Type: application/octet-stream"]);
-            "https://speed.cloudflare.com/__up".to_owned()
-        }
-    };
-    // Do not hand over an address until curl has joined a private Windows
-    // job. The process cannot continue a probe after a crash or force-quit.
-    // These are fixed HTTPS endpoints plus integer counters, never user data.
-    let mut request = String::new();
-    if probe.upload() != 0 {
-        request.push_str("data-binary = \"");
-        request.extend(std::iter::repeat_n('0', probe.upload()));
-        request.push_str("\"\n");
+    let mut cmd = std::process::Command::new(path);
+    cmd.creation_flags(0x08000000);
+    let deadline = Instant::now() + Duration::from_secs(probe.timeout()+1);
+    let (_job, mut child) = waiting_probe(cmd).ok_or("измеритель не запустился")?;
+    // The helper has no network access until attached to our kill-on-close
+    // job and given a phase and a verified port. No URLs or secrets on stdin.
+    if !child.stdin.take().is_some_and(|mut f| writeln!(f, "{probe:?} {}", proxy.unwrap_or(0)).is_ok()) {
+        return Err("не удалось передать задание".into());
     }
-    for _ in 0..probe.count() {
-        request.push_str(&format!("output = \"NUL\"\nurl = \"{address}\"\n"));
-    }
-    let deadline =
-        Instant::now() + Duration::from_secs(probe.timeout()) + Duration::from_millis(400);
-    let (_job, mut child) = waiting_probe(cmd)?;
-    let mut input = child.stdin.take()?;
-    let writer = std::thread::Builder::new()
-        .spawn(move || input.write_all(request.as_bytes()).is_ok())
-        .ok()?;
-    // The total deadline covers writing stdin as well as all connections.
     while !cancel.load(Ordering::Acquire) && Instant::now() < deadline {
         match child.try_wait() {
             Ok(Some(status)) => {
-                if !writer.join().unwrap_or(false) || !status.success() {
-                    return None;
-                }
-                return interpret(probe, &child.wait_with_output().ok()?.stdout);
+                if !status.success() {return Err("измеритель остановлен".into())}
+                let out = child.wait_with_output().map_err(|_| "нет результата")?;
+                return interpret(probe, &out.stdout).ok_or_else(|| failure(&String::from_utf8_lossy(&out.stdout)));
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(35)),
+            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
             Err(_) => break,
         }
     }
     let _ = child.kill();
     let _ = child.wait();
-    let _ = writer.join();
-    None
+    Err("тайм-аут".into())
 }
 
 fn waiting_probe(
@@ -249,7 +219,6 @@ fn waiting_probe(
     use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
     let job = crate::engine::new_job().ok()?;
     let mut child = cmd
-        .args(["--config", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -269,8 +238,8 @@ fn waiting_probe(
 #[test]
 fn meter_child_cannot_survive_its_owner() {
     // No address or network activity. Keep stdin open across job closure.
-    let mut cmd = crate::dns::system("curl.exe").unwrap();
-    cmd.arg("-q");
+    let (path, _pin) = verified_meter().unwrap();
+    let cmd = std::process::Command::new(path);
     let (job, mut child) = waiting_probe(cmd).unwrap();
     let _pipe = child.stdin.take().unwrap();
     std::thread::sleep(Duration::from_millis(40));
@@ -305,14 +274,21 @@ fn run(
         Probe::Download,
         Probe::Selectel,
         Probe::Upload,
+        Probe::Libre,
         Probe::Sample,
     ] {
+        // If Cloudflare download failed, try the independent endpoint first.
+        let probe = match probe {
+            Probe::Upload if result.via_selectel => Probe::Libre,
+            Probe::Libre if result.via_selectel => Probe::Upload,
+            other => other,
+        };
         if stopped() {
             return Err(CANCELLED.into());
         }
         if matches!(probe, Probe::Gstatic | Probe::Trace) && result.latency.is_some()
             || probe == Probe::Selectel && result.download.is_some()
-            || probe == Probe::Sample && result.upload.is_some()
+            || matches!(probe, Probe::Upload | Probe::Libre | Probe::Sample) && result.upload.is_some()
         {
             continue;
         }
@@ -333,7 +309,7 @@ fn run(
                 result.via_selectel = probe == Probe::Selectel && result.download.is_some();
                 result.latency = result.latency.or_else(|| sample.and_then(|s| s.latency));
             }
-            Probe::Upload | Probe::Sample => {
+            Probe::Upload | Probe::Libre | Probe::Sample => {
                 result.upload = sample.and_then(|s| s.mbps);
                 result.short_upload = probe == Probe::Sample && result.upload.is_some();
                 continue;
@@ -349,7 +325,7 @@ fn run(
     Ok(result)
 }
 
-/// Runs off the UI thread. The owner joins its own curl worker before it
+/// Runs off the UI thread. The owner joins its own measurement worker before it
 /// changes a route, so cancelling an in-flight direct test is a real barrier.
 #[derive(Default)]
 pub(crate) struct SpeedTask(Option<(std::sync::Arc<AtomicBool>, std::thread::JoinHandle<()>)>);
@@ -379,6 +355,15 @@ impl Drop for SpeedTask {
 
 #[cfg(test)]
 #[test]
+#[ignore = "Explicit opt-in, public HTTPS speed test, no client or profile"]
+fn isolated_public_speed() {
+    assert_eq!(std::env::var("NESPAMFIX_PUBLIC_PROBES").as_deref(), Ok("direct-only"));
+    let result = speed(None, &AtomicBool::new(false), |_| true, |line| println!("{line}"));
+    let sample = result.unwrap();
+    assert!(sample.download.is_some() && sample.upload.is_some() && sample.latency.is_some());
+}
+
+#[test]
 fn meter_stops_old_transfer_before_new_route() {
     use std::sync::Arc;
     let mut tasks = SpeedTask::default();
@@ -401,9 +386,22 @@ pub(crate) fn speed(
     proxy: Option<u16>,
     cancel: &AtomicBool,
     progress: impl FnMut(SpeedReading) -> bool,
+    mut detail: impl FnMut(String),
 ) -> Result<SpeedReading, String> {
+    let (path, _pin) = verified_meter()?;
     run(
-        |probe| measure(probe, proxy, cancel),
+        |probe| {
+            let start = Instant::now();
+            let result = measure(&path, probe, proxy, cancel);
+            let text = match &result {
+                Ok(s) => if let Some(rate) = s.mbps {
+                    format!("{rate:.1} Мбит/с")
+                } else { format!("{} мс", s.latency.unwrap_or(0)) },
+                Err(e) => e.clone(),
+            };
+            detail(format!("{} · {text} · {} мс всего", probe.label(), start.elapsed().as_millis()));
+            result.ok()
+        },
         progress,
         || cancel.load(Ordering::Acquire),
     )
@@ -542,21 +540,31 @@ mod tests {
         ] {
             assert!(interpret(Probe::Selectel, bad.as_bytes()).is_none());
         }
-        let block = "200|0|16384|0.15|0.1|0.2|text/plain;charset=UTF-8|\r\n";
-        let batch = block.repeat(COUNT);
+        let block = "200|0|131072|0.15|0.1|0.2|text/plain;charset=UTF-8|\r\n";
+        let batch = block.to_owned();
         let upload = interpret(Probe::Sample, batch.as_bytes()).unwrap();
         assert_eq!(upload.latency, None);
-        assert!((upload.mbps.unwrap() - 1.31072).abs() < 1e-6);
+        assert!((upload.mbps.unwrap() - 10.48576).abs() < 1e-6);
         for bad in [
-            block.to_owned(),
+            block.repeat(2),
             batch.replacen("200", "307", 1),
-            batch.replacen("16384", "8192", 1),
+            batch.replacen("131072", "8192", 1),
             batch.replacen("text/plain", "text/html", 1),
             batch.replacen("0.1|", "inf|", 1),
         ] {
             assert!(interpret(Probe::Sample, bad.as_bytes()).is_none());
         }
-        assert!(CHUNK * 2 + NORMAL + COUNT * SHORT + 8192 * (2 + COUNT) <= 9 * 1024 * 1024);
+        assert!(CHUNK * 2 + NORMAL + SHORT + 8192 * 5 <= 9 * 1024 * 1024);
+    }
+
+    #[test]
+    fn backup_upload_requires_a_completed_empty_response() {
+        let response = "200|0|786432|0.45|0.12|0.45|text/html|";
+        assert!(interpret(Probe::Libre, response.as_bytes()).is_some());
+        assert!(interpret(Probe::Upload, response.as_bytes()).is_none());
+        for bad in ["200|5|786432", "200|0|600000", "302|0|786432"] {
+            assert!(interpret(Probe::Libre, response.replace("200|0|786432", bad).as_bytes()).is_none());
+        }
     }
 
     #[test]

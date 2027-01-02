@@ -26,6 +26,7 @@ pub(crate) struct Snapshot {
     pub settings: String,
     pub checks: String,
     pub lines: Vec<String>,
+    pub journal_root: Option<PathBuf>,
     pub steam: String,
 }
 fn version(info: &Option<updates::Saved>) -> String {
@@ -245,7 +246,10 @@ impl Snapshot {
             if !self.checks.is_empty() {
                 out.push_str(&format!("\n== Последняя диагностика ==\n{}\n", self.checks))
             }
-            section(&mut out, "Журнал служб", &self.lines, REPORT_LINES);
+            // Public probes may take time. Include results completed during
+            // report generation, but never mix profiles or revive a cleared log.
+            let latest = self.journal_root.as_deref().and_then(|root| journal::load(root).ok());
+            section(&mut out, "Журнал служб", latest.as_deref().unwrap_or(&self.lines), REPORT_LINES);
         } else {
             for (title, tab) in [("Zapret", 1), ("TgWsProxy", 2), ("VPN", 3)] {
                 let mut rows: Vec<_> = self
@@ -285,6 +289,17 @@ impl Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "Explicit opt-in, only fixed public report endpoints, no profile"]
+    fn isolated_public_sites() {
+        assert_eq!(std::env::var("NESPAMFIX_PUBLIC_PROBES").as_deref(), Ok("direct-only"));
+        let lines = measurements(&Progress::default()).unwrap();
+        assert_eq!(lines.len(), TOTAL);
+        for line in &lines {
+            println!("{line}");
+        }
+        assert!(lines.iter().any(|line| line.contains("OK · HTTP 200")));
+    }
     #[test]
     fn report_log_is_safe_and_capped() {
         for secret in [

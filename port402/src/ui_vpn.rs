@@ -275,7 +275,7 @@ impl Board<'_, '_, '_> {
         if let Some(port) = u.port {
             self.card(17., y, 317., 48.);
             self.title(32., y + 14., 229., format!("SOCKS5  ·  127.0.0.1:{port}"));
-            self.hit(20., y, 243., 48., "copyport");
+            self.hit_row(17., y, 317., 48., 246., "copyport");
             self.toggle(275., y + 11., true, "proxy");
             y += 58.
         }
@@ -290,7 +290,7 @@ impl Board<'_, '_, '_> {
                 44.,
                 "Добавьте подписку или ссылку VLESS, чтобы выбрать сервер.",
             );
-            self.hit(17., y, 317., 69., "server-tools");
+            self.hit_round(17., y, 317., 69., 20., "server-tools");
             y += 79.
         }
         y + 8.
@@ -445,7 +445,7 @@ impl Board<'_, '_, '_> {
         self.label(31., 29., 363., "Туннель", 13., FG, true);
         self.sub(31., 50., 390., "Приложения, маршруты и параметры TUN");
         self.vpn_chevron(14., 66.);
-        self.hit(17., 14., 437., 66., "tunnel");
+        self.hit_round(17., 14., 437., 66., 20., "tunnel");
         self.sub(17., 98., 325., "Соединение");
         self.card(17., 121., 437., 95. + extra);
         self.label(31., 140., 264., "Киллсвитч", 13., FG, true);
@@ -480,7 +480,7 @@ impl Board<'_, '_, '_> {
             if enabled { "kill-toggle" } else { "" },
         );
         if enabled {
-            self.hit(22., 124., 363., 48., "kill-toggle");
+            self.hit_row(17., 121., 437., 95., 368., "kill-toggle");
         }
         let message = if invalid {
             "Не удалось прочитать настройки туннеля. Восстановите их перед подключением."
@@ -750,7 +750,7 @@ impl Board<'_, '_, '_> {
             self.label(71., y + 10., 281., name.clone(), 13., FG, true);
             let k = format!("route:{name}");
             self.toggle(VPN_SWITCH_X - 23., y + 7., selected, &k);
-            self.hit(38., y, 328., 40., k);
+            self.hit_face(Face::new(38., y, 328., 40.), Face::new(3., y + 2., 423., 36.), 14., k);
             y += 41.;
             if opened {
                 y = self.family_details(y)

@@ -280,6 +280,7 @@ impl Board<'_, '_, '_> {
             } else {
                 FG
             };
+            self.mark_ink(if r.action == "updates" && r.icon == "Info" { "versions" } else { r.action });
             let text_width = if selected.is_some() { 207. } else { 236. };
             let mut title_height = if r.text.contains('\n') { 37. } else { 19. };
             if r.hint.is_empty() && h < 45. {
@@ -324,7 +325,7 @@ impl Board<'_, '_, '_> {
                 );
             }
             let title = if r.action == "updates" && r.icon == "Info" {
-                "Nespamfix Rust 1.2.1.411"
+                "Nespamfix Rust 1.2.1.412"
             } else {
                 r.text
             };
@@ -353,11 +354,11 @@ impl Board<'_, '_, '_> {
                 )
             }
             if let Some(on) = selected {
-                self.hit(17., y, 250., h, r.action);
+                self.hit_row(17., y, 317., h, 250., r.action);
                 self.toggle(275., y + (h - 26.) / 2., on, r.action);
             } else if r.action == "updates" && r.icon == "Info" {
-                self.solid(227., y + (h - 27.) / 2., 92., 27., "Проверить", r.action);
-                self.hit(17., y, 200., h, "versions")
+                self.hit_row(17., y, 317., h, 200., "versions");
+                self.solid(227., y + (h - 27.) / 2., 92., 27., "Проверить", r.action)
             } else {
                 if r.action == "about-inline" && u.scene.about_open
                     || r.action == "audio:setup" && u.scene.audio.open
@@ -375,7 +376,7 @@ impl Board<'_, '_, '_> {
                         },
                     );
                 }
-                self.hit(17., y, 316., h, r.action)
+                self.hit_row(17., y, 317., h, 317., r.action)
             }
             y += h;
             if r.action == "audio:setup" && u.scene.audio.open {
@@ -673,7 +674,7 @@ impl Board<'_, '_, '_> {
             top,
             "О NESPAMFIX",
             &[
-                setting("Info", "Nespamfix Rust 1.2.1.411", "", "updates", 47.),
+                setting("Info", "Nespamfix Rust 1.2.1.412", "", "updates", 47.),
                 setting(
                     "ExternalLink",
                     "Nespamfix на GitHub",

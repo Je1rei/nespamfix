@@ -10,7 +10,7 @@ struct Details {
 }
 impl Ui {
     fn journal(&self) -> Vec<&str> {
-        let tab = self.scene.details.log_tab;
+        let tab = if self.scene.log_slide.present() { 0 } else { self.scene.details.log_tab };
         let remote = self
             .scene
             .details
@@ -379,10 +379,20 @@ impl Board<'_, '_, '_> {
             },
             "save-log",
         );
+        let rows = u.journal();
+        if let Some(message) = u.journal_status.warning() {
+            self.label(36., 178., w - 12., message, 12., 0xeab308, true);
+        } else {
+            self.sub(36., 178., w - 12., format!("Записей в разделе · {}   ·   Сначала новые", rows.len()));
+        }
         self.tile(32., 206., w, self.height - 258., FG, 0.033);
         let p = self.clip_start();
         let mut y = 0.;
-        for line in u.journal().into_iter().rev() {
+        if rows.is_empty() {
+            self.sub(0., 4., w - 42., "В этом разделе пока нет записей");
+            y += 28.;
+        }
+        for line in rows.into_iter().rev() {
             let h = (line.chars().count() as f32 * 7.9 / (w - 42.))
                 .ceil()
                 .max(1.)

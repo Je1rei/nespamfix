@@ -267,7 +267,7 @@ impl Board<'_, '_, '_> {
             57.,
             "Если выключить, панели и окна будут звучать как раскрытие списка",
         );
-        self.hit(54., y, 210., 88., "flag:panelsSwoosh");
+        self.hit_row(54., y, 275., 88., 210., "flag:panelsSwoosh");
         self.toggle(275., y + 30., u.flag("panelsSwoosh"), "flag:panelsSwoosh");
         let y = y + 88.;
         self.label(65., y + 7., 230., "Звук каждого действия", 13.5, FG, true);

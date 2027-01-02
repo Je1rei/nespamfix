@@ -78,7 +78,7 @@ impl Ui {
             if automatic {
                 self.record(format!("Автозамер · {}", path.label()));
             } else {
-                self.log("Измеряю скорость и задержку…");
+                self.log(format!("Измеряю скорость и задержку · {}",path.label()));
             }
         } else {
             self.scene.meter.invalidate();
@@ -691,7 +691,10 @@ impl Board<'_, '_, '_> {
                 .border_color(self.ink(LINE, 1.))
                 .occlude(),
         );
-        self.strong(24., y + 15., 300., "Лог", 17., FG);
+        self.strong(24., y + 15., 85., "Лог", 17., FG);
+        if let Some(warning) = self.ui.journal_status.warning() {
+            self.label(86., y + 17., self.width - 357., warning, 12., 0xeab308, true);
+        }
         for (dx, w, k, text) in [
             (249., 82., "copylog", "Скопировать"),
             (151., 64., "clear", "Очистить"),

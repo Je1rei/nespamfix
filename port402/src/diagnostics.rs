@@ -297,7 +297,7 @@ pub(crate) fn release_metadata(
     }
     let mut bytes = Vec::new();
     let mut dns = false;
-    let code = https_request(host, path, None, &mut dns, Some((&mut bytes, stop, limit)));
+    let code = https_request(host, path, None, &mut dns, Some((&mut bytes, stop, limit, false)));
     match code {
         Some(200) => Ok(bytes),
         Some(n) => Err(format!("HTTP {n}")),
@@ -305,9 +305,19 @@ pub(crate) fn release_metadata(
         None => Err("WinHTTP не получил ответ".into()),
     }
 }
+pub(crate) fn report_image(url: &'static str, minimum: usize, stop: &std::sync::atomic::AtomicBool) -> Option<(u16,usize,bool)> {
+    if stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
+    let (host,path) = url.strip_prefix("https://")?.split_once('/')?;
+    if ![".steamstatic.com", ".steampowered.com", ".akamaihd.net", ".steamusercontent.com"]
+        .iter().any(|suffix|host.ends_with(suffix)) || host.contains([':', '@']) { return None; }
+    let mut bytes=Vec::new();
+    let status=https_request(host,&format!("/{path}"),None,&mut false,Some((&mut bytes,stop,524288,true)))?;
+    Some((status as u16, bytes.len(), status==200 && bytes.len()>minimum))
+}
+
 fn https_request(
     host: &str, path: &str, protocol: Option<u32>, name_failure: &mut bool,
-    body: Option<(&mut Vec<u8>, &std::sync::atomic::AtomicBool, u64)>,
+    body: Option<(&mut Vec<u8>, &std::sync::atomic::AtomicBool, u64, bool)>,
 ) -> Option<u32> {
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
     let (host, path) = (wide(host), wide(path));
@@ -369,7 +379,20 @@ fn https_request(
             &mut len,
             null_mut(),
         ) == 0 { return None; }
-        if code == 200 && let Some((bytes, stop, limit)) = body {
+        if code == 200 && let Some((bytes, stop, limit, image)) = body {
+            let mut size = 0u32;
+            let mut length = size_of::<u32>() as u32;
+            let declared = image && WinHttpQueryHeaders(req.0, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+                null(), std::ptr::from_mut(&mut size).cast(), &mut length, null_mut()) != 0;
+            if declared && u64::from(size)>limit {return None;}
+            if image {
+                let mut mime=[0u16;128];
+                let mut length=size_of_val(&mime) as u32;
+                if WinHttpQueryHeaders(req.0, WINHTTP_QUERY_CONTENT_TYPE,null(),mime.as_mut_ptr().cast(),&mut length,null_mut())==0 ||
+                    !String::from_utf16_lossy(&mime).to_ascii_lowercase().starts_with("image/") {
+                    return Some(code);
+                }
+            }
             let start = std::time::Instant::now();
             let mut chunk = [0u8; 16384];
             loop {
@@ -385,6 +408,7 @@ fn https_request(
                 if bytes.len() as u64 + n as u64 > limit { return None; }
                 bytes.extend_from_slice(&chunk[..n as usize]);
             }
+            if declared && size as usize != bytes.len() {return None;}
         }
         Some(code)
     }

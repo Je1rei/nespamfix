@@ -521,13 +521,9 @@ impl Board<'_, '_, '_> {
             {
                 tools.push(("ExternalLink", "site"))
             }
-            for (glyph, action) in tools {
-                self.icon_action(
-                    Face::new(x - 6., y + 7., 28., 35.), 16., glyph,
-                    format!("sub-{action}:{rev}:{index}"),
-                );
-                x -= 29.;
-            }
+            let fold = format!("sub-fold:{rev}:{index}");
+            self.mark_ink(&fold);
+            let text_end = x - 29. * (tools.len() - 1) as f32 - 10.;
             self.icon(
                 28.,
                 y + 16.,
@@ -537,15 +533,22 @@ impl Board<'_, '_, '_> {
             self.label(
                 52.,
                 y + 14.,
-                x - 36.,
+                text_end - 52.,
                 format!("{} · {}", label, g.sub.profiles.len()),
                 13.,
                 FG,
                 true,
             );
-            self.hit(20., y + 3., x - 1., 40., format!("sub-fold:{rev}:{index}"));
             if let Some(text) = interval {
-                self.sub(52., y + 37., 262., text)
+                self.sub(52., y + 36., 262., text)
+            }
+            self.hit_row(17., y, 317., head, 317., fold);
+            for (glyph, action) in tools {
+                self.icon_action(
+                    Face::new(x - 6., y + 7., 28., 35.), 16., glyph,
+                    format!("sub-{action}:{rev}:{index}"),
+                );
+                x -= 29.;
             }
             let mut top = y + head;
             if shown {
@@ -644,8 +647,8 @@ impl Board<'_, '_, '_> {
                     );
                     self.hit_face(
                         Face::new(28., top, end - 28., 45.),
-                        Face::new(28., top + 3., end - 28., 40.),
-                        12.,
+                        Face::new(26., top + 2., 299., 42.),
+                        14.,
                         hit_key,
                     );
                     if has_value {

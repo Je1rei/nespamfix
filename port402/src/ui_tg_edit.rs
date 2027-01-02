@@ -450,7 +450,7 @@ impl Board<'_, '_, '_> {
                     &format!("field:{i}"),
                     &format!("tg-field:{key}"),
                 );
-                self.hit(23., y, 435., 44., format!("field:{i}"));
+                self.hit_row(23., y, 506., 44., 435., format!("field:{i}"));
             } else {
                 self.label(
                     38.,

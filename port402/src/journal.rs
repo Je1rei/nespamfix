@@ -29,20 +29,44 @@ pub(crate) fn private_line(text: &str) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
 }
-pub fn load(root: &Path) -> Vec<String> {
+pub fn load(root: &Path) -> Result<Vec<String>, String> {
     let file = root.join(FILE);
-    if assets::ordinary(root, true).is_err()
-        || assets::ordinary(&file, false).is_err()
-        || !file.metadata().is_ok_and(|m| m.len() <= 4 * 1024 * 1024)
-    {
-        return vec![];
+    assets::ordinary(root, true)?;
+    const BAD: &str = "Не удалось прочитать журнал. Исходный файл сохранён.";
+    if !file.try_exists().map_err(|_| BAD)? { return Ok(Vec::new()); }
+    assets::ordinary(&file, false)?;
+    if file.metadata().map_err(|_| BAD)?.len() > 4 * 1024 * 1024 {
+        return Err(BAD.into());
     }
-    std::fs::read(file)
-        .ok()
-        .and_then(|b| store::dpapi(&b, false).ok())
-        .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
-        .filter(|v| v.len() <= LIMIT)
-        .unwrap_or_default()
+    let bytes = std::fs::read(file).map_err(|_| BAD)?;
+    let plain = store::dpapi(&bytes, false).map_err(|_| BAD)?;
+    let rows = serde_json::from_slice::<Vec<String>>(&plain).map_err(|_| BAD)?;
+    if rows.len() > LIMIT { return Err(BAD.into()); }
+    Ok(rows)
+}
+
+#[derive(Default)]
+pub struct Status {
+    unreadable: bool,
+    failed: bool,
+}
+impl Status {
+    pub fn open(root: &Path) -> (Self, Vec<String>) {
+        match load(root) {
+            Ok(rows) => (Self::default(), rows),
+            Err(_) => (Self { unreadable: true, failed: false }, vec![]),
+        }
+    }
+    pub fn flush(&mut self, root: &Path, rows: &[String]) {
+        if !self.unreadable {
+            self.failed = save(root, rows).is_err();
+        }
+    }
+    pub fn warning(&self) -> Option<&'static str> {
+        if self.unreadable { Some("Старый журнал не прочитан. Новые записи только в памяти.") }
+        else if self.failed { Some("Не удалось сохранить журнал. Новые записи только в памяти.") }
+        else { None }
+    }
 }
 pub fn save(root: &Path, lines: &[String]) -> Result<(), String> {
     assets::ordinary(root, true)?;
@@ -102,14 +126,19 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         let data = vec!["Zapret · проверка".into(), "tg://proxy?secret=fake".into()];
         save(&folder, &data).unwrap();
-        let read = load(&folder);
+        let read = load(&folder).unwrap();
         assert_eq!(read[0], data[0]);
         assert!(!read.join(" ").contains("fake"));
         assert!(
             !String::from_utf8_lossy(&std::fs::read(folder.join(FILE)).unwrap()).contains("Zapret")
         );
         save(&folder, &[]).unwrap();
-        assert!(load(&folder).is_empty());
+        assert!(load(&folder).unwrap().is_empty());
+        std::fs::write(folder.join(FILE), b"bad history").unwrap();
+        let (mut status, _) = Status::open(&folder);
+        status.flush(&folder, &data);
+        assert!(status.warning().is_some());
+        assert_eq!(std::fs::read(folder.join(FILE)).unwrap(), b"bad history");
         let target = folder.join("proxy.log");
         std::fs::write(
             &target,
@@ -164,7 +193,7 @@ pub(crate) fn export_line(text: &str) -> String {
             });
             word.matches(':').count() >= 3
                 || word.starts_with("::")
-                || word.contains('/') && word.chars().any(|c| c.is_alphabetic())
+                || word != "мбит/с" && word.contains('/') && word.chars().any(|c| c.is_alphabetic())
                 || word.split('.').count() >= 4
                 || word
                     .split('.')
@@ -210,4 +239,13 @@ pub(crate) fn matches(tab: usize, line: &str) -> bool {
     };
     let line = line.to_lowercase();
     terms.iter().any(|s| line.contains(s))
+}
+
+#[cfg(test)]
+#[test]
+fn vpn_speed_is_exportable_without_allowing_paths() {
+    let row = "12:01:02  Скорость ↓ 66,1 ↑ 9,5 Мбит/с · VPN";
+    assert!(matches(3, row));
+    assert_eq!(export_line(row), row);
+    assert!(!export_line("VPN · Documents/private").contains("private"));
 }

@@ -160,6 +160,7 @@ struct Ui {
     conf: Value,
     read_only_settings: bool,
     logs: Vec<String>,
+    journal_status: crate::journal::Status,
     status: (bool, bool, bool),
     sample: traffic::Sample,
     rx: Receiver<Event>,
@@ -414,9 +415,11 @@ impl Ui {
                             let result = proxy.and_then(|proxy| {
                                 diagnostics::speed(proxy, &job, |reading| {
                                     feed.send(Event::Extra(ExtraEvent::MeterProgress(job.clone(), reading))).is_ok()
+                                }, |detail| {
+                                    let _ = feed.send(Event::Extra(ExtraEvent::MeterDetail(job.clone(), path.label(), detail)));
                                 })
                             });
-                            let _ = feed.send(Event::Extra(ExtraEvent::Speed(job, result)));
+                            let _ = feed.send(Event::Extra(ExtraEvent::Speed(job, result, path.label())));
                         });
                         continue;
                     }
@@ -481,9 +484,8 @@ impl Ui {
                 }
             }
         });
-        let mut logs = crate::journal::load(&store::root());
+        let (mut journal_status, mut logs) = crate::journal::Status::open(&store::root());
         logs.push(format!("{}  Nespamfix запущен", desktop::local_clock()));
-        let _ = crate::journal::save(&store::root(), &logs);
         if let Some(msg) = issue.or_else(|| Plan::read_settings(&conf).err()) {
             logs.push(msg.to_owned())
         }
@@ -491,7 +493,10 @@ impl Ui {
             logs.push(e);
             None
         });
+        logs.drain(..logs.len().saturating_sub(crate::journal::LIMIT));
+        journal_status.flush(&store::root(), &logs);
         Self {
+            journal_status,
             dialogs: [None; 6],
             tg_pid: None,
             scene,
@@ -584,13 +589,17 @@ impl Ui {
     fn elapsed(&self) -> u64 {
         self.clock.map_or(0, |t| t.elapsed().as_secs())
     }
-    fn record(&mut self, s: impl Into<String>) -> String {
+    fn append_event(&mut self, s: impl Into<String>) -> String {
         let line = format!("{}  {}", desktop::local_clock(), s.into());
         self.logs.push(line.clone());
         if self.logs.len() > crate::journal::LIMIT {
             self.logs.remove(0);
         }
-        let _ = crate::journal::save(&store::root(), &self.logs);
+        line
+    }
+    fn record(&mut self, s: impl Into<String>) -> String {
+        let line = self.append_event(s);
+        self.journal_status.flush(&store::root(), &self.logs);
         line
     }
     fn log(&mut self, s: impl Into<String>) {
@@ -1731,7 +1740,9 @@ impl Ui {
             "vpn"=>self.show(Side::Vpn),"tg"=>self.show(Side::Tg),"zapret"=>self.show(Side::Zapret),
             "faq"=>self.go(Page::Faq),"diag"=>self.go(Page::Diag),"monitor"=>self.go(Page::Monitor),"checks"=>self.go(Page::Checks),
             "mods"=>self.mods_home(),
-            "log"|"OpenLog"=>self.go(Page::Log),"clear"=>{self.flash=None;self.logs.clear();if crate::journal::save(&store::root(),&[]).is_err(){self.log("Не удалось очистить сохранённый журнал");}},
+            "log"|"OpenLog"=>self.go(Page::Log),"clear"=>{if crate::journal::save(&store::root(),&[]).is_ok(){
+                self.flash=None;self.logs.clear();self.journal_status=Default::default();
+            }else{self.log("Не удалось очистить сохранённый журнал");}},
             "run" if !self.checking=>{
                 self.checking=true;self.check_total=0;self.checks.clear();self.availability=None;self.discord_udp.clear();
                 self.scene.scroll("checks").set_offset(point(px(0.),px(0.)));
@@ -2216,7 +2227,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 411".into()),
+                    title: Some("Nespamfix · Rust 412".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),

@@ -340,7 +340,7 @@ impl Board<'_, '_, '_> {
                 self.title(30., 54., 234., "Запускать Nespamfix");
                 if let Some(on) = u.extra.desk.autorun {
                     self.toggle(274., 51., on, "startup-change");
-                    self.hit(16., 40., 244., 44., "startup-change")
+                    self.hit_row(16., 40., 318., 44., 244., "startup-change")
                 } else {
                     self.sub(274., 54., 48., "…")
                 }

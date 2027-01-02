@@ -132,6 +132,7 @@ impl Ui {
             settings,
             checks: checks.join("\n"),
             lines: self.logs.clone(),
+            journal_root: self.journal_status.warning().is_none().then(store::root),
             steam,
         }
     }
@@ -152,7 +153,6 @@ impl Ui {
             self.log("Дождитесь окончания операции с компонентами");
             return;
         }
-        let snapshot = self.report_snapshot();
         let tx = self.tx.clone();
         let progress = Arc::new(crate::support_report::Progress::default());
         self.extra.report = Some((support, progress.clone()));
@@ -161,6 +161,7 @@ impl Ui {
         } else {
             "Сохраняю журналы компонентов…"
         });
+        let snapshot = self.report_snapshot();
         std::thread::spawn(move || {
             let result = snapshot.save(support, &progress);
             let _ = tx.send(Event::Extra(ExtraEvent::Report(support, result)));

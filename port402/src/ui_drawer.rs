@@ -253,6 +253,7 @@ impl Board<'_, '_, '_> {
                 self.art_at(23., cy - 21., 306., 42., "sideGreen", 1.);
                 self.panel(22., cy - 11., 2., 22., 1., GREEN);
             }
+            self.mark_ink(action);
             if icon.ends_with("Icon") {
                 self.art_at(32., cy - 10., 20., 20., icon, 1.)
             } else {
@@ -291,7 +292,7 @@ impl Board<'_, '_, '_> {
                 (action == "zapret" && u.outside_z()) || (action == "tg" && u.outside_tg());
             self.panel(66., cy + 8., 6., 6., 3., tint);
             self.label(78., cy + 2., 164., desc, 12.5, tint, false);
-            self.hit(22., cy - 22., 213., 44., action);
+
             if busy {
                 let phase = u.scene.started.elapsed().as_millis() % 1800;
                 self.panel(66., cy + 21., 147., 2., 1., LINE);
@@ -327,6 +328,7 @@ impl Board<'_, '_, '_> {
                     false,
                 );
             }
+            self.hit_row(17., cy - 24., 317., 48., if label == "Zapret" {250.} else {217.}, action);
             if label != "Zapret" {
                 let prefs = Face::new(234., cy - 19., 38., 38.);
                 let (gx, gy) = prefs.icon(21.);
@@ -334,8 +336,6 @@ impl Board<'_, '_, '_> {
                 self.mark_ink(key);
                 self.settings_glyph(gx, gy, 21.);
                 self.hit_face(prefs, prefs, 12., key);
-            } else {
-                self.hit(233., cy - 20., 34., 40., action);
             }
             if external {
                 let alert = Face::new(269., cy - 22., 57., 44.);
@@ -413,7 +413,7 @@ impl Board<'_, '_, '_> {
         );
         self.title(66., 350., 245., heading);
         self.sub(66., 371., 230., updates.summary());
-        self.hit(20., 342., 263., 52., "updates");
+        self.hit_row(17., 340., 317., 56., 266., "updates");
         let enabled = !updates.checking && updates.stop.is_none() && updates.switch.is_none();
         let refresh = Face::new(285., 346., 43., 44.);
         if enabled { self.mark_ink("services-recheck"); }

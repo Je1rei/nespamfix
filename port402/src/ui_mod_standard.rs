@@ -512,7 +512,7 @@ impl Board<'_, '_, '_> {
         self.sub(29., 119., 292., "6 стратегий, 17 списков, 7 файлов hosts");
         self.title(24., 169., 238., "Заменить изменённые");
         self.toggle(274., 166., m.replace, "pack-replace");
-        self.hit(16., 160., 249., 38., "pack-replace");
+        self.hit_row(16., 160., 318., 38., 249., "pack-replace");
         self.body(
             24.,
             200.,
@@ -625,7 +625,7 @@ impl Board<'_, '_, '_> {
             if !enabled && m.available[i] && !(i == 1 && m.reading) {
                 let key = format!("pack-check-{i}");
                 self.toggle(274., y + 13., m.selected[i], &key);
-                self.hit(17., y, 248., 50., key);
+                self.hit_row(16., y, 318., 51., 249., key);
             } else if enabled {
                 self.glyph(285., y + 17., 16., "Check", GREEN, 1.)
             }

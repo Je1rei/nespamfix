@@ -214,7 +214,7 @@ impl Board<'_, '_, '_> {
                     &key,
                     &format!("batch/{i}/{}", r.version),
                 );
-                self.hit(19., y, 245., 74., key);
+                self.hit_row(17., y, 321., 75., 247., key);
             } else {
                 self.sub(
                     66.,
@@ -233,7 +233,7 @@ impl Board<'_, '_, '_> {
         if b.selected[0] {
             self.title(25., 292., 235., "Сохранить файлы -user");
             self.toggle(276., 290., b.preserve, "update-batch-preserve");
-            self.hit(17., 279., 248., 46., "update-batch-preserve");
+            self.hit_row(17., 279., 321., 46., 248., "update-batch-preserve");
             self.body(25.,326.,300.,86.,if b.preserve{"Личные списки доменов и исключений, включая ipset-exclude-user.txt, не изменятся."}else{"Три личных списка -user будут очищены для этой версии Zapret. Их можно вернуть из резервной копии."});
         } else {
             self.body(25.,301.,300.,82.,"Ключ и настройки TgWsProxy сохранятся. Другие версии доступны в меню каждого компонента.");

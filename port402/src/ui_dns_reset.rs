@@ -134,7 +134,7 @@ impl Board<'_, '_, '_> {
                         &format!("dns-reset-{}", state.guid),
                     );
                 }
-                self.hit(18., y, 253., 78., format!("dns-reset-item-{i}"))
+                self.hit_row(17., y, 326., 79., 254., format!("dns-reset-item-{i}"))
             }
             y += 91.;
         }
@@ -149,7 +149,7 @@ impl Board<'_, '_, '_> {
             true,
         );
         self.toggle(279., y + 14., d.reset_flush, "dns-reset-flush");
-        self.hit(18., y, 254., 54., "dns-reset-flush");
+        self.hit_row(17., y, 326., 54., 255., "dns-reset-flush");
         y += 75.;
         let count = d.reset.iter().filter(|e| e.selected).count();
         if count > 0 {

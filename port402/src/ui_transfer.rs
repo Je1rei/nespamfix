@@ -324,7 +324,7 @@ impl Board<'_, '_, '_> {
                         false,
                     );
                     let key = format!("transfer-part-{i}");
-                    self.hit(x + 21., top, 380., row - 2., key.clone());
+                    self.hit_row(x + 21., top, 449., row, 380., key.clone());
                     self.toggle(x + 412., top + (row - 27.) / 2., b.selected[i], &key);
                     top += row;
                 }

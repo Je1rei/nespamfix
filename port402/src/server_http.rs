@@ -768,7 +768,11 @@ pub fn measure_site(i: usize, cancel: &AtomicBool) -> Option<(u16, u64)> {
     }
     let host = SITES.get(i)?.1;
     let start = Instant::now();
-    let code = dns_service(host, resolve(host)?, cancel)?;
+    let code = resolve(host).and_then(|addr| dns_service(host, addr, cancel))
+        .or_else(|| {
+            if cancel.load(Ordering::Acquire) { return None; }
+            crate::diagnostics::https(host, "/").and_then(|status| u16::try_from(status).ok())
+        })?;
     (200..600)
         .contains(&code)
         .then_some((code, start.elapsed().as_millis() as u64))
@@ -820,18 +824,5 @@ pub(crate) fn report_image(
     if stop.load(Ordering::Acquire) {
         return None;
     }
-    let mut cmd = curl(url, None)?;
-    cmd.args(["--max-filesize", "524288"]);
-    read_process(cmd, stop, 9, move |mut input| {
-        let r = headers(&mut input)?;
-        let size = std::io::copy(&mut input.take(524289), &mut std::io::sink()).ok()? as usize;
-        if size > 524288
-            || r.header("content-length")
-                .is_some_and(|s| s.parse::<usize>().ok() != Some(size))
-        {
-            return None;
-        }
-        let ok = r.code == 200 && r.mime().starts_with("image/") && size > minimum;
-        Some((r.code, size, ok))
-    })
+    crate::diagnostics::report_image(url, minimum, stop)
 }

@@ -103,7 +103,8 @@ enum ExtraEvent {
     Welcome(Vec<(String, Result<(), String>)>),
     VersionStatus((String, Option<versions::Previous>)),
     MeterProgress(crate::ui_text::MeterJob, diagnostics::SpeedReading),
-    Speed(crate::ui_text::MeterJob, Result<diagnostics::SpeedReading, String>),
+    MeterDetail(crate::ui_text::MeterJob, &'static str, String),
+    Speed(crate::ui_text::MeterJob, Result<diagnostics::SpeedReading, String>, &'static str),
     Startup(Result<bool, String>),
     BootStatus(
         bool,
@@ -505,13 +506,19 @@ impl Ui {
             ExtraEvent::MeterProgress(job, reading) => {
                 self.scene.meter.accept(&job, reading, false);
             }
-            ExtraEvent::Speed(job, result) => {
+            ExtraEvent::MeterDetail(job, route, detail) => {
+                if !job.load(std::sync::atomic::Ordering::Acquire) {
+                    self.append_event(format!("Замер · {route} · {detail}"));
+                }
+            }
+            ExtraEvent::Speed(job, result, route) => {
                 let automatic = self.scene.meter.background();
                 let reading = result.as_ref().copied().unwrap_or_default();
                 if !self.scene.meter.accept(&job, reading, true) {
                     return;
                 }
                 if let Err(e) = result {
+                    let e = format!("{e} · {route}");
                     if automatic { self.record(e); } else { self.log(e); }
                     return;
                 }
@@ -528,6 +535,7 @@ impl Ui {
                 if reading.short_upload {
                     summary.push_str(" · оценка отдачи по 128 КиБ");
                 }
+                summary.push_str(&format!(" · {route}"));
                 if automatic { self.record(summary); } else { self.log(summary); }
             }
             ExtraEvent::RecommendedDns(found) => {
@@ -997,7 +1005,7 @@ impl Board<'_, '_, '_> {
     fn switch_row(&mut self, y: f32, name: &str, key: &str) {
         self.title(27., y + 8., 229., name.to_owned());
         self.toggle(274., y + 6., self.ui.flag(key), &format!("flag:{key}"));
-        self.hit(16., y, 250., 38., format!("flag:{key}"))
+        self.hit_row(16., y, 318., 38., 250., format!("flag:{key}"))
     }
     fn tg_panel(&mut self) -> f32 {
         let u = self.ui;
@@ -1198,7 +1206,7 @@ impl Board<'_, '_, '_> {
                 self.paragraph(24.,20.,302.,172.,"Отменить запуск можно здесь или в «Сервисах». Чтобы пропустить общую проверку перед запуском, откройте «Настройки» и выберите «Быстро» в разделе «Запуск сервисов».");
                 self.title(25., 199., 232., "Больше не показывать");
                 self.toggle(279., 196., !u.flag("remindServices"), "flag:remindServices");
-                self.hit(16., 191., 254., 36., "flag:remindServices");
+                self.hit_row(16., 191., 318., 36., 254., "flag:remindServices");
                 self.button(16., 244., 132., "Понятно", "wait-check");
                 self.button(156., 244., 178., "Отменить запуск", "stop-check");
                 295.
