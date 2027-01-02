@@ -30,6 +30,10 @@ impl Actions {
         }
     }
 
+    pub fn is_header(&self) -> bool {
+        self.scope == key("header")
+    }
+
     pub fn layer(&mut self, scope: impl Hash) {
         self.ink = None;
         self.scope = key(scope);
@@ -134,12 +138,14 @@ mod tests {
         let b = ids.next("settings");
         assert_ne!(a, b);
         ids.layer("drawer");
+        assert!(!ids.is_header());
         assert_ne!(a, ids.next("settings"));
         ids.subject(("backup-A", "row"));
         let row = ids.next("backup-preview-0");
         ids.subject(("backup-A", "button"));
         assert_ne!(row, ids.next("backup-preview-0"));
         ids.layer("header");
+        assert!(ids.is_header());
         assert_eq!(ids.next("exit"), Actions::new("header").next("exit"));
     }
 

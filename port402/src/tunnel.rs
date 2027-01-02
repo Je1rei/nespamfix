@@ -1508,6 +1508,10 @@ impl Supervisor {
             _ => Network::Unconfirmed,
         }
     }
+    pub fn probe_port(&mut self, profile: &Profile) -> Option<u16> {
+        if profile != &self.profile { return None; }
+        self.speed_port()
+    }
     pub fn speed_port(&mut self) -> Option<u16> {
         self.active.as_mut().and_then(|v| v.core.port())
     }

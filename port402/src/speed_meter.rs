@@ -15,6 +15,8 @@ const COUNT: usize = 8;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Probe {
     Delay,
+    Gstatic,
+    Trace,
     Download,
     Selectel,
     Upload,
@@ -24,7 +26,7 @@ enum Probe {
 impl Probe {
     fn timeout(self) -> u64 {
         match self {
-            Self::Delay => 3,
+            Self::Delay | Self::Gstatic | Self::Trace => 3,
             Self::Download | Self::Upload => 5,
             Self::Selectel | Self::Sample => 6,
         }
@@ -85,7 +87,12 @@ fn interpret(probe: Probe, raw: &[u8]) -> Option<Sample> {
             return None;
         }
         match probe {
-            Probe::Delay => {
+            Probe::Trace => {
+                if status != "200" || !(1..=8192).contains(&received) || !mime.eq_ignore_ascii_case("text/plain") {
+                    return None;
+                }
+            }
+            Probe::Delay | Probe::Gstatic => {
                 if status != "204" || received != 0 {
                     return None;
                 }
@@ -178,6 +185,8 @@ fn measure(probe: Probe, proxy: Option<u16>, cancel: &AtomicBool) -> Option<Samp
     }
     let address = match probe {
         Probe::Delay => "https://cp.cloudflare.com/generate_204".to_owned(),
+        Probe::Gstatic => "https://www.gstatic.com/generate_204".to_owned(),
+        Probe::Trace => "https://www.cloudflare.com/cdn-cgi/trace".to_owned(),
         Probe::Download => format!("https://speed.cloudflare.com/__down?bytes={CHUNK}"),
         Probe::Selectel => {
             cmd.args(["--range", &format!("0-{}", CHUNK - 1)]);
@@ -289,6 +298,10 @@ fn run(
     let mut result = SpeedReading::default();
     for probe in [
         Probe::Delay,
+        // Same route and SOCKS listener as the transfer. These targets are
+        // also used by the VPN connectivity check, independently of speed.
+        Probe::Gstatic,
+        Probe::Trace,
         Probe::Download,
         Probe::Selectel,
         Probe::Upload,
@@ -297,7 +310,8 @@ fn run(
         if stopped() {
             return Err(CANCELLED.into());
         }
-        if probe == Probe::Selectel && result.download.is_some()
+        if matches!(probe, Probe::Gstatic | Probe::Trace) && result.latency.is_some()
+            || probe == Probe::Selectel && result.download.is_some()
             || probe == Probe::Sample && result.upload.is_some()
         {
             continue;
@@ -307,7 +321,12 @@ fn run(
             return Err(CANCELLED.into());
         }
         match probe {
-            Probe::Delay => result.latency = sample.and_then(|s| s.latency),
+            Probe::Delay | Probe::Gstatic | Probe::Trace => {
+                result.latency = sample.and_then(|s| s.latency);
+                if result.latency.is_none() {
+                    continue;
+                }
+            }
             Probe::Download | Probe::Selectel => {
                 result.download = sample.and_then(|s| s.mbps);
                 result.download_done = result.download.is_some() || probe == Probe::Selectel;
@@ -541,6 +560,24 @@ mod tests {
     }
 
     #[test]
+    fn ping_survives_unavailable_speed_hosts_and_rejects_portals() {
+        let delay = b"204|0|0|0.127|0.082|0.128||\n";
+        let trace = b"200|220|0|0.127|0.082|0.128|text/plain; charset=UTF-8|\n";
+        let portal = b"200|220|0|0.127|0.082|0.128|text/html|\n";
+        for (target, reply) in [(Probe::Gstatic, delay.as_slice()), (Probe::Trace, trace.as_slice())] {
+            assert!(interpret(target, portal).is_none());
+            let mut tried = Vec::new();
+            let result = run(|probe| {
+                tried.push(probe);
+                if probe == target { interpret(target, reply) } else { None }
+            }, |_| true, || false).unwrap();
+            assert_eq!(result.latency, Some(45));
+            assert!(result.download.is_none() && result.upload.is_none());
+            assert_eq!(tried.contains(&Probe::Trace), target == Probe::Trace);
+        }
+    }
+
+    #[test]
     fn missing_directions_do_not_erase_successes_or_restart_a_cancelled_job() {
         let delay = Sample {
             latency: Some(17),
@@ -581,7 +618,7 @@ mod tests {
         let answer = run(
             |p| {
                 phases.push(p);
-                Some(rate)
+                Some(if p == Probe::Delay { delay } else { rate })
             },
             |_| true,
             || false,

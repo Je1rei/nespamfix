@@ -1,5 +1,5 @@
-//! Server latency is the time to HTTPS response headers through a temporary
-//! authenticated SOCKS listener. It never uses the imported routing profile.
+//! Measure HTTPS response headers through the connected server's own listener.
+//! Other profiles use temporary authenticated listeners without subscription rules.
 use crate::{engine::Engine, vpn::Profile};
 use serde_json::{Value, json};
 use std::{
@@ -14,9 +14,10 @@ use std::{
 };
 type Res<T> = Result<T, String>;
 const ERROR: &str = "Не удалось проверить сервер через Xray";
-const SITES: [(&str, &str); 2] = [
+const SITES: [(&str, &str); 3] = [
     ("https://www.gstatic.com/generate_204", "204"),
     ("https://www.cloudflare.com/cdn-cgi/trace", "200"),
+    ("https://cp.cloudflare.com/generate_204", "204"),
 ];
 fn secret() -> Res<String> {
     use windows_sys::Win32::Security::Cryptography::{
@@ -89,15 +90,15 @@ fn configuration(
 fn site(
     i: usize,
     port: u16,
-    pass: &str,
+    pass: Option<&str>,
     stop: &AtomicBool,
     won: &AtomicBool,
     until: Instant,
 ) -> Option<u128> {
     let stopped =
         || stop.load(Ordering::Acquire) || won.load(Ordering::Acquire) || Instant::now() >= until;
-    if i == 1 {
-        for _ in 0..14 {
+    if i > 0 {
+        for _ in 0..(14 * i) {
             if stopped() {
                 return None;
             }
@@ -141,7 +142,7 @@ fn site(
     let supplied = child
         .stdin
         .take()
-        .is_some_and(|mut f| writeln!(f, "proxy-user = \"probe:{pass}\"").is_ok());
+        .is_some_and(|mut f| pass.is_none_or(|pass| writeln!(f, "proxy-user = \"probe:{pass}\"").is_ok()));
     loop {
         if !supplied || stopped() {
             let _ = child.kill();
@@ -217,15 +218,28 @@ fn measure_with(
         .saturating_duration_since(Instant::now())
         .min(Duration::from_secs(4));
     engine.launch_from(dir, listener, cfg, timeout, None, dir)?;
-    let won = AtomicBool::new(false);
-    let result = thread::scope(|s| {
-        let a = s.spawn(|| site(0, port, &pass, stop, &won, until));
-        let b = site(1, port, &pass, stop, &won, until);
-        a.join().ok().flatten().or(b)
-    });
+    let result = through_listener(port, Some(&pass), stop, until);
     engine.stop();
     Ok(result)
 }
+
+fn through_listener(port: u16, pass: Option<&str>, stop: &AtomicBool, until: Instant) -> Option<u128> {
+    let won = AtomicBool::new(false);
+    thread::scope(|s| {
+        let a = s.spawn(|| site(0, port, pass, stop, &won, until));
+        let b = s.spawn(|| site(1, port, pass, stop, &won, until));
+        let c = site(2, port, pass, stop, &won, until);
+        a.join().ok().flatten().or(b.join().ok().flatten()).or(c)
+    })
+}
+
+/// The active connection already owns its uplink and DNS configuration.
+/// Use its live listener only. A missing listener must never mean direct.
+pub(crate) fn active(port: u16, stop: &AtomicBool) -> Option<u128> {
+    if port == 0 { return None; }
+    through_listener(port, None, stop, Instant::now() + Duration::from_secs(8))
+}
+
 pub type Target = (usize, usize, Profile);
 pub fn group(
     rows: Vec<Target>,
@@ -346,6 +360,14 @@ mod tests {
         let p = crate::vpn::parse(&format!("vless://{id}@127.0.0.1:{port}"))
             .unwrap()
             .remove(0);
+        assert_eq!(active(0, &stop), None);
+        let mut connected = Engine::default();
+        let port = connected.start(&p, None).unwrap();
+        let connected_ms = active(port, &stop);
+        println!("Running listener: {connected_ms:?} ms");
+        assert!(connected_ms.is_some());
+        connected.stop();
+        assert_eq!(active(port, &stop), None);
         let ms = measure(&p, false, None, &stop).unwrap();
         println!("Authenticated SOCKS5 + loopback VLESS + public HTTPS headers: {ms:?} ms");
         assert!(ms.is_some());

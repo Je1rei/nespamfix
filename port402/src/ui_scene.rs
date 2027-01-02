@@ -795,8 +795,14 @@ impl Board<'_, '_, '_> {
         let hit = rect(pick.x, pick.y, pick.w, pick.h)
             .rounded(px(r.min(pick.radius())))
             .id(element)
-            .block_mouse_except_scroll()
             .cursor_pointer();
+        // Windows consults every hitbox under the pointer for native caption
+        // dragging. Stop at caption buttons, but keep wheel events in lists.
+        let hit = if self.actions.is_header() || (self.child.is_some() && pick.y < 52.) {
+            hit.occlude()
+        } else {
+            hit.block_mouse_except_scroll()
+        };
         // Keep generous pointer bounds separate from the painted surface.
         // Hover, active and the moving glint use the same face as the icon.
         // The menu owns a single highlight. Keep keyboard navigation

@@ -83,6 +83,7 @@ enum Event {
     Validation(Result<(), String>),
 }
 enum Cmd {
+    ProbeActive(Box<crate::vpn::Profile>, Sender<u16>),
     Speed(diagnostics::SpeedPath, crate::ui_text::MeterJob, bool),
     Vpn(Account, Plan, bool),
     Review(review::Request, Option<StopIntent>),
@@ -395,6 +396,12 @@ impl Ui {
                         }
                         continue;
                     }
+                    Ok(Cmd::ProbeActive(profile, reply)) => {
+                        if let Some(port) = vpn.as_mut().and_then(|v| v.probe_port(&profile)) {
+                            let _ = reply.send(port);
+                        }
+                        continue;
+                    }
                     Ok(Cmd::Speed(path, job, automatic)) => {
                         let feed = feed.clone();
                         let proxy = path.checked_endpoint(
@@ -684,6 +691,7 @@ impl Ui {
                     }
                 }
                 Event::Recovery(guard, msg) => {
+                    self.scene.subscriptions.end();
                     self.scene.meter.route(false);
                     self.recovering = true;
                     self.guard = guard;
@@ -693,6 +701,7 @@ impl Ui {
                     self.log(msg);
                 }
                 Event::Vpn(on, g, confirmed, msg) => {
+                    self.scene.subscriptions.end();
                     self.scene.meter.route(confirmed);
                     self.ping = None;
                     self.play(if on {
@@ -1045,7 +1054,10 @@ impl Ui {
         } else {
             "Движок недоступен".into()
         };
-        self.show(Side::Vpn)
+        // Starting an existing profile must not change the current page or drawer.
+        if !self.busy {
+            self.log(self.vpn_message.clone());
+        }
     }
     fn switch_vpn(&mut self) {
         if self.busy {
@@ -1070,7 +1082,7 @@ impl Ui {
             self.log("Сначала отключите локальный SOCKS5");
             return;
         }
-        let Some(a) = self.account.clone() else {
+        let Some(a) = self.account.as_ref().filter(|a| a.selected < a.sub.profiles.len()).cloned() else {
             self.show(Side::Vpn);
             return;
         };
@@ -2204,7 +2216,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 410".into()),
+                    title: Some("Nespamfix · Rust 411".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),

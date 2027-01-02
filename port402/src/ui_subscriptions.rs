@@ -180,11 +180,20 @@ impl Ui {
         if rows.is_empty() {
             return;
         }
+        // The connected profile may differ from the current selection.
+        let (live, rows): (Vec<_>, Vec<_>) = rows.into_iter().partition(|(_, _, profile)| {
+            self.connected_vpn().is_some_and(|v| &v.profile == profile)
+        });
+        let listener = live.first().map(|(_, _, profile)| {
+            let (send, recv) = mpsc::channel();
+            let _ = self.commands.send(Cmd::ProbeActive(Box::new(profile.clone()), send));
+            recv
+        });
         let state = &mut self.scene.subscriptions;
         state.end();
         state.expanded.insert(group, true);
         state.problem = None;
-        state.waiting.extend(rows.iter().map(|(g, i, _)| (*g, *i)));
+        state.waiting.extend(live.iter().chain(&rows).map(|(g, i, _)| (*g, *i)));
         let token = Arc::new(AtomicBool::new(false));
         state.cancel = Some(token.clone());
         let epoch = state.epoch;
@@ -192,8 +201,22 @@ impl Ui {
         let google = Plan::from_settings(&self.conf).google_dns;
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let result = crate::vpn_probe::group(rows, active, google, &token, |g, i, v| {
-                let _ = tx.send(Event::Latency(epoch, g, i, v));
+            let result = std::thread::scope(|scope| {
+                if let Some(listener) = listener {
+                    let token = token.clone();
+                    let tx = tx.clone();
+                    scope.spawn(move || {
+                        let value = listener.recv_timeout(Duration::from_secs(3))
+                            .map_err(|_| "Подключение изменилось. Повторите проверку пинга.".to_owned())
+                            .map(|port| crate::vpn_probe::active(port, &token));
+                        for (g, i, _) in live {
+                            let _ = tx.send(Event::Latency(epoch, g, i, value.clone()));
+                        }
+                    });
+                }
+                crate::vpn_probe::group(rows, active, google, &token, |g, i, v| {
+                    let _ = tx.send(Event::Latency(epoch, g, i, v));
+                })
             });
             let _ = tx.send(Event::Probed(epoch, result));
         });
@@ -210,13 +233,22 @@ impl Ui {
             return;
         }
         let result = match value {
-            Ok(v) => v,
+            Ok(Some(v)) => Some(v),
+            Ok(None) => {
+                state.problem.get_or_insert_with(|| "Не все серверы ответили на проверку пинга через VPN".to_owned());
+                None
+            }
             Err(e) => {
                 state.problem = Some(e);
                 None
             }
         };
         state.latencies.insert((g, i), result);
+        if self.vpn_active && self.account.as_ref().and_then(|a| a.groups().nth(g))
+            .and_then(|a| a.sub.profiles.get(i))
+            .is_some_and(|p| state.connected.as_ref().is_some_and(|v| &v.profile == p)) {
+            self.ping = result;
+        }
         if g == 0 && self.account.as_ref().is_some_and(|a| a.selected == i) && !self.vpn_active {
             self.ping = result
         }
@@ -587,13 +619,15 @@ impl Board<'_, '_, '_> {
                         );
                     }
                     let right = if g.source.is_some() { 317. } else { 290. };
-                    let ms = panel.latencies.get(&(index, i)).copied().or_else(|| {
-                        if connected || (selected && !u.vpn_active) {
-                            u.ping.map(Some)
-                        } else {
-                            None
-                        }
-                    });
+                    let measured = panel.latencies.get(&(index, i)).copied();
+                    let ms = if connected {
+                        // A new health reply supersedes any older manual timeout.
+                        u.ping.map(Some).or(measured)
+                    } else if selected && !u.vpn_active {
+                        measured.or_else(|| u.ping.map(Some))
+                    } else {
+                        measured
+                    };
                     let pending = panel.waiting.contains(&(index, i));
                     let has_value = pending || ms.is_some();
                     let end = if has_value { right - 80. } else { right - 29. };
