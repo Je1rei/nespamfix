@@ -38,6 +38,9 @@ func probe(phase string, port uint16) string {
 	case "Download":
 		target = "https://speed.cloudflare.com/__down?bytes=" + strconv.Itoa(chunk)
 		limit, timeout = chunk, 8*time.Second
+	case "LibreDownload":
+		target = "https://speed.fs-it.systems/backend/garbage.php?ckSize=1"
+		limit, timeout = 1<<20, 6*time.Second
 	case "Selectel":
 		target = "https://speedtest.selectel.ru/100MB?nocache=" + strconv.FormatInt(time.Now().UnixMilli(), 10)
 		limit, timeout = chunk, 8*time.Second

@@ -532,6 +532,9 @@ impl Ui {
                 if reading.via_selectel {
                     summary.push_str(" · загрузка Selectel");
                 }
+                if reading.via_libre {
+                    summary.push_str(" · загрузка LibreSpeed по 1 МиБ");
+                }
                 if reading.short_upload {
                     summary.push_str(" · оценка отдачи по 128 КиБ");
                 }

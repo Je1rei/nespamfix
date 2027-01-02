@@ -18,6 +18,7 @@ enum Probe {
     Trace,
     Download,
     Selectel,
+    LibreDownload,
     Upload,
     Libre,
     Sample,
@@ -28,6 +29,7 @@ impl Probe {
         match self {
             Self::Delay | Self::Gstatic | Self::Trace => 4,
             Self::Download | Self::Selectel => 8,
+            Self::LibreDownload => 6,
             Self::Upload | Self::Libre | Self::Sample => 7,
         }
     }
@@ -47,6 +49,7 @@ impl Probe {
             Self::Trace => "Пинг Cloudflare Trace",
             Self::Download => "Загрузка Cloudflare",
             Self::Selectel => "Загрузка Selectel",
+            Self::LibreDownload => "Загрузка LibreSpeed",
             Self::Upload => "Отдача Cloudflare",
             Self::Libre => "Отдача LibreSpeed",
             Self::Sample => "Короткая отдача Cloudflare",
@@ -61,6 +64,7 @@ pub(crate) struct SpeedReading {
     pub latency: Option<u128>,
     pub download_done: bool,
     pub via_selectel: bool,
+    pub via_libre: bool,
     pub short_upload: bool,
 }
 
@@ -106,8 +110,9 @@ fn interpret(probe: Probe, raw: &[u8]) -> Option<Sample> {
                     return None;
                 }
             }
-            Probe::Download | Probe::Selectel => {
-                if !mime.eq_ignore_ascii_case("application/octet-stream") || received != CHUNK {
+            Probe::Download | Probe::Selectel | Probe::LibreDownload => {
+                let expected = if probe == Probe::LibreDownload { 1 << 20 } else { CHUNK };
+                if !mime.eq_ignore_ascii_case("application/octet-stream") || received != expected {
                     return None;
                 }
                 if probe == Probe::Selectel {
@@ -273,21 +278,22 @@ fn run(
         Probe::Trace,
         Probe::Download,
         Probe::Selectel,
+        Probe::LibreDownload,
         Probe::Upload,
         Probe::Libre,
         Probe::Sample,
     ] {
         // If Cloudflare download failed, try the independent endpoint first.
         let probe = match probe {
-            Probe::Upload if result.via_selectel => Probe::Libre,
-            Probe::Libre if result.via_selectel => Probe::Upload,
+            Probe::Upload if result.via_selectel || result.via_libre || result.download.is_none() => Probe::Libre,
+            Probe::Libre if result.via_selectel || result.via_libre || result.download.is_none() => Probe::Upload,
             other => other,
         };
         if stopped() {
             return Err(CANCELLED.into());
         }
         if matches!(probe, Probe::Gstatic | Probe::Trace) && result.latency.is_some()
-            || probe == Probe::Selectel && result.download.is_some()
+            || matches!(probe, Probe::Selectel | Probe::LibreDownload) && result.download.is_some()
             || matches!(probe, Probe::Upload | Probe::Libre | Probe::Sample) && result.upload.is_some()
         {
             continue;
@@ -303,9 +309,10 @@ fn run(
                     continue;
                 }
             }
-            Probe::Download | Probe::Selectel => {
+            Probe::Download | Probe::Selectel | Probe::LibreDownload => {
                 result.download = sample.and_then(|s| s.mbps);
-                result.download_done = result.download.is_some() || probe == Probe::Selectel;
+                result.download_done = result.download.is_some() || probe == Probe::LibreDownload;
+                result.via_libre = probe == Probe::LibreDownload && result.download.is_some();
                 result.via_selectel = probe == Probe::Selectel && result.download.is_some();
                 result.latency = result.latency.or_else(|| sample.and_then(|s| s.latency));
             }
@@ -558,6 +565,21 @@ mod tests {
     }
 
     #[test]
+    fn short_download_only_after_both_large_transfers_fail() {
+        let wire = "200|1048576|0|0.3|0.1|0.5|application/octet-stream|";
+        let sample = interpret(Probe::LibreDownload, wire.as_bytes()).unwrap();
+        assert!(interpret(Probe::Download, wire.as_bytes()).is_none());
+        assert!(interpret(Probe::LibreDownload, wire.replace("1048576", "1048575").as_bytes()).is_none());
+        let mut phases = Vec::new();
+        let result = run(|p| {
+            phases.push(p);
+            matches!(p, Probe::Delay | Probe::LibreDownload | Probe::Libre).then_some(sample)
+        }, |_| true, || false).unwrap();
+        assert_eq!(phases, [Probe::Delay, Probe::Download, Probe::Selectel, Probe::LibreDownload, Probe::Libre]);
+        assert!(result.via_libre && result.download_done && result.upload.is_some());
+    }
+
+    #[test]
     fn backup_upload_requires_a_completed_empty_response() {
         let response = "200|0|786432|0.45|0.12|0.45|text/html|";
         assert!(interpret(Probe::Libre, response.as_bytes()).is_some());
@@ -648,4 +670,44 @@ mod tests {
         assert!(aborted.is_err());
         assert_eq!(phases, [Probe::Delay]);
     }
+}
+
+// Explicit guest-only smoke test. Never save a subscription or reveal its
+// names, endpoints, credentials, response body or transport errors.
+#[cfg(test)]
+#[test]
+#[ignore = "Requires an authorised HTTPS subscription on stdin in the isolated VM"]
+fn private_subscription_meter() {
+    assert!(crate::updates::isolated_guest());
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    assert!(line.trim().starts_with("https://"));
+    let account = crate::store::Account::import(line).ok().expect("HTTPS import failed");
+    let profiles = &account.current.sub.profiles;
+    println!("Imported {} profiles into memory", profiles.len());
+    let preferred = profiles.iter().position(|p| {
+        let n = p.name.to_lowercase();
+        (n.contains("эстон") || n.contains("estonia")) && n.contains("discord")
+    }).unwrap_or(0);
+    let cancel = AtomicBool::new(false);
+    for index in [preferred, 0].into_iter().take(if preferred == 0 { 1 } else { 2 }) {
+        let mut engine = crate::engine::Engine::default();
+        let Ok(port) = engine.start(&profiles[index], None) else {
+            println!("Listener unavailable");
+            continue;
+        };
+        println!("Profile #{} listener started", index + 1);
+        let ping = crate::vpn_probe::active(port, &cancel);
+        println!("HTTPS ping {ping:?} ms");
+        let reading = speed(Some(port), &cancel, |_| true, |detail| println!("{detail}"));
+        engine.stop();
+        assert!(crate::vpn_probe::active(port, &cancel).is_none());
+        if let Ok(value) = reading {
+            if value.download.is_some() && value.upload.is_some() && value.latency.is_some() {
+                println!("Meter and shutdown OK");
+                return;
+            }
+        }
+    }
+    panic!("No complete measurement through this subscription");
 }
