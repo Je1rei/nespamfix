@@ -140,6 +140,17 @@ impl Ui {
                 r.report = None;
             }
             Ok(mut report) => {
+                // Both preview and disconnect supply a verified process snapshot.
+                // Reuse its exact paths instead of enumerating all processes again.
+                let mut seen = std::collections::HashSet::new();
+                let paths: Vec<_> = report.rows.iter()
+                    .map(|row| &row.id.path)
+                    .filter(|path| seen.insert(path.as_str()))
+                    .cloned()
+                    .collect();
+                if !paths.is_empty() {
+                    self.app_icons.request(&self.tx, paths, false);
+                }
                 if report.rows.len() <= 9 {
                     r.open
                         .extend(report.rows.iter().map(|row| row.family.clone()))
@@ -350,7 +361,10 @@ impl Board<'_, '_, '_> {
                         selected > 0 && selected < n,
                     );
                 }
-                let x = if r.preview { 36. } else { 63. };
+                let icon_x = if r.preview { 36. } else { 63. };
+                let artwork = review::family_icon_path(&rows[i..i + n]);
+                self.application_icon(icon_x, y + 9.5, 18., artwork);
+                let x = icon_x + 25.;
                 let title = if selected == 0 {
                     format!("{group} · {n}")
                 } else {
@@ -384,10 +398,12 @@ impl Board<'_, '_, '_> {
                     self.glass_check(39., y + 4., 17., checked, false);
                     self.hit(27., y, 389., 28., format!("review-row-{i}"));
                 }
+                let icon_x = if r.preview { 39. } else { 66. };
+                self.application_icon(icon_x, y + 6., 14., &row.id.path);
                 self.label(
-                    if r.preview { 39. } else { 66. },
+                    icon_x + 21.,
                     y + 2.,
-                    230.,
+                    209.,
                     row.name.clone(),
                     12.5,
                     TEXT,

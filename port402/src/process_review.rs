@@ -29,6 +29,19 @@ pub struct Row {
     pub family: String,
     pub required: bool,
 }
+/// A child may predate the main executable in the snapshot. Prefer the
+/// program matching the family, never an unrelated install with the same name.
+pub(crate) fn family_icon_path(rows: &[Row]) -> &str {
+    let Some(first) = rows.first() else { return ""; };
+    let main = rows.iter().find(|row| {
+        std::path::Path::new(&row.name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case(&first.family))
+    });
+    &main.unwrap_or(first).id.path
+}
+
 #[derive(Clone, Debug)]
 pub struct Node {
     pub name: String,
@@ -847,6 +860,20 @@ mod tests {
             Ok(Decision::Stop { release: true })
         ));
     }
+    #[test]
+    fn review_icon_uses_the_main_executable_from_this_group() {
+        let row = |name: &str, pid| Row {
+            id: Id { pid, born: 1, path: format!(r"C:\Apps\{name}") },
+            family: "Codex".into(),
+            name: name.into(),
+            required: true,
+        };
+        let rows = [row("codex-command-runner.exe", 20), row("CODEX.exe", 21)];
+        assert_eq!(family_icon_path(&rows), rows[1].id.path);
+        assert_eq!(family_icon_path(&rows[..1]), rows[0].id.path);
+        assert_eq!(family_icon_path(&[]), "");
+    }
+
     #[test]
     fn review_family_tri_state_is_scoped_and_uses_creation_time() {
         let row = |family: &str, pid, born| Row {
