@@ -4,12 +4,12 @@ impl AuxUi {
         let Some(main) = self.owner.upgrade() else {
             return;
         };
-        let channel = Channel::ALL[self.offset.min(4)];
+        let channel = Channel::ALL[self.offset.min(Channel::ALL.len() - 1)];
         let mut plan = channel.plan(&main.read(cx).conf);
         let original = plan.clone();
         match action {
             _ if action.starts_with("channel-") && self.tab==0 => {
-                if let Ok(index @ 0..=4) = action[8..].parse::<usize>() {
+                if let Ok(index) = action[8..].parse::<usize>() && index < Channel::ALL.len() {
                     self.offset=index;
                     self.step_target=None;
                     cx.notify();
@@ -273,7 +273,7 @@ fn short_program(path: &str) -> String {
 }
 impl Board<'_, '_, '_> {
     fn scenario_dialog(&mut self, d: &AuxUi) {
-        let channel=Channel::ALL[d.offset.min(4)];
+        let channel=Channel::ALL[d.offset.min(Channel::ALL.len() - 1)];
         let s=channel.plan(&self.ui.conf);
         self.strong(24., 14., 190., "Сценарии", 20., FG);
         self.aux_close(678., 18.);
@@ -504,7 +504,7 @@ impl Board<'_, '_, '_> {
         let mut options = base
             .into_iter()
             .filter(|(_,key)| !matches!((channel,*key),
-                (Channel::Vpn|Channel::Socks|Channel::Shared,"start-vpn") | (Channel::Zapret|Channel::Shared,"start-z") |
+                (Channel::Vpn|Channel::Shared,"start-vpn") | (Channel::Zapret|Channel::Shared,"start-z") |
                 (Channel::Vpn,"stop-vpn") | (Channel::Telegram,"start-tg"|"stop-tg") | (Channel::Zapret,"stop-z")))
             .map(|(a, b)| (a.to_string(), b.to_string()))
             .collect::<Vec<_>>();

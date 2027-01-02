@@ -35,7 +35,7 @@ pub struct Scenario {
 }
 pub const MAX: usize = 10;
 
-/// Shared is the original Classic-compatible plan. The four component
+/// Shared is the original Classic-compatible plan. The three component
 /// plans never inherit its stop steps or its local application approvals.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Channel {
@@ -44,16 +44,14 @@ pub enum Channel {
     Vpn,
     Zapret,
     Telegram,
-    Socks,
 }
 impl Channel {
-    pub const ALL: [Self; 5] = [Self::Vpn, Self::Zapret, Self::Telegram, Self::Socks, Self::Shared];
+    pub const ALL: [Self; 4] = [Self::Vpn, Self::Zapret, Self::Telegram, Self::Shared];
     pub fn label(self) -> &'static str {
         match self {
             Self::Vpn => "VPN",
             Self::Zapret => "Zapret",
             Self::Telegram => "TgWsProxy",
-            Self::Socks => "SOCKS5",
             Self::Shared => "Вместе",
         }
     }
@@ -62,7 +60,6 @@ impl Channel {
             Self::Vpn => "vpn",
             Self::Zapret => "zapret",
             Self::Telegram => "telegram",
-            Self::Socks => "socks",
             Self::Shared => "shared",
         }
     }
@@ -96,7 +93,7 @@ impl Channel {
     }
     pub fn accepts_start(self, step: &Start) -> bool {
         !matches!((self, step), (Self::Telegram, Start::Telegram)
-            | (Self::Vpn|Self::Socks|Self::Shared,Start::Vpn)
+            | (Self::Vpn|Self::Shared,Start::Vpn)
             | (Self::Zapret|Self::Shared,Start::Zapret))
     }
 }
@@ -424,6 +421,16 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_secs(10));
     }
     #[test]
+    fn retired_socks_rules_are_ignored_and_shared_stays_independent() {
+        let settings = serde_json::json!({
+            "serviceScenarios":{"socks":{"start":["Telegram"],"stop":["Zapret"],"watch":["Discord"]}}
+        });
+        assert_eq!(Channel::ALL, [Channel::Vpn,Channel::Zapret,Channel::Telegram,Channel::Shared]);
+        for channel in Channel::ALL {
+            assert_eq!(channel.plan(&settings),Scenario::default());
+        }
+    }
+    #[test]
     fn service_plans_survive_roundtrip_and_do_not_inherit_other_stops() {
         let old = serde_json::json!({"start":["Telegram"],"stop":["Vpn"],"watch":["Discord"]});
         let mut settings = serde_json::json!({"buttonScenario":old});
@@ -437,13 +444,11 @@ mod tests {
         assert_eq!(Channel::Vpn.plan(&copy), plan);
         assert_eq!(Channel::Zapret.plan(&copy), Scenario::default());
         assert_eq!(Channel::Telegram.plan(&copy), Scenario::default());
-        assert_eq!(Channel::Socks.plan(&copy), Scenario::default());
         assert_eq!(copy["buttonScenario"], old);
         assert!(!Channel::Vpn.accepts_stop(&Stop::Vpn));
         assert!(!Channel::Zapret.accepts_stop(&Stop::Zapret));
         assert!(!Channel::Telegram.accepts_start(&Start::Telegram));
         assert!(Channel::Telegram.accepts_start(&Start::Vpn));
-        assert!(!Channel::Socks.accepts_start(&Start::Vpn));
         assert!(Channel::Vpn.accepts_start(&Start::Zapret));
     }
     #[test]

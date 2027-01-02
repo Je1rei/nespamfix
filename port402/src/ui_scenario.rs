@@ -16,7 +16,7 @@ struct Stopping {
     due: Instant,
     custom: bool,
 }
-struct ScenarioApprovals([scenario::approval::Local; 5]);
+struct ScenarioApprovals([scenario::approval::Local; Channel::ALL.len()]);
 impl Default for ScenarioApprovals {
     fn default() -> Self {
         Self(Channel::ALL.map(scenario::approval::Local::for_channel))
@@ -852,7 +852,6 @@ impl Ui {
         match ch {
             Channel::Shared => self.owned().any(),
             Channel::Vpn => self.vpn_active && !self.recovering,
-            Channel::Socks => self.port.is_some(),
             Channel::Telegram => self.tg_owned,
             Channel::Zapret => self.extra.active.is_some(),
         }
@@ -877,7 +876,7 @@ impl Ui {
         }
         let sent = match ch {
             Channel::Shared => return,
-            Channel::Vpn | Channel::Socks if self.busy => return,
+            Channel::Vpn if self.busy => return,
             Channel::Vpn if !on => {
                 if configured {
                     self.start_component_stop(ch,plan);
@@ -885,11 +884,6 @@ impl Ui {
                 return;
             }
             Channel::Vpn => { self.connect_vpn(!automatic); self.busy }
-            Channel::Socks => {
-                if on && !self.flag("enableVpn") { self.log("Включите VPN в настройках"); return; }
-                self.proxy();
-                self.busy
-            }
             Channel::Telegram => {
                 if self.tg_busy {return}
                 if self.outside_tg(){

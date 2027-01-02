@@ -203,7 +203,7 @@ impl Board<'_, '_, '_> {
             self.outline(179., top + 122., 138., 32., "Через Windows", "windows-location");
             top += 194.;
         }
-        if "запуск сервисов режим быстро полностью сценарий запуска сценарии vpn zapret tgwsproxy socks5 действия программы сайты выключение остановка".contains(&needle) {
+        if "запуск сервисов режим быстро полностью сценарий запуска сценарии vpn zapret tgwsproxy действия программы сайты выключение остановка".contains(&needle) {
             self.section(24., top, "ЗАПУСК СЕРВИСОВ");
             self.card(16., top + 22., 318., 162.);
             let full = u.flag("fullMode");
@@ -216,7 +216,7 @@ impl Board<'_, '_, '_> {
             self.line(31., top + 114., 287.);
             self.icon(31., top + 138., 20., "Workflow");
             self.title(65., top + 125., 235., "Сценарии");
-            self.sub(65., top + 148., 235., "VPN, Zapret, TgWsProxy и SOCKS5");
+            self.sub(65., top + 148., 235., "VPN, Zapret и TgWsProxy");
             self.icon(304., top + 142., 13., "ChevronRight");
             self.hit_round(20., top + 116., 310., 63., 16., "scenario");
             top += 206.;

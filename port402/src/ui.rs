@@ -815,13 +815,11 @@ impl Ui {
                     self.busy = false;
                     self.port = r.as_ref().ok().copied().flatten();
                     self.clock = self.port.map(|_| Instant::now());
-                    let ok=r.is_ok();
                     self.log(match r {
                         Ok(Some(p)) => format!("SOCKS5 · 127.0.0.1:{p} · Системный VPN выключен"),
                         Ok(None) => "Локальный прокси остановлен".into(),
                         Err(e) => e,
                     });
-                    self.component_reply(Channel::Socks,ok);
                 }
                 Event::Refreshed(result) => self.refresh_result(result),
                 Event::Imported(r) => {
@@ -1852,7 +1850,13 @@ impl Ui {
             "validate"=>self.check_plan(),
             _ if k.starts_with("route:")=>self.edit_plan(&k[6..]),
             "runtg"=>self.component_toggle(Channel::Telegram,false),
-            "proxy"=>self.component_toggle(Channel::Socks,false),
+            "proxy"=> {
+                if !self.flag("enableVpn") && self.port.is_none() {
+                    self.log("Включите VPN в настройках")
+                } else {
+                    self.proxy()
+                }
+            },
             "copyport"=>if let Some(port)=self.port{cx.write_to_clipboard(ClipboardItem::new_string(format!("127.0.0.1:{port}")));self.log("Адрес скопирован")}else{self.log("Локальный прокси выключен")},
             "forget"=>{let rev=self.scene.subscriptions.revision;self.subscription_action(&format!("sub-remove:{rev}:0"),cx)}
             "OpenHostsMods"|"files2"=>{
