@@ -119,9 +119,14 @@ public partial class MainWindow
             }
         }
 
+        // The shared pill styles opt out of focus. A modal must take focus from
+        // the underlying drawer, whose focus adorner otherwise paints above it.
+        var dialogFocus = (Style)FindResource("DialogPillFocus");
         var primary = new Button
         {
             Style = (Style)FindResource("PillButton"),
+            Focusable = true,
+            FocusVisualStyle = dialogFocus,
             Content = new TextBlock { Text = primaryText },
             MinWidth = 112,
             Margin = new Thickness(0, 0, 8, 0)
@@ -145,6 +150,8 @@ public partial class MainWindow
             secondary = new Button
             {
                 Style = (Style)FindResource("OutlinePillButton"),
+                Focusable = true,
+                FocusVisualStyle = dialogFocus,
                 Content = new TextBlock { Text = secondaryText }
             };
             secondary.Click += (_, _) => Answer(onSecondary);
@@ -184,6 +191,9 @@ public partial class MainWindow
             Child = content
         };
         AddCardGlow(card, DialogGlow(tone));
+        KeyboardNavigation.SetTabNavigation(card, KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetControlTabNavigation(card, KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetDirectionalNavigation(card, KeyboardNavigationMode.Contained);
         card.MouseLeftButtonDown += (_, e) => e.Handled = true;
 
         var overlay = new Border
@@ -206,7 +216,12 @@ public partial class MainWindow
         MainGrid.Children.Add(overlay);
 
         PlayEnterAnimation(card, 8, 0.2);
-        ((focusSecondary || tone == DialogTone.Error) && secondary is not null ? secondary : primary).Focus();
+        var target = (focusSecondary || tone == DialogTone.Error) && secondary is not null ? secondary : primary;
+        if (!target.Focus())
+            target.Loaded += (_, _) =>
+            {
+                if (_activeDialogOverlay == overlay && !overlay.IsKeyboardFocusWithin) target.Focus();
+            };
     }
 
     private Border CreateDialogSwitch(string text, bool isChecked, out System.Windows.Controls.CheckBox toggle)

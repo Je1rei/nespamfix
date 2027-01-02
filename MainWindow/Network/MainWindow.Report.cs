@@ -58,6 +58,7 @@ public partial class MainWindow
         sb.AppendLine($"Nespamfix {AppVersion.Display}");
         sb.AppendLine($"Дата: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine($"Windows: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
+        if (EditionBridge.LastImportFailure is { } failure) sb.AppendLine(failure);
         sb.AppendLine();
         sb.AppendLine("== Компоненты ==");
         sb.AppendLine($"Zapret: {ReadVersion(Path.Combine(zapretDir, "version.txt"))}, ветка {_settings.ZapretGeneration}, {(status.ZapretRunning ? "запущен" : "не запущен")}");

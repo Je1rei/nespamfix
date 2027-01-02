@@ -998,6 +998,18 @@
     </Style>
 
 
+    <Style x:Key="DialogPillFocus" TargetType="Control">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Control">
+                    <Border Margin="-3" CornerRadius="17" BorderThickness="1.5"
+                            BorderBrush="{DynamicResource BrushTextPrimary}"
+                            IsHitTestVisible="False" SnapsToDevicePixels="True"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="PillButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Focusable" Value="False"/>

@@ -120,6 +120,50 @@ internal sealed class EditionBridge(string root, string host, EditionProfile pro
         catch { File.Delete(ticket); throw; }
     }
 
+    // Keep the last failure for this session even if the service log rolls over.
+    private static volatile string? lastImportFailure;
+    internal static string? LastImportFailure => lastImportFailure;
+
+    // Whitelist the diagnostic vocabulary. Never log the raw pipe, exception
+    // text, subscription data, paths, or a reply for a different request.
+    internal static string ImportFailure(string? reply, string nonce)
+    {
+        string prefix = $"FAILED {nonce} ";
+        string code = reply?.StartsWith(prefix, StringComparison.Ordinal) == true ? reply[prefix.Length..] : "";
+        string? reason = code switch
+        {
+            "TICKET" => "не удалось проверить запуск из Classic",
+            "INSTANCE" => "не удалось запустить отдельный экземпляр",
+            "GUARD_CHECK" => "не удалось проверить состояние защиты VPN в Rust",
+            "GUARD_ACTIVE" => "в Rust ещё активна защита VPN",
+            "SNAPSHOT" => "не удалось прочитать защищённую копию Classic",
+            "DIRECTORY" => "не удалось создать папку профиля",
+            "FILES" => "не удалось прочитать файлы профиля",
+            "SETTINGS" => "не удалось перенести настройки приложения или сценарии",
+            "VPN_READ" => "не удалось прочитать защищённые настройки VPN",
+            "VPN_PROFILE" => "не удалось перенести серверы или правила VPN",
+            "STRATEGIES" => "не удалось перенести результаты проверки стратегий",
+            "STRATEGY_UNKNOWN" => "в Rust нет выбранной стратегии Zapret",
+            "MODS" => "не удалось перенести моды",
+            "ZAPRET" => "не удалось перенести списки или режим Zapret",
+            "TELEGRAM" => "не удалось перенести настройки TgWsProxy",
+            "TRACKS" => "не удалось перенести треки",
+            "PROFILE" => "не удалось подготовить профиль Rust",
+            "SAVE" => "не удалось сохранить профиль Rust",
+            "READBACK" => "проверка сохранённого профиля Rust не прошла",
+            "REVERSE" => "не удалось проверить обратный перенос в Classic",
+            "BASELINE" => "не удалось сохранить данные для возврата в Classic",
+            _ => null
+        };
+        if (reason is null)
+            code = reply is null ? "NO_REPLY" : "INVALID_REPLY";
+        lastImportFailure = $"Переход на Rust ({DateTime.Now:HH:mm:ss}) — {code}";
+        ServiceDebugLog.Write("edition", $"Импорт в Rust остановлен на этапе {code}.");
+        return reason is null
+            ? "Rust не подтвердил перенос профиля. Настройки Classic сохранены."
+            : $"Переход остановлен — {reason}. Настройки Classic сохранены.";
+    }
+
     private async Task StartAsync(EditionPackage package, string command, string? action, CancellationToken token)
     {
         string nonce = Guid.NewGuid().ToString("N");
@@ -132,7 +176,9 @@ internal sealed class EditionBridge(string root, string host, EditionProfile pro
             string? reply = await child.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false);
             if (command == "run" && reply == $"FORWARDED {nonce}") return;
             if (reply != $"READY {nonce} {digest}" || child.HasExited)
-                throw new InvalidDataException("Rust не подтвердил перенос профиля и возможность возврата.");
+                throw new InvalidDataException(command == "import"
+                    ? ImportFailure(reply, nonce)
+                    : "Rust не подтвердил запуск.");
             token.ThrowIfCancellationRequested();
             await child.StandardInput.WriteLineAsync($"COMMIT {nonce}".AsMemory(), timeout.Token).ConfigureAwait(false);
             if (await child.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false) != $"ACCEPTED {nonce}" ||

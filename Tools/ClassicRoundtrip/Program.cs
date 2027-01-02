@@ -14,7 +14,7 @@ if(Environment.MachineName!="DESKTOP-BEKIN16" ||
    !System.Text.RegularExpressions.Regex.IsMatch(work,@"^C:\\Program Files\\RustBridgeQA-[0-9a-f]{16}$") ||
    (args.Length!=1 && args is not ["--classic","--after-rust",_]) || !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
     throw new Exception("Isolated guest only");
-var a=args[0]=="upgrade403" ? Assembly.Load(File.ReadAllBytes(Path.Combine(work,"Nespamfix.dll"))) : Assembly.LoadFrom(Path.Combine(work,"Nespamfix.dll"));
+var a=args[0] is "upgrade403" or "upgrade404" ? Assembly.Load(File.ReadAllBytes(Path.Combine(work,"Nespamfix.dll"))) : Assembly.LoadFrom(Path.Combine(work,"Nespamfix.dll"));
 Type T(string name)=>a.GetType("NetFix.Services."+name,true)!;
 const BindingFlags flags=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
 object New(string name,params object?[] values)=>Activator.CreateInstance(T(name),flags,null,values,null)!;
@@ -31,7 +31,8 @@ string Resolve(string s){
     if(s.Contains("..") || s.Contains(':')||Path.IsPathRooted(s))throw new Exception("Invalid fixture key");
     return Path.Combine(fixture,s);
 }
-if(args[0]=="upgrade403"){
+if(args[0] is "upgrade403" or "upgrade404"){
+    var (previous,targetVersion)=args[0]=="upgrade404"?("1.2.1.404","1.2.1.405"):("1.2.1.403","1.2.1.404");
     // Run in a separate guest session. Hold the instance mutex so neither GUI
     // can adopt the user's profile while we exercise the original update worker.
     if(Process.GetCurrentProcess().SessionId!=0)throw new Exception("SSH session only");
@@ -39,32 +40,32 @@ if(args[0]=="upgrade403"){
     if(!created)throw new Exception("Occupied session");
 
     var done=Task.Run(async ()=>{
-        var (offer,download)=await ReleaseFixture.Accept(T("UpdateService"),"1.2.1.404",work,Test);
+        var (offer,download)=await ReleaseFixture.Accept(T("UpdateService"),targetVersion,work,Test);
         var stage=(Task<string>)Call(T("UpdateInstaller"),"StageAsync",download,CancellationToken.None)!;
         string folder=await stage;
         Log("STAGED "+folder);
         string exe=Path.Combine(work,"Nespamfix.exe");
-        Test(FileVersionInfo.GetVersionInfo(exe).FileVersion=="1.2.1.403","original 403 host");
+        Test(FileVersionInfo.GetVersionInfo(exe).FileVersion==previous,"original "+previous+" host");
         using var parent=Process.Start(new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=work,ArgumentList={"--restarted","--autostart"}})!;
         using var worker=Process.Start(new ProcessStartInfo(Path.Combine(folder,"Nespamfix.exe")){
             WorkingDirectory=folder,UseShellExecute=false,ArgumentList={"--apply-verified-update",parent.Id.ToString(),parent.StartTime.ToUniversalTime().Ticks.ToString(),exe}})!;
         try{
             for(int i=0;i<120&&!File.Exists(Path.Combine(folder,"ready"))&&!worker.HasExited;i++)await Task.Delay(50);
-            Test(File.Exists(Path.Combine(folder,"ready")),"403 worker ready");
+            Test(File.Exists(Path.Combine(folder,"ready")),"previous worker ready");
         }finally{if(!parent.HasExited)parent.Kill();parent.WaitForExit();}
         Test(worker.WaitForExit(35000)&&worker.ExitCode==0,"worker completed "+(worker.HasExited?worker.ExitCode:-1));
-        using var archive=System.IO.Compression.ZipFile.OpenRead(Path.Combine(work,"Nespamfix-1.2.1.404-win-x64.zip"));
+        using var archive=System.IO.Compression.ZipFile.OpenRead(Path.Combine(work,$"Nespamfix-{targetVersion}-win-x64.zip"));
         foreach(var entry in archive.Entries.Where(x=>x.Name.Length!=0)){
             using var stream=entry.Open();
             string target=Path.Combine(work,entry.FullName.Split('/',2)[1]);
             if(!SHA256.HashData(stream).SequenceEqual(SHA256.HashData(File.ReadAllBytes(target))))throw new InvalidDataException(entry.FullName);
         }
-        Test(FileVersionInfo.GetVersionInfo(exe).FileVersion=="1.2.1.404","all installed files match 404 ZIP");
+        Test(FileVersionInfo.GetVersionInfo(exe).FileVersion==targetVersion,"all installed files match "+targetVersion+" ZIP");
         foreach(var proc in Process.GetProcessesByName("Nespamfix").Where(p=>p.SessionId==0 && p.MainModule?.FileName==exe))
             Test(proc.WaitForExit(16000),"secondary client exited");
         Call(T("UpdateInstaller"),"DeleteWork",folder);
     });
-    try{done.GetAwaiter().GetResult();Log("PASS 403 to 404");}
+    try{done.GetAwaiter().GetResult();Log($"PASS {previous} to {targetVersion}");}
     catch(Exception e){Log("FAIL "+e);Environment.ExitCode=1;}
     return;
 }
@@ -84,7 +85,7 @@ string[] names()=>Directory.GetFiles(fixture,"*",SearchOption.AllDirectories).Se
 string Hash()=>Convert.ToHexString(SHA256.HashData(names().Order().SelectMany(k=>SHA256.HashData(Read(k))).ToArray()));
 JsonNode Plain(string path)=>JsonNode.Parse(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser))!;
 async Task Switch(bool upgrade=false){
-    string version=args[0]=="older"?"1.2.1.405rust":"1.2.1.406rust";
+    string version=args[0]=="older"?"1.2.1.405rust":"1.2.1.407rust";
     var (offer,package)=await ReleaseFixture.Accept(T("UpdateService"),version,work,Test);
     try{
         await (Task)(upgrade?Call(bridge,"UpdateRustAsync",offer,package,CancellationToken.None):Call(bridge,"ActivateAsync",offer,package,names(),new[]{"zapret"},CancellationToken.None))!;
@@ -96,7 +97,28 @@ async Task Switch(bool upgrade=false){
 try{
     var step=args[0];
     Log("START "+step);
-    if(step=="classic-login-checks"){
+    if(step=="diagnose-import"){
+        string? ReportLine() => T("EditionBridge").GetProperty("LastImportFailure",flags)!.GetValue(null) as string;
+        const string strategy="appdata/zapret_configs_v2.json";
+        var old=Read(strategy);
+        var before=Hash();
+        try {
+            Save(strategy,new {CurrentConfig="missing-test-only.bat"});
+            bool refused=false;
+            try { await Switch(); }
+            catch(InvalidDataException e) when(e.Message.Contains("нет выбранной стратегии Zapret",StringComparison.Ordinal)){refused=true;}
+            Test(refused&&!File.Exists(path),"unknown strategy reported, Classic remains active");
+            Test(ReportLine()?.EndsWith("STRATEGY_UNKNOWN",StringComparison.Ordinal)==true,
+                 "support report retains the refusal stage");
+        } finally { Write(strategy,old); }
+        Test(before==Hash(),"failed migration preserved Classic");
+        string Message(string line)=>(string)Call(T("EditionBridge"),"ImportFailure",line,"test")!;
+        Test(!Message("FAILED foreign VPN_PROFILE").Contains("правила VPN") &&
+             !Message("FAILED test secret-placeholder").Contains("secret-placeholder") &&
+             ReportLine()?.EndsWith("INVALID_REPLY",StringComparison.Ordinal)==true,
+             "untrusted diagnostic payload ignored");
+    }
+    else if(step=="classic-login-checks"){
         AutostartChecks.Run(work,T("ClassicAutostart"),Test);
     }
     else if(step=="--autostart"){
@@ -197,6 +219,11 @@ try{
     else if(step=="again"){
         var c=JsonNode.Parse(File.ReadAllBytes(Path.Combine(Current(),"settings.json")))!;
         Test(c["soundVolume"]!.ToString()=="64"&&c["light"]!.GetValue<bool>()&&!c["routing"]!["googleDns"]!.GetValue<bool>()&&c["glassDensity"]!.ToString()=="dense"&&c["glassBackground"]!.ToString()=="wallpaper","repeat import including Liquid Glass and VPN edits");
+    }
+    else if(step=="return-unedited"){
+        var before=Hash();
+        await (Task)Call(bridge,"ReturnAsync",CancellationToken.None)!;
+        Test(!File.Exists(path)&&before==Hash(),"roundtrip preserved custom fixture");
     }
     else if(step=="back"||step=="unchanged"){
         await (Task)Call(bridge,"ReturnAsync",CancellationToken.None)!;
