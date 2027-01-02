@@ -236,8 +236,7 @@ mod ipc {
             ticket: t,
         })
     }
-    fn enter_inner() -> Res<Option<crate::tray::Instance>> {
-        let a: Vec<_> = std::env::args().collect();
+    fn enter_inner(a: &[String], stage: &mut &'static str) -> Res<Option<crate::tray::Instance>> {
         let exe = std::env::current_exe().map_err(|_| BAD)?;
         if !a.get(1).is_some_and(|s| s.starts_with("--classic-")) {
             if exe
@@ -251,7 +250,7 @@ mod ipc {
             }
             return Ok(None);
         }
-        let pending = ticket(&a, &exe)?;
+        let pending = ticket(a, &exe)?;
         let dir = &pending.dir;
         let cmd = pending.ticket["Command"].as_str().ok_or(BAD)?;
         let nonce = &a[5];
@@ -260,15 +259,19 @@ mod ipc {
         // A repeated Windows logon task must acknowledge the existing client
         // without waking its window. Explicit launches still reveal it.
         let announce = cmd == "run" && action() != Some("--startup");
+        *stage = "INSTANCE";
         let Some(instance) = crate::tray::Instance::first(announce) else {
             if cmd == "run" {
                 reply(format!("FORWARDED {nonce}"))?
             }
             return Err(BAD.into());
         };
+        *stage = "GUARD_CHECK";
         if crate::tunnel::armed()? {
+            *stage = "GUARD_ACTIVE";
             return Err(BAD.into());
         }
+        *stage = "SNAPSHOT";
         let raw = read(&dir.join("classic.dat"), MAX)?;
         let doc = unseal(&raw)?;
         if doc["Protocol"] != 1 || doc["Id"] != a[4] || !doc["Files"].is_object() {
@@ -276,8 +279,9 @@ mod ipc {
         }
         match cmd {
             "import" => {
+                *stage = "DIRECTORY";
                 fs::create_dir(&path).map_err(|_| BAD)?;
-                files::import(&doc)?;
+                files::import(&doc, stage)?;
             }
             "run" | "update" | "export" => {
                 assets::ordinary(&path, true)?;
@@ -303,7 +307,16 @@ mod ipc {
         Ok(Some(instance))
     }
     pub(crate) fn enter() -> Res<Option<crate::tray::Instance>> {
-        enter_inner()
+        let args: Vec<_> = std::env::args().collect();
+        let mut stage = "TICKET";
+        let result = enter_inner(&args, &mut stage);
+        // Never forward the underlying error: it can contain profile data.
+        if result.is_err() && args.get(1).is_some_and(|s| s == "--classic-import-v1")
+            && let Some(nonce) = args.get(5).filter(|n| hex(n, 32))
+        {
+            let _ = reply(format!("FAILED {nonce} {stage}"));
+        }
+        result
     }
     pub(crate) fn commit() -> Res<()> {
         let Some(p) = PENDING.lock().map_err(|_| BAD)?.take() else {

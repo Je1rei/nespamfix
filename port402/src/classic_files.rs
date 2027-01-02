@@ -194,7 +194,8 @@ fn fingerprints(files: &Files) -> Value {
     }
     map
 }
-pub(crate) fn import(doc: &Value) -> Res<()> {
+pub(crate) fn import(doc: &Value, stage: &mut &'static str) -> Res<()> {
+    *stage = "FILES";
     let root = store::root();
     let mut bundle = Bundle {
         importing: true,
@@ -219,32 +220,43 @@ pub(crate) fn import(doc: &Value) -> Res<()> {
         bundle.files[part].insert(key.to_owned(), b);
         bundle.selected[part] = true;
     }
+    *stage = "SETTINGS";
     let old = object(bundle.files[0].get(SETTINGS).ok_or(BAD)?)?;
     let mut c = profile::defaults();
     preferences(&mut c, &old)?;
+    *stage = "VPN_READ";
     let raw_vpn = original_vpn(doc)?;
+    *stage = "VPN_PROFILE";
     let account = if raw_vpn.is_null() {
         None
     } else {
         vpn::take(&raw_vpn, &mut c)?
     };
     let original_account = serde_json::to_value(&account).map_err(|_| BAD)?;
+    *stage = "PROFILE";
     let before = profile::snapshot(&root, c, account)?;
-    let (mut data, note) = bundle.prepare(&before)?;
+    let (mut data, note) = bundle.prepare_traced(&before, stage)?;
     if note.contains("Неизвестные стратегии") {
+        *stage = "STRATEGY_UNKNOWN";
         return Err("В профиле есть недоступная стратегия".into());
     }
+    *stage = "SETTINGS";
     preferences(&mut data.settings, &old)?;
     data.settings["configured"] = json!(true);
     if bundle.selected[5] {
+        *stage = "TRACKS";
         tracks::merge(&root, &mut data.settings, &bundle.files[5])?
     }
+    *stage = "SAVE";
     profile::switch(&root, &data)?;
+    *stage = "READBACK";
     let (c, account) = local()?;
     if c != data.settings || serde_json::to_value(&account).map_err(|_| BAD)? != original_account {
         return Err(BAD.into());
     }
+    *stage = "REVERSE";
     let (files, prefs, vpn) = projection(doc)?;
+    *stage = "BASELINE";
     let base = json!({"id":doc["Id"],"files":fingerprints(&files),"prefs":prefs,"vpn":vpn});
     let path = root.join(BASE);
     store::save(&path, &seal(&base)?)?;

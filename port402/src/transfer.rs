@@ -527,6 +527,9 @@ impl Bundle {
         Ok(())
     }
     fn prepare(&self, before: &Snapshot) -> Res<(Snapshot, String)> {
+        self.prepare_traced(before, &mut "PROFILE")
+    }
+    fn prepare_traced(&self, before: &Snapshot, stage: &mut &'static str) -> Res<(Snapshot, String)> {
         if !self.importing || !self.selected.iter().any(|b| *b) {
             return Err(EMPTY.into());
         }
@@ -541,6 +544,7 @@ impl Bundle {
             if group.is_empty() {
                 return Err(EMPTY.into());
             }
+            *stage = ["SETTINGS", "STRATEGIES", "MODS", "ZAPRET", "TELEGRAM", "TRACKS"][i];
             files += group.len();
             match i {
                 0 => {
@@ -579,6 +583,7 @@ impl Bundle {
                 _ => return Err(BAD.into()),
             }
         }
+        *stage = "PROFILE";
         preserve(&mut data, &before.settings)?;
         if serde_json::to_vec(&data).map_err(|_| BAD)?.len() > 15 * 1024 * 1024 {
             return Err(LARGE.into());
