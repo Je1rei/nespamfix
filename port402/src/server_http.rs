@@ -2,6 +2,8 @@
 //! Curl's output is bounded and stays in memory. All endpoints except an
 //! explicit TGWS preset and an explicit DoH provider come from verified catalogs.
 use super::Target;
+#[path = "server_winhttp.rs"]
+mod native;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::{
     io::{self, BufRead, BufReader, Read},
@@ -485,7 +487,7 @@ fn transfer_error(code: Option<i32>) -> (String, bool) {
         Some(6) => ("DNS · адрес не найден".into(), true),
         Some(7) => ("TCP · нет соединения".into(), true),
         Some(28) => ("HTTPS · время истекло".into(), false),
-        Some(35) => ("TLS · нет соединения".into(), false),
+        Some(35) => ("TLS · ошибка согласования (curl 35)".into(), false),
         Some(51 | 60 | 77) => ("TLS · ошибка сертификата".into(), true),
         Some(52) => ("HTTPS · пустой ответ".into(), false),
         Some(56) => ("HTTPS · ошибка приёма".into(), false),
@@ -513,18 +515,11 @@ fn download_issue(resp: &Response, exit: Option<i32>) -> (String, bool) {
     }
     (format!("Другой размер · {bytes} Б"), true)
 }
-pub(super) fn request(t: &Target, stop: &AtomicBool) -> (bool, String, bool) {
+pub(super) fn request(t: &Target, stop: &AtomicBool, alternate: bool) -> (bool, String, bool) {
     if stop.load(Ordering::Acquire) {
         return (false, "Остановлено".into(), true);
     }
     let now = Instant::now();
-    let mut cmd = match checked_curl(&t.url, None, false) {
-        Ok(cmd) => cmd,
-        Err(e) => return (false, e.into(), true),
-    };
-    if t.kind == "range" {
-        cmd.args(["--range", "0-65535"]);
-    }
     let cap = match t.kind.as_str() {
         "transport" | "204" => 0,
         "site" => 8192,
@@ -533,8 +528,29 @@ pub(super) fn request(t: &Target, stop: &AtomicBool) -> (bool, String, bool) {
         "html" | "small" | "image" | "api" | "css" | "js" => 2 * 1024 * 1024,
         _ => 131072,
     };
+    if !alternate && let Some(result) = native::get(t, cap, stop) {
+        return match result {
+            Ok((resp, elapsed)) => {
+                let (ok, detail, definitive) = evaluate(t, resp, elapsed, now, None);
+                (ok, format!("{detail} · WinHTTP"), definitive)
+            }
+            Err(code) => {
+                let (detail, definitive) = native::failure(code);
+                (false, detail, definitive)
+            }
+        };
+    }
+    let mut cmd = match checked_curl(&t.url, None, false) {
+        Ok(cmd) => cmd,
+        Err(e) => return (false, e.into(), true),
+    };
+    if t.kind == "range" {
+        cmd.args(["--range", "0-65535"]);
+    }
     let mut exit = None;
-    let Some((resp, body_time)) = monitored(cmd, stop, 9, None, &mut exit, move |mut rd| {
+    let budget = if t.kind == "speed" { 17 } else { 11 };
+    cmd.args(["--connect-timeout", "6", "--max-time", &budget.to_string()]);
+    let Some((resp, body_time)) = monitored(cmd, stop, budget+1, None, &mut exit, move |mut rd| {
         let mut resp = headers(&mut rd)?;
         let started = Instant::now();
         rd.take(cap).read_to_end(&mut resp.body).ok()?;
@@ -543,6 +559,9 @@ pub(super) fn request(t: &Target, stop: &AtomicBool) -> (bool, String, bool) {
         let (detail, definitive) = transfer_error(exit);
         return (false, detail, definitive);
     };
+    evaluate(t, resp, body_time, now, exit)
+}
+fn evaluate(t: &Target, resp: Response, body_time: Duration, now: Instant, exit: Option<i32>) -> (bool, String, bool) {
     let ms = now.elapsed().as_millis().max(1);
     let ok = resp.valid(t);
     let detail = if ok && t.kind == "speed" {

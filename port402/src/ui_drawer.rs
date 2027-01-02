@@ -130,21 +130,30 @@ impl Board<'_, '_, '_> {
             side,
             Side::Services | Side::Settings(_) | Side::Tool(Tool::Welcome)
         );
+        let inset = matches!(
+            side,
+            Side::Tool(Tool::Dns | Tool::DnsCustom | Tool::DnsDetails | Tool::Versions)
+        );
+        // The inspector occludes the main caption. Give only the free parts
+        // of its own header to Windows, excluding the full control hitboxes.
+        let start = if !back { 0. } else if inset { 48. } else { 44. };
+        let end = width - 51.;
+        match side {
+            Side::Services => self.caption_drag(start, 0., 139.),
+            Side::Vpn => {
+                self.caption_drag(start, 0., 98.);
+                self.caption_drag(186., 0., end);
+            }
+            _ => self.caption_drag(start, 0., end),
+        }
         if back {
-            let inset = matches!(
-                side,
-                Side::Tool(Tool::Dns | Tool::DnsCustom | Tool::DnsDetails | Tool::Versions)
-            );
             let face = Face::new(if inset { 14. } else { 10. }, 10., 32., 32.);
             // Preserve the original pointer area and include the whole disc.
             let pick = Face::new(8., 6., if inset { 40. } else { 36. }, 41.);
             self.icon_button(face, pick, "ChevronLeft", 21., FG, if u.flag("light") { 0.82 } else { 0.96 }, "back");
         }
         self.strong(
-            if matches!(
-                side,
-                Side::Tool(Tool::Dns | Tool::DnsCustom | Tool::DnsDetails | Tool::Versions)
-            ) {
+            if inset {
                 57.
             } else if back {
                 49.
@@ -347,12 +356,12 @@ impl Board<'_, '_, '_> {
         }
         for (cy, i, s, detail, k) in [
             (111., "Layers", "Стратегия", u.strategy_name(), "strategies"),
-            (273., "", "", u.raw_server_name(), "vpn"),
+            (273., "Server", "", u.raw_server_name(), "vpn"),
         ] {
+            self.icon(31., cy - 11., 22., i);
             if k == "vpn" {
-                self.server_label(32., cy - 9., 265., detail, 14., FG, true);
+                self.server_label(66., cy - 9., 231., detail, 14., FG, true);
             } else {
-                self.icon(31., cy - 11., 22., i);
                 self.title(66., cy - 10., 100., s);
                 self.right(151., cy - 8.5, 146., detail, 12.5, TEXT, false);
             }

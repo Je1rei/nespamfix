@@ -701,6 +701,7 @@ impl Board<'_, '_, '_> {
                 .border_color(self.ink(LINE, 1.))
                 .occlude(),
         );
+        self.caption_drag(0., y, self.width - 256.);
         self.strong(24., y + 15., 85., "Лог", 17., FG);
         if let Some(warning) = self.ui.journal_status.warning() {
             self.label(86., y + 17., self.width - 357., warning, 12., 0xeab308, true);

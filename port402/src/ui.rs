@@ -1301,13 +1301,16 @@ impl Board<'_, '_, '_> {
         self.strong(18., 14.5, 110., "Nespamfix", 19., 0xffffff);
         self.label(120., 19., 50., "by je1rei", 11., GRAY, false);
     }
+    fn caption_drag(&mut self, left: f32, top: f32, right: f32) {
+        if right > left {
+            self.add(rect(left, top, right - left, 52.)
+                .window_control_area(WindowControlArea::Drag));
+        }
+    }
     fn header(&mut self) {
         let dw = self.width - 880.;
         self.glass_chrome();
-        self.add(
-            rect(0., 0., self.width, 52.)
-                .window_control_area(WindowControlArea::Drag),
-        );
+        self.caption_drag(0., 0., self.width);
         self.brand();
         if self.ui.page != Page::Home || self.ui.side != Side::Off || self.ui.placing {
             self.hit(8., 4., 159., 44., "home");
@@ -2273,7 +2276,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 415".into()),
+                    title: Some("Nespamfix · Rust 416".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),

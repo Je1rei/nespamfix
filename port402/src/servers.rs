@@ -179,6 +179,9 @@ pub fn stamp() -> String {
     assets::filetime_stamp(116444736000000000 + now.as_millis() as u64 * 10000, true)
 }
 pub(crate) fn measure(t: &Target, pid: Option<u32>, stop: &AtomicBool) -> Row {
+    measure_attempt(t, pid, stop, false)
+}
+fn measure_attempt(t: &Target, pid: Option<u32>, stop: &AtomicBool, alternate: bool) -> Row {
     let time = Instant::now();
     let skipped = t.kind == "tgws" && pid.is_none();
     let mut final_response = false;
@@ -196,7 +199,7 @@ pub(crate) fn measure(t: &Target, pid: Option<u32>, stop: &AtomicBool) -> Row {
             .unwrap_or((false, "WebSocket · нет ответа".into())),
         "ping" => http::ping(&t.url, stop),
         _ => {
-            let (ok, detail, definitive) = http::request(t, stop);
+            let (ok, detail, definitive) = http::request(t, stop, alternate);
             final_response = definitive;
             (ok, detail)
         }
@@ -266,7 +269,8 @@ pub fn run_with_progress(
                 if stop.load(Ordering::Acquire) {
                     return;
                 }
-                row = row.confirm(measure(t, pid, stop));
+                let repeated = measure_attempt(t, pid, stop, !row.ok);
+                row = row.confirm(repeated);
             }
             if !stop.load(Ordering::Acquire) {
                 notify(row)
