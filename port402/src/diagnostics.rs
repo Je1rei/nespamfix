@@ -284,6 +284,31 @@ fn https_detailed(
     protocol: Option<u32>,
     name_failure: &mut bool,
 ) -> Option<u32> {
+    https_request(host, path, protocol, name_failure, None)
+}
+
+/// Fixed public release metadata only, with the same TLS, cookie and
+/// redirect policy as the diagnostic probe. No arbitrary download URLs.
+pub(crate) fn release_metadata(
+    host: &str, path: &str, stop: &std::sync::atomic::AtomicBool, limit: u64,
+) -> Result<Vec<u8>, String> {
+    if !matches!(host, "api.github.com" | "github.com") || !path.starts_with('/') {
+        return Err("Недопустимый источник".into());
+    }
+    let mut bytes = Vec::new();
+    let mut dns = false;
+    let code = https_request(host, path, None, &mut dns, Some((&mut bytes, stop, limit)));
+    match code {
+        Some(200) => Ok(bytes),
+        Some(n) => Err(format!("HTTP {n}")),
+        None if dns => Err("Ошибка DNS".into()),
+        None => Err("WinHTTP не получил ответ".into()),
+    }
+}
+fn https_request(
+    host: &str, path: &str, protocol: Option<u32>, name_failure: &mut bool,
+    body: Option<(&mut Vec<u8>, &std::sync::atomic::AtomicBool, u64)>,
+) -> Option<u32> {
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
     let (host, path) = (wide(host), wide(path));
     unsafe {
@@ -336,15 +361,32 @@ fn https_detailed(
         }
         let mut code = 0u32;
         let mut len = size_of::<u32>() as u32;
-        (WinHttpQueryHeaders(
+        if WinHttpQueryHeaders(
             req.0,
             WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
             null(),
             std::ptr::from_mut(&mut code).cast(),
             &mut len,
             null_mut(),
-        ) != 0)
-            .then_some(code)
+        ) == 0 { return None; }
+        if code == 200 && let Some((bytes, stop, limit)) = body {
+            let start = std::time::Instant::now();
+            let mut chunk = [0u8; 16384];
+            loop {
+                if stop.load(std::sync::atomic::Ordering::Acquire)
+                    || start.elapsed() > std::time::Duration::from_secs(12) {
+                    return None;
+                }
+                let mut n = 0u32;
+                if WinHttpReadData(req.0, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut n) == 0 {
+                    return None;
+                }
+                if n == 0 { break; }
+                if bytes.len() as u64 + n as u64 > limit { return None; }
+                bytes.extend_from_slice(&chunk[..n as usize]);
+            }
+        }
+        Some(code)
     }
 }
 

@@ -360,11 +360,15 @@ impl Board<'_, '_, '_> {
         }
         for (cy, i, s, detail, k) in [
             (111., "Layers", "Стратегия", u.strategy_name(), "strategies"),
-            (273., "Server", "Сервер", u.server_name(), "vpn"),
+            (273., "Server", "Сервер", u.raw_server_name(), "vpn"),
         ] {
             self.icon(31., cy - 11., 22., i);
             self.title(66., cy - 10., 100., s);
-            self.right(151., cy - 8.5, 146., detail, 12.5, TEXT, false);
+            if k == "vpn" {
+                self.server_label(151., cy - 8.5, 146., detail, 12.5, TEXT, false);
+            } else {
+                self.right(151., cy - 8.5, 146., detail, 12.5, TEXT, false);
+            }
             self.icon(303., cy - 7., 14., "ChevronRight");
             self.hit(20., cy - 23., 310., 46., k)
         }

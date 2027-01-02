@@ -11,7 +11,7 @@ impl Ui {
     fn observe_services(&mut self, state: (bool, bool, bool), nearby: diagnostics::Nearby) {
         self.status = state;
         if self.extra.working || self.tg_busy
-            || (crate::classic::was_running().0 && self.extra.boot.is_none())
+            || self.extra.boot.is_none()
         {
             return;
         }
@@ -38,7 +38,7 @@ impl Ui {
     }
     fn outside_z(&self) -> bool {
         self.extra.active.is_none()
-            && (self.extra.boot.is_some() || !crate::classic::was_running().0)
+            && self.extra.boot.is_some()
             && !self.extra.working
             && (self.status.1 || self.extra.conflict.labels.contains(&"Другая копия Zapret"))
     }

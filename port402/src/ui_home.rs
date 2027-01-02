@@ -1,5 +1,5 @@
 impl Ui {
-    fn server_name(&self) -> String {
+    fn raw_server_name(&self) -> String {
         self.connected_vpn()
             .map(|s| &s.profile)
             .or_else(|| self.selected_server())
@@ -277,11 +277,11 @@ impl Board<'_, '_, '_> {
             );
         } else {
             self.icon(left + 1., top + 33., 15., "Shield");
-            self.label(
+            self.server_label(
                 left + 22.,
                 top + 29.,
                 span - 25.,
-                u.server_name(),
+                u.raw_server_name(),
                 13.,
                 TEXT,
                 true,
@@ -589,7 +589,7 @@ impl Board<'_, '_, '_> {
         } else if let Some(p) = u.port {
             format!("SOCKS5 · {p}")
         } else {
-            u.server_name()
+            u.raw_server_name()
         };
         let mut tiles = vec![];
         if u.flag("enableZapret") || z {
@@ -641,19 +641,17 @@ impl Board<'_, '_, '_> {
         for (i, (key, name, icon, desc, on, toggle)) in tiles.into_iter().enumerate() {
             let x = 40. + i as f32 * (cw + 10.);
             self.service_tile(x, y, cw, i);
+            self.mark_ink(key);
             self.action_glass(x + 10., y + 24., 34., 34., false, 0.82, key);
             self.face_glyph(Face::new(x + 10., y + 24., 34., 34.), 22., icon, FG, 1.);
             self.label(x + 53., y + 21., cw - 118., name, 15., FG, true);
-            self.label(
-                x + 53.,
-                y + 45.,
-                cw - 118.,
-                desc,
-                12.,
-                GLASS_SUBTITLE,
-                false,
-            );
-            self.hit_round(x, y, cw - 65., 82., 20., key);
+            if key == "vpn" {
+                self.server_label(x + 53., y + 45., cw - 118., desc, 12., GLASS_SUBTITLE, false);
+            } else {
+                self.label(x + 53., y + 45., cw - 118., desc, 12., GLASS_SUBTITLE, false);
+            }
+            // Paint the entire tile, keeping the interactive switch independent.
+            self.hit_face(Face::new(x, y, cw - 65., 82.), Face::new(x, y, cw, 82.), 22., key);
             if toggle == "conflicts" {
                 let alert = Face::new(x + cw - 65., y + 14., 60., 54.);
                 self.mark_ink(toggle);

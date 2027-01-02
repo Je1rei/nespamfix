@@ -745,6 +745,8 @@ impl Board<'_, '_, '_> {
             Some((Some(title), info.into()))
         } else if k == "map-legend" {
             Some((Some("Что показывает карта"), "Зелёные линии показывают соединения с физического адаптера, синие ведут к серверу VPN. У остальных маршрут не подтверждён.".into()))
+        } else if k == "tg-tile" {
+            Some((Some("TgWsProxy"), format!("{}\nДействия по правому клику или Shift+F10.", self.ui.switch_label("tg").0).into()))
         } else if k == "services" {
             let state = self.ui.services_state().text();
             let summary = if state.foreign { state.tooltip } else { state.note };
@@ -818,7 +820,8 @@ impl Board<'_, '_, '_> {
                 }
             }))
         } else {
-            self.hint_and_response(hit, &k, Some(id))
+            let hint_key = if k == "services" && face.h == 82. { "tg-tile" } else { &k };
+            self.hint_and_response(hit, hint_key, Some(id))
         };
         let hit = self.respond_to_press(hit, id, pick, anchor);
         let paused = k == "speed" && (self.ui.busy || self.ui.recovering || self.ui.scene.meter.busy()

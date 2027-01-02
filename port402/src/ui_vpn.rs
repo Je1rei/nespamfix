@@ -47,6 +47,26 @@ impl Ui {
     }
 }
 impl Board<'_, '_, '_> {
+    fn server_label(&mut self, x: f32, y: f32, w: f32, raw: String, size: f32, color: u32, bold: bool) {
+        use std::{collections::HashMap, io::{Cursor, Read}, sync::{Mutex, OnceLock}};
+        type Flag = Arc<gpui::Image>;
+        static FLAGS: OnceLock<Mutex<HashMap<&'static str, Option<Flag>>>> = OnceLock::new();
+        let label = crate::server_label::parse(&raw);
+        let flag = label.country.and_then(|code| {
+            let mut cache = FLAGS.get_or_init(Default::default).lock().ok()?;
+            cache.entry(code).or_insert_with(|| {
+                let mut archive = zip::ZipArchive::new(Cursor::new(include_bytes!("../data/flags.zip").as_slice())).ok()?;
+                let mut data = Vec::new();
+                archive.by_name(&format!("{}.png",code.to_ascii_lowercase())).ok()?.read_to_end(&mut data).ok()?;
+                Some(Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, data)))
+            }).clone()
+        });
+        let inset = if let Some(flag) = flag {
+            self.add(img(flag).absolute().left(px(x)).top(px(y + 3.)).w(px(18.)).h(px(13.)).object_fit(ObjectFit::Contain));
+            23.
+        } else { 0. };
+        self.label(x + inset, y, (w - inset).max(0.), label.name, size, color, bold);
+    }
     fn field_box(
         &mut self,
         x: f32,
@@ -162,7 +182,9 @@ impl Board<'_, '_, '_> {
             } else {
                 &u.vpn_message
             };
-            self.card(17., y, 317., 63.);
+            let connected = !u.busy && !u.recovering && u.vpn_active;
+            let height = if connected { 60. } else if status.chars().count() > 35 { 63. } else { 39. };
+            self.card(17., y, 317., height);
             self.panel(
                 31.,
                 y + 16.,
@@ -177,8 +199,14 @@ impl Board<'_, '_, '_> {
                     TEXT
                 },
             );
-            self.paragraph(47., y + 9., 273., 48., status.to_owned());
-            y += 73.;
+            if connected {
+                let caption = if status.is_empty() { "VPN подключён" } else { status };
+                self.label(47., y + 9., 272., caption.to_owned(), 13., FG, true);
+                self.server_label(47., y + 31., 272., u.raw_server_name(), 12.5, TEXT, false);
+            } else {
+                self.paragraph(47., y + 9., 273., height - 12., status.to_owned());
+            }
+            y += height + 10.;
         }
         let (server_changed, settings_changed) = u.session_changes();
         if (server_changed || settings_changed)
@@ -201,7 +229,7 @@ impl Board<'_, '_, '_> {
                         "Сейчас подключён"
                     },
                 );
-                self.label(
+                self.server_label(
                     181.,
                     y + 11.,
                     142.,
@@ -211,7 +239,7 @@ impl Board<'_, '_, '_> {
                     true,
                 );
                 self.sub(31., y + 44., 151., "После переподключения");
-                self.label(
+                self.server_label(
                     181.,
                     y + 44.,
                     142.,

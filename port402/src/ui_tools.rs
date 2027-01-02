@@ -161,6 +161,7 @@ impl Extra {
         std::thread::spawn(move || {
             let mut budget = zapret::search::RepairBudget::default();
             let mut on = false;
+            let mut last_classic_pid = None;
             if let Ok(mut agent) = shared.lock() {
                 let error = agent.attach_boot().err();
                 let state = agent.state();
@@ -273,9 +274,25 @@ impl Extra {
                     }),
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
-                        if !on || agent.state().is_some() {
+                        if !on {
+                            // Classic can start the service after the original migration.
+                            // Retry only once per verified process, off the UI thread.
+                            let pid = zapret::classic_pid();
+                            if pid.is_none() || pid == last_classic_pid {
+                                last_classic_pid = pid;
+                                continue;
+                            }
+                            last_classic_pid = pid;
+                            let error = agent.attach_boot().err();
+                            let state = agent.state();
+                            on = state.is_some();
+                            if tx.send(Event::Extra(ExtraEvent::BootStatus(
+                                agent.boot_enabled(), state, agent.pid(), agent.report_rules(), error,
+                            ))).is_err() { break; }
                             continue;
                         }
+                        if agent.state().is_some() { continue; }
+                        last_classic_pid = None;
                         Err("Процесс Zapret завершился".to_owned())
                     }
                 };
@@ -369,6 +386,7 @@ impl Ui {
                     self.extra.active_pid = pid;
                     self.extra.rules = rules;
                     self.status.1 = true;
+                    self.scene.health.zapret_failed = false;
                     self.log("Служба Zapret уже работает");
                 }
                 if let Some(e) = error {

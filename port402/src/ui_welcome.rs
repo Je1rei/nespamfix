@@ -297,7 +297,7 @@ impl Board<'_, '_, '_> {
         let dy = (self.height - 680.) / 2.;
         self.add(
             rect(0., 0., self.width, 58.)
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move()),
+                .window_control_area(WindowControlArea::Drag),
         );
         self.decorative(
             self.width - 216.,

@@ -1,5 +1,7 @@
 //! RustLab release manager. Only releases from the specific project may provide
 //! a digest. A local file name, tag, preference or self-written checksum never can.
+#[path = "update_sources.rs"]
+mod sources;
 #[path = "home_update.rs"]
 pub(crate) mod home;
 #[path = "update_handoff.rs"]
@@ -26,7 +28,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 type Res<T> = Result<T, String>;
-pub const VERSION: &str = "1.2.1.409";
+pub const VERSION: &str = "1.2.1.410";
 const APP_REPO: &str = "Je1rei/nespamfix";
 const Z_REPO: &str = "Flowseal/zapret-discord-youtube";
 const TG_REPO: &str = "Flowseal/tg-ws-proxy";
@@ -319,14 +321,17 @@ fn fetch(
         "--max-filesize",
         &limit.to_string(),
         "--user-agent",
-        "Nespamfix-Rust/1.2.1.409",
+        "Nespamfix-Rust/1.2.1.410",
     ]);
     if download {
         cmd.args(["--location", "--max-redirs", "4"]);
     } else {
         cmd.args(["-H", "Accept: application/vnd.github+json"]);
     }
-    cmd.arg(url);
+    // Only the three digit status is emitted on stderr. Never log URLs,
+    // error pages, tokens, response headers, or the user's curl configuration.
+    cmd.args(["--write-out", "%{stderr}%{http_code}"])
+        .stderr(std::process::Stdio::piped()).arg(url);
     read_job(cmd, limit, cancel, progress)
 }
 /// Curl may be waiting in a TLS handshake, with a completely silent stdout.
@@ -418,18 +423,21 @@ fn read_job(
         }
     };
     let bytes = result?;
-    if !status.success() {
-        return Err(FETCH.into());
+    let mut status_text = String::new();
+    if let Some(stderr) = child.stderr.take() {
+        let _ = stderr.take(3).read_to_string(&mut status_text);
+    }
+    let http = status_text.parse::<u16>().ok().unwrap_or(0);
+    if !status.success() || (http != 0 && http != 200) {
+        return Err(sources::reason(status.code(), http));
     }
     Ok(bytes)
 }
-fn feed(repo: &str) -> Res<Vec<Release>> {
-    load_feed(repo, &AtomicBool::new(false))
+fn feed(repo: &str) -> sources::Feed {
+    sources::check(repo, &AtomicBool::new(false))
 }
 fn load_feed(repo: &str, stop: &AtomicBool) -> Res<Vec<Release>> {
-    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=40");
-    let bytes = fetch(&url, MAX_FEED, false, stop, |_| {})?;
-    parse(repo, &bytes)
+    sources::check(repo, stop).0
 }
 fn confirm_app_release(accepted: &Release, fresh: &[Release]) -> Res<()> {
     let Some(now) = fresh.iter().find(|r| r.kind == App) else {
@@ -453,6 +461,7 @@ pub struct Status {
     pub installed: Option<String>,
     pub pinned: bool,
     pub error: Option<String>,
+    pub source_note: Option<String>,
     pub versions: Vec<Release>,
     pub latest: Option<Release>,
 }
@@ -505,15 +514,15 @@ impl Status {
 pub type Report = [Status; 4];
 pub fn scan() -> Report {
     let (a, z, t) = thread::scope(|s| {
-        let a = s.spawn(|| if crate::classic::root().is_some() { Ok(vec![]) } else { feed(APP_REPO) });
+        let a = s.spawn(|| if crate::classic::root().is_some() { (Ok(vec![]),None) } else { feed(APP_REPO) });
         let z = s.spawn(|| feed(Z_REPO));
         let t = s.spawn(|| feed(TG_REPO));
-        let join = |h: std::thread::ScopedJoinHandle<'_, Res<Vec<Release>>>| {
-            h.join().unwrap_or_else(|_| Err(FETCH.into()))
+        let join = |h: std::thread::ScopedJoinHandle<'_, sources::Feed>| {
+            h.join().unwrap_or_else(|_| (Err(FETCH.into()),None))
         };
         (join(a), join(z), join(t))
     });
-    for r in z.iter().chain(t.iter()).flatten() {
+    for r in z.0.iter().chain(t.0.iter()).flatten() {
         if pin(r.kind, &r.version).is_none() {
             remember(r)
         }
@@ -529,14 +538,9 @@ pub fn scan() -> Report {
             pinned: is_pinned(k),
             ..Default::default()
         };
-        status.found(
-            k,
-            match k {
-                App => &a,
-                Z1 | Z2 => &z,
-                Tg => &t,
-            },
-        );
+        let source = match k { App => &a, Z1 | Z2 => &z, Tg => &t };
+        status.found(k, &source.0);
+        status.source_note = source.1.clone();
         status
     })
 }

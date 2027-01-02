@@ -214,7 +214,7 @@ impl UpdatePanel {
         } else if self.data.iter().any(|s| s.pinned && s.available()) {
             "Есть закреплённые версии".into()
         } else if self.data[0].latest.is_none() {
-            "Компоненты актуальны · Rust Lab".into()
+            "Компоненты актуальны".into()
         } else {
             "Всё обновлено".into()
         }

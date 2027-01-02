@@ -1130,6 +1130,10 @@ impl Drop for LocalProcess {
         }
     }
 }
+#[cfg(not(test))]
+pub(crate) fn classic_pid() -> Option<u32> {
+    boot::classic::Existing::attach().map(|s| s.pid)
+}
 pub fn available(own: Option<u32>) -> Res<()> {
     repair::check(diagnostics::services(), &processes::winws_pids()?, own)
 }

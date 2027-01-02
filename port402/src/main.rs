@@ -16,6 +16,7 @@ mod engine;
 #[cfg_attr(test, allow(dead_code))]
 mod games;
 mod geo;
+mod server_label;
 mod hosts;
 #[cfg_attr(test, allow(dead_code))]
 mod ipsets;

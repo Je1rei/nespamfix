@@ -600,7 +600,7 @@ impl Render for AuxUi {
                 b.backdrop(false, style);
                 b.add(
                     rect(0., 0., width, 52.)
-                        .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move()),
+                        .window_control_area(WindowControlArea::Drag),
                 );
                 let start = b.els.len();
                 match self.kind {

@@ -436,7 +436,8 @@ impl Board<'_, '_, '_> {
                 .profiles
                 .iter()
                 .enumerate()
-                .filter(|(_, p)| matched || p.name.to_lowercase().contains(&filter))
+                .filter(|(_, p)| matched || p.name.to_lowercase().contains(&filter)
+                    || crate::server_label::parse(&p.name).name.to_lowercase().contains(&filter))
                 .collect::<Vec<_>>();
             if profiles.is_empty() {
                 continue;
@@ -452,7 +453,7 @@ impl Board<'_, '_, '_> {
                     .map(|h| format!("Интервал провайдера · {h} ч"))
             };
             let usage = details.used.is_some() || details.total.is_some();
-            let news = details.announcement.as_deref().unwrap_or("");
+            let news = crate::server_label::announcement(details.announcement.as_deref().unwrap_or(""));
             let notice_h = if news.is_empty() {
                 0.
             } else {
@@ -598,7 +599,7 @@ impl Board<'_, '_, '_> {
                     let end = if has_value { right - 80. } else { right - 29. };
                     let hit_key = format!("sub-choose:{rev}:{index}:{i}");
                     self.mark_ink(&hit_key);
-                    self.label(
+                    self.server_label(
                         40.,
                         top + 13.,
                         end - 42.,

@@ -1241,10 +1241,12 @@ impl Board<'_, '_, '_> {
         self.glass_chrome();
         self.add(
             rect(0., 0., self.width, 52.)
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move()),
+                .window_control_area(WindowControlArea::Drag),
         );
         self.brand();
-        self.hit(8., 4., 159., 44., "home");
+        if self.ui.page != Page::Home || self.ui.side != Side::Off || self.ui.placing {
+            self.hit(8., 4., 159., 44., "home");
+        }
         for x in [175., 753. + dw] {
             self.panel(x, 15.5, 1., 22., 0., LINE)
         }
@@ -2202,7 +2204,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 409".into()),
+                    title: Some("Nespamfix · Rust 410".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),

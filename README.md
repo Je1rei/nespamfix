@@ -1,4 +1,4 @@
-# Nespamfix Rust 1.2.1.409rust
+# Nespamfix Rust 1.2.1.410rust
 
 Предварительная версия для Windows x64. Для установки откройте «Проверить обновления» в [Classic 1.2.1.405](https://github.com/Je1rei/nespamfix/releases/tag/v1.2.1.405) и выберите Rust. Настройки можно перенести обратно в Classic.
 

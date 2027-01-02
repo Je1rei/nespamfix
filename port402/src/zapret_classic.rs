@@ -26,9 +26,13 @@ fn registered_command() -> Res<String> {
         // in bytes and is never read past the returned count.
         let rc = unsafe {
             RegGetValueW(
-                HKEY_LOCAL_MACHINE, KEY, name,
+                HKEY_LOCAL_MACHINE,
+                KEY,
+                name,
                 RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND,
-                std::ptr::null_mut(), data.as_mut_ptr().cast(), &mut bytes,
+                std::ptr::null_mut(),
+                data.as_mut_ptr().cast(),
+                &mut bytes,
             )
         };
         if rc != 0 || bytes < 2 || bytes % 2 != 0 || bytes as usize > data.len() * 2 {
@@ -47,11 +51,14 @@ fn registered_command() -> Res<String> {
 }
 
 fn binary(command: &str) -> Option<&str> {
-    let (exe, args) = command.strip_prefix('"')?.split_once('"')?;
-    if !args.starts_with(' ') || ![V1, V2].iter().any(|e| exe.eq_ignore_ascii_case(e)) {
-        return None;
-    }
-    Some(exe)
+    let line = command.trim_start_matches([' ', '\t']);
+    let (exe, args) = if let Some(quoted) = line.strip_prefix('"') {
+        quoted.split_once('"')?
+    } else {
+        line.split_at(line.find([' ', '\t'])?)
+    };
+    (args.starts_with([' ', '\t']) && [V1, V2].iter().any(|e| exe.eq_ignore_ascii_case(e)))
+        .then_some(exe)
 }
 
 #[derive(PartialEq)]
@@ -62,13 +69,16 @@ pub(in crate::zapret) struct Existing {
 }
 impl Existing {
     fn identify(h: &Handle) -> Res<Self> {
-        let command = registered_command()?;
-        let exe = binary(&command).ok_or(OWNERSHIP)?;
         let s = h.status()?;
         let pid = s.dwProcessId;
-        if s.dwServiceType != SERVICE_WIN32_OWN_PROCESS || s.dwCurrentState != SERVICE_RUNNING || pid == 0 {
+        if s.dwServiceType != SERVICE_WIN32_OWN_PROCESS
+            || s.dwCurrentState != SERVICE_RUNNING
+            || pid == 0
+        {
             return Err(CHANGED.into());
         }
+        let command = registered_command()?;
+        let exe = binary(&command).ok_or(OWNERSHIP)?;
         let row = processes::snapshot()?
             .into_iter()
             .find(|p| p.pid == pid)
@@ -89,7 +99,7 @@ impl Existing {
         })
     }
     pub(in crate::zapret) fn attach() -> Option<Self> {
-        if !crate::classic::was_running().0 || crate::updates::isolated_guest() {
+        if crate::classic::root().is_none() || crate::updates::isolated_guest() {
             return None;
         }
         Self::identify(&open(0).ok()?).ok()
@@ -125,6 +135,16 @@ mod tests {
         let long = format!("\"{V2}\" {}", "--new ".repeat(1000));
         assert_eq!(binary(&long), Some(V2));
         for exe in [V1, V2] {
+            assert_eq!(binary(&format!("{exe} --chdir --wf-tcp=443")), Some(exe));
+            assert_eq!(binary(&format!("{exe}\t--wf-tcp=443")), Some(exe));
+            for bad in [
+                format!("{exe}.bak --chdir"),
+                format!("{exe}\" --chdir"),
+                format!("\"{exe}\"suffix --chdir"),
+                format!("\"{exe} --chdir"),
+            ] {
+                assert!(binary(&bad).is_none());
+            }
             assert_eq!(binary(&format!("\"{exe}\" --wf-tcp=443")), Some(exe));
         }
         for exe in [

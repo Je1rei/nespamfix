@@ -114,10 +114,21 @@ impl Ui {
                 s.finish_startup_scan();
                 self.scene.installed = [Package::Z1, Package::Z2, Package::Tg]
                     .map(|k| s.data[k as usize].installed.is_some());
-                if s.data.iter().any(|r| r.available() && !r.pinned) {
-                    let summary = s.summary();
-                    self.log(summary);
+                let summary = s.summary();
+                let mut lines = Vec::new();
+                for kind in KINDS {
+                    let row = &s.data[kind as usize];
+                    if let Some(reason) = &row.error {
+                        lines.push(format!("Обновления · {} · {reason}",kind.name()));
+                    }
+                    if let Some(note) = &row.source_note {
+                        let found = row.latest.as_ref().map(|r| r.version.as_str()).unwrap_or("—");
+                        lines.push(format!("Обновления · {} {found} · {note}",kind.name()));
+                    }
                 }
+                let important = !lines.is_empty() || s.available_count() > 0;
+                for line in lines { self.record(line); }
+                if important { self.log(summary); } else { self.record(summary); }
             }
             UpdateEvent::Progress(updates::Progress::Running(report)) => {
                 self.update_owners(*report)
@@ -409,7 +420,7 @@ impl Board<'_, '_, '_> {
                 card + 10.,
                 290.,
                 40.,
-                "GitHub не ответил. Доступны версии из комплекта. Для загрузки нужна сеть.",
+                data.error.as_deref().unwrap_or("Проверить версии не удалось."),
             );
         }
         let parent = self.clip_start();
@@ -627,9 +638,16 @@ impl Board<'_, '_, '_> {
                 ("Проверяю…", TEXT, ver)
             } else if data.installed.is_none() {
                 ("Не установлен", TEXT, "")
-            } else if data.error.is_some() {
+            } else if let Some(error) = &data.error {
+                let reason = if error.contains("HTTP 429") { "Лимит API" }
+                    else if error.contains("HTTP 403") { "Доступ закрыт" }
+                    else if error.contains("TLS") { "Ошибка TLS" }
+                    else if error.contains("DNS") { "Ошибка DNS" }
+                    else if error.contains("ожидания") { "Тайм-аут" }
+                    else if error.contains("пакет") { "Нет пакета" }
+                    else { "Сбой проверки" };
                 (
-                    "Нет связи",
+                    reason,
                     if u.flag("light") { 0x885601 } else { 0xeab308 },
                     ver,
                 )
@@ -705,8 +723,11 @@ impl Board<'_, '_, '_> {
                 };
                 if let Some(latest) = &data.latest {
                     summary.push_str(&format!(" Последняя версия {}.", latest.version));
-                } else if data.error.is_some() {
-                    summary.push_str(" Проверить обновления не удалось.");
+                } else if let Some(why) = &data.error {
+                    summary.push_str(&format!(" {why}"));
+                }
+                if let Some(note) = &data.source_note {
+                    summary.push_str(&format!(" {note}"));
                 }
                 if data.pinned {
                     summary.push_str(
@@ -870,7 +891,7 @@ impl Board<'_, '_, '_> {
                 y += 43.;
             }
         } else if !state.checking && state.data.iter().any(|d| d.error.is_some()) {
-            self.body(23., y + 1., 173., 42., "Не все источники ответили.");
+            self.body(23., y + 1., 173., 42., "Подробности в журнале.");
             self.outline(204., y, 140., 32., "Проверить снова", "updates");
             y += 51.;
         }
