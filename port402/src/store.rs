@@ -351,7 +351,7 @@ fn download(text: &str) -> Result<(String, vpn::Headers), String> {
         "--suppress-connect-headers",
         "--include",
         "--user-agent",
-        "Nespamfix/1.2.1.408",
+        "Nespamfix/1.2.1.409",
         "--config",
         "-",
     ])

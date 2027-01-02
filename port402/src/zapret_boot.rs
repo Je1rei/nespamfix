@@ -1,9 +1,12 @@
 //! Optional machine startup for the Rust client. The user's profile, shortcuts
 //! and update selectors are never used as evidence of machine consent.
-//! No ownership is inferred from the WPF service or a legacy installation.
+//! The Classic bridge can control a verified existing service, but never
+//! inherits permission to change its registration or its startup mode.
 //! An explicitly requested legacy migration is handled in its own module.
 #[path = "zapret_legacy.rs"]
 pub(crate) mod legacy;
+#[path = "zapret_classic.rs"]
+pub(super) mod classic;
 use super::{Choice, Prepared, Res, Work, assets, processes};
 use serde::{Deserialize, Serialize};
 use std::{

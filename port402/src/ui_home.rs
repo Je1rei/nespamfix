@@ -91,11 +91,9 @@ impl Ui {
         if self.recovering || self.guard == Some(true) && !self.vpn_active {
             return None;
         }
-        if self.vpn_active {
-            self.ping.or(self.scene.meter.reading.latency)
-        } else {
-            self.scene.meter.reading.latency.or(self.ping)
-        }
+        // A server-list probe can be older or follow a different route.
+        // Display only the latency sampled by this speed measurement.
+        self.scene.meter.reading.latency
     }
 }
 impl Board<'_, '_, '_> {
@@ -346,7 +344,6 @@ impl Board<'_, '_, '_> {
             5 => 13.,
             _ => 14.,
         };
-        self.mark_ink("ping");
         self.center(clock.x, top, clock.w, time, 14., FG, FontWeight::SEMIBOLD);
         self.center(
             clock.x,
@@ -357,7 +354,6 @@ impl Board<'_, '_, '_> {
             TEXT,
             FontWeight::MEDIUM,
         );
-        self.hit_round(clock.x, clock.y, clock.w, clock.h, 16., "ping");
         let half = rates.w * 0.5;
         for (x, arrow, text) in [(rates.x, '↓', down), (rates.x + half, '↑', up)] {
             self.center(

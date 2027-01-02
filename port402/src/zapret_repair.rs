@@ -1,4 +1,4 @@
-//! Repair within this process tree only. WPF and legacy services are read-only.
+//! Only the exact Classic service verified by the bridge can be handed over.
 use super::{
     Choice, Controller, Res,
     diagnostics::{self, ServiceState},
@@ -35,7 +35,10 @@ pub(super) fn reserve() -> Res<OwnedHandle> {
 }
 pub(super) fn check(services: [ServiceState; 2], pids: &[u32], own: Option<u32>) -> Res<()> {
     use ServiceState::*;
-    if services.contains(&Running) || pids.iter().any(|&p| Some(p) != own) {
+    let classic = services[0] == Running && own.is_some()
+        && super::boot::classic::Existing::attach().is_some_and(|s| Some(s.pid) == own);
+    if (services[0] == Running && !classic) || services[1] == Running
+        || pids.iter().any(|&p| Some(p) != own) {
         return Err(BLOCKED.into());
     }
     if services.contains(&Changing) {

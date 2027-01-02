@@ -139,6 +139,17 @@ fs::path telegramPath(){
     wchar_t slot[25]{};
     auto n=GetEnvironmentVariableW(L"NESPAMFIX_RELAY_SLOT",slot,25);
     require(n==24&&std::wstring(slot,n).find_first_not_of(L"0123456789abcdef")==std::wstring::npos,"SLOT");
+    // The pinned client can be in a different slot from the active profile
+    // after an update. Accept only the profile ID, never a path or a rule.
+    if(std::wstring(slot)==L"436c61737369632d76312e30"){
+        wchar_t id[33]{};
+        auto count=GetEnvironmentVariableW(L"NESPAMFIX_RELAY_PROFILE",id,33);
+        require(count==32&&wstring(id,count).find_first_not_of(L"0123456789abcdef")==wstring::npos,"PROFILE");
+        auto client=fs::path(path()).parent_path().parent_path();
+        auto owner=client.parent_path().parent_path();
+        require(client.filename()==L"client"&&owner.parent_path().filename()==L"Nespamfix Editions","PROFILE");
+        return owner/id/L"profile"/L"Runs"/slot/L"Components"/L"TgWsProxy"/L"TgWsProxy.exe";
+    }
     std::vector<wchar_t> local(32768);
     auto len=GetEnvironmentVariableW(L"LOCALAPPDATA",local.data(),DWORD(local.size()));
     require(len>0&&len<local.size(),"PROFILE");
@@ -186,6 +197,9 @@ void run(){
         require(id!=0,"RULE");return id;
     };
     auto services=utf((root/L"Xray/xray.exe").wstring()+L";"+telegramPath().wstring()+L";"+path());
+    wchar_t classic[2]{};
+    if(GetEnvironmentVariableW(L"NESPAMFIX_CLASSIC_TG",classic,2)==1&&classic[0]==L'1')
+        services+=R"(;C:\Nespamfix\Zapret\TgWsProxy.exe)";
     std::replace(services.begin(),services.end(),'/','\\');
     require(safe(services));
     add(services,"*","*",false);

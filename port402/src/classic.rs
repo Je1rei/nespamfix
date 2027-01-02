@@ -16,6 +16,34 @@ pub(crate) const BAD: &str = "Не удалось безопасно перен�
 const MAX: usize = 256 * 1024 * 1024 + 4096;
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
 static ACTION: OnceLock<String> = OnceLock::new();
+// The snapshot is a hint, never a grant to control a process. Each controller
+// must also establish the live service/process identity independently.
+static RUNNING: OnceLock<(bool, bool)> = OnceLock::new();
+pub(crate) fn was_running() -> (bool, bool) {
+    RUNNING.get().copied().unwrap_or_default()
+}
+#[cfg(test)]
+pub(crate) static TEST_LAUNCHER: OnceLock<PathBuf> = OnceLock::new();
+#[cfg(test)]
+pub(crate) fn vm_profile(exe: &Path) {
+    let dir = exe.parent().unwrap();
+    if dir.file_name().unwrap() != "client" {
+        return;
+    }
+    let owner = dir.parent().unwrap().parent().unwrap();
+    assert_eq!(owner.parent().unwrap().file_name().unwrap(), "Nespamfix Editions");
+    let profile = owner.join("40900000000000000000000000000409").join("profile");
+    assert!(!profile.exists());
+    fs::create_dir_all(&profile).unwrap();
+    PROFILE.set(profile).unwrap();
+    println!("Classic client and profile in distinct slots");
+}
+#[cfg(test)]
+pub(crate) fn launcher_dir() -> Option<&'static Path> {
+    TEST_LAUNCHER.get().map(PathBuf::as_path)
+}
+#[cfg(test)]
+pub(crate) fn same_user(_: windows_sys::Win32::Foundation::HANDLE) -> bool { false }
 pub(crate) fn root() -> Option<&'static Path> {
     PROFILE.get().map(PathBuf::as_path)
 }
@@ -66,6 +94,12 @@ mod ipc {
         _lock: fs::File,
     }
     static LAUNCHER: OnceLock<Launcher> = OnceLock::new();
+    pub(crate) fn launcher_dir() -> Option<&'static Path> {
+        LAUNCHER.get()?.path.parent()
+    }
+    pub(crate) fn same_user(handle: windows_sys::Win32::Foundation::HANDLE) -> bool {
+        user(handle).is_ok_and(|sid| user(unsafe { GetCurrentProcess() }).is_ok_and(|me| sid == me))
+    }
     fn user(process: windows_sys::Win32::Foundation::HANDLE) -> Res<String> {
         unsafe {
             let mut h = std::ptr::null_mut();
@@ -277,6 +311,8 @@ mod ipc {
         if doc["Protocol"] != 1 || doc["Id"] != a[4] || !doc["Files"].is_object() {
             return Err(BAD.into());
         }
+        let running = |name: &str| doc["Running"].as_array().is_some_and(|list| list.iter().any(|v| v == name));
+        RUNNING.set((running("zapret"), running("tgwsproxy"))).map_err(|_| BAD)?;
         match cmd {
             "import" => {
                 *stage = "DIRECTORY";
@@ -346,4 +382,4 @@ mod ipc {
     }
 }
 #[cfg(not(test))]
-pub(crate) use ipc::{commit, enter, reopen};
+pub(crate) use ipc::{commit, enter, launcher_dir, reopen, same_user};

@@ -1,5 +1,11 @@
 //! Private portable instance of the TgWsProxy bundled with 402.
 //! Never send tg:// links, modify Telegram, or control a different instance.
+#[path = "tg_classic.rs"]
+mod classic;
+static CLASSIC_LISTENER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) fn classic_listener() -> bool {
+    CLASSIC_LISTENER.load(std::sync::atomic::Ordering::Acquire)
+}
 #[path = "tg_env.rs"]
 mod env;
 #[cfg(test)]
@@ -273,74 +279,81 @@ impl Session {
     }
 
     fn listening(&mut self, port: u16, bind: std::net::Ipv4Addr) -> bool {
-        let mut buf = vec![0u32; 2048];
-        for _ in 0..3 {
-            let mut size = (buf.len() * 4) as u32;
-            // SAFETY: size covers the initialized storage passed to IP Helper.
-            let status = unsafe {
-                GetExtendedTcpTable(
-                    buf.as_mut_ptr().cast(),
-                    &mut size,
+        for pid in listener_ids(port, bind) {
+            // SAFETY: a query-only process handle, closed by OwnedHandle.
+            unsafe {
+                let raw = OpenProcess(
+                    PROCESS_QUERY_INFORMATION
+                        | windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE,
                     0,
-                    AF_INET.into(),
-                    TCP_TABLE_OWNER_PID_LISTENER,
-                    0,
-                )
-            };
-            if status == ERROR_INSUFFICIENT_BUFFER && size > 0 && size <= 16 * 1024 * 1024 {
-                buf.resize((size as usize).div_ceil(4), 0);
-                continue;
-            }
-            if status != 0 {
-                return false;
-            }
-            for entry in buf[1..]
-                .chunks_exact(size_of::<MIB_TCPROW_OWNER_PID>() / 4)
-                .take(buf[0] as usize)
-            {
-                // SAFETY: full-sized chunks only. Rows are plain DWORD fields.
-                let row = unsafe {
-                    entry
-                        .as_ptr()
-                        .cast::<MIB_TCPROW_OWNER_PID>()
-                        .read_unaligned()
-                };
-                if row.dwLocalAddr.to_ne_bytes() != bind.octets()
-                    || u16::from_be(row.dwLocalPort as u16) != port
-                {
-                    continue;
-                }
-                // SAFETY: a query-only process handle, closed by OwnedHandle.
-                unsafe {
-                    let raw = OpenProcess(
-                        PROCESS_QUERY_INFORMATION
-                            | windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE,
-                        0,
-                        row.dwOwningPid,
-                    );
-                    if !raw.is_null() {
-                        let process = OwnedHandle::from_raw_handle(raw);
-                        let mut owned = 0;
-                        if IsProcessInJob(
-                            process.as_raw_handle(),
-                            self.job.as_raw_handle(),
-                            &mut owned,
-                        ) != 0
-                            && owned != 0
-                            && WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_TIMEOUT
-                        {
-                            self.listener = Some(process);
-                            return true;
-                        }
+                    pid,
+                );
+                if !raw.is_null() {
+                    let process = OwnedHandle::from_raw_handle(raw);
+                    let mut owned = 0;
+                    if IsProcessInJob(
+                        process.as_raw_handle(),
+                        self.job.as_raw_handle(),
+                        &mut owned,
+                    ) != 0
+                        && owned != 0
+                        && WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_TIMEOUT
+                    {
+                        self.listener = Some(process);
+                        return true;
                     }
                 }
             }
-            break;
         }
         false
     }
 }
 
+fn listener_ids(port: u16, bind: std::net::Ipv4Addr) -> Vec<u32> {
+    let mut ids = Vec::new();
+    let mut buf = vec![0u32; 2048];
+    for _ in 0..3 {
+        let mut size = (buf.len() * 4) as u32;
+        // SAFETY: size covers the initialized storage passed to IP Helper.
+        let status = unsafe {
+            GetExtendedTcpTable(
+                buf.as_mut_ptr().cast(),
+                &mut size,
+                0,
+                AF_INET.into(),
+                TCP_TABLE_OWNER_PID_LISTENER,
+                0,
+            )
+        };
+        if status == ERROR_INSUFFICIENT_BUFFER && size > 0 && size <= 16 * 1024 * 1024 {
+            buf.resize((size as usize).div_ceil(4), 0);
+            continue;
+        }
+        if status != 0 {
+            return Vec::new();
+        }
+        for entry in buf[1..]
+            .chunks_exact(size_of::<MIB_TCPROW_OWNER_PID>() / 4)
+            .take(buf[0] as usize)
+        {
+            // SAFETY: full-sized chunks only. Rows are plain DWORD fields.
+            let row = unsafe {
+                entry
+                    .as_ptr()
+                    .cast::<MIB_TCPROW_OWNER_PID>()
+                    .read_unaligned()
+            };
+            if row.dwLocalAddr.to_ne_bytes() != bind.octets()
+                || u16::from_be(row.dwLocalPort as u16) != port
+            {
+                continue;
+            }
+            ids.push(row.dwOwningPid);
+        }
+        break;
+    }
+    ids
+}
 // The portable launcher extracts first, then creates a worker. Windows may
 // spend much of that interval closing/scanning extracted files. Only a
 // launcher that has actually written data gets one extra extraction window.
@@ -423,9 +436,17 @@ impl Session {
 }
 
 #[derive(Default)]
-pub struct Proxy(Option<Session>);
+pub struct Proxy(Option<Session>, Option<classic::Existing>);
 
 impl Proxy {
+    pub(crate) fn attach_classic(&mut self, port: u16) -> Option<u32> {
+        if self.0.is_some() || self.1.is_some() {
+            return None;
+        }
+        self.1 = classic::Existing::attach(port);
+        CLASSIC_LISTENER.store(self.1.is_some(), std::sync::atomic::Ordering::Release);
+        self.1.as_ref().map(|p| p.pid)
+    }
     pub fn start(
         &mut self,
         requested_port: u16,
@@ -464,6 +485,9 @@ impl Proxy {
     }
 
     pub fn pid(&self) -> Option<u32> {
+        if let Some(p) = &self.1 {
+            return Some(p.pid);
+        }
         let session = self.0.as_ref()?;
         // SAFETY: the proxy job keeps this process handle open while borrowed.
         let id = unsafe {
@@ -473,18 +497,33 @@ impl Proxy {
         };
         (id != 0).then_some(id)
     }
-    pub fn stop(&mut self) {
+    pub fn stop(&mut self) -> Result<(), String> {
+        if let Some(p) = &self.1 {
+            p.stop()?;
+            // The portable unpacker outlives its listener briefly. Keep the
+            // switch busy until it exits instead of reporting a false conflict.
+            let until = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < until && crate::diagnostics::status().2 {
+                thread::sleep(Duration::from_millis(80));
+            }
+        }
+        self.1 = None;
         self.0 = None;
+        Ok(())
     }
 
     pub fn stop_for_restart(&mut self) -> Result<(), String> {
-        let mut session = self.0.take().ok_or("TgWsProxy уже остановлен.")?;
-        let stopped = session.terminate_and_wait();
-        // Drop the job handle before checking the per-session mutex. On a
-        // timeout KILL_ON_JOB_CLOSE still applies and we must not relaunch.
-        drop(session);
-        stopped?;
-        let deadline = Instant::now() + Duration::from_millis(450);
+        if self.1.is_some() {
+            self.stop()?;
+        } else {
+            let mut session = self.0.take().ok_or("TgWsProxy уже остановлен.")?;
+            let stopped = session.terminate_and_wait();
+            // Drop the job handle before checking the per-session mutex. On a
+            // timeout KILL_ON_JOB_CLOSE still applies and we must not relaunch.
+            drop(session);
+            stopped?;
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
         while crate::diagnostics::status().2 {
             if Instant::now() >= deadline {
                 return Err("Другая копия TgWsProxy ещё активна. Перезапуск отменён.".into());
@@ -495,10 +534,13 @@ impl Proxy {
     }
 
     pub fn running(&mut self) -> bool {
-        if self.0.as_ref().is_some_and(Session::alive) {
+        if self.0.as_ref().is_some_and(Session::alive)
+            || self.1.as_ref().is_some_and(classic::Existing::alive)
+        {
             return true;
         }
-        self.stop();
+        self.0 = None;
+        self.1 = None;
         false
     }
 }

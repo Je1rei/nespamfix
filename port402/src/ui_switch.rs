@@ -1,7 +1,7 @@
 // UI state is confined to the window. Mouse input is captured once per
 // window, so leaving a small track still releases the same gesture.
 use crate::glass_switch::{
-    HEIGHT as SWITCH_HEIGHT, TRACK as SWITCH_WIDTH, TRAVEL as SWITCH_TRAVEL,
+    HEIGHT as SWITCH_HEIGHT, TRACK as SWITCH_WIDTH,
 };
 #[derive(Clone, Default)]
 struct SwitchPanel(
@@ -317,10 +317,6 @@ impl Board<'_, '_, '_> {
         let locked = key.is_empty() || u.switch_locked(key);
         let id = format!("switch/{}/{item}", self.switch_scope);
         let unit = (w / SWITCH_WIDTH).min(h / SWITCH_HEIGHT);
-        let tw = SWITCH_WIDTH * unit;
-        let th = SWITCH_HEIGHT * unit;
-        let tx = x + (w - tw) * 0.5;
-        let ty = y + (h - th) * 0.5;
         let pose = if locked || !visible {
             crate::glass_switch::Pose::rest(on)
         } else {
@@ -334,20 +330,23 @@ impl Board<'_, '_, '_> {
         };
         self.animate_lens |= pose.moving;
         let alpha = if locked { 0.52 } else { 1. };
-        if low && pose.press == 0. {
-            self.glass(tx, ty, tw, th, if on { "on" } else { "off" }, alpha);
-        } else {
+        let g = crate::glass_switch::geometry([x, y, w, h], u.scene.pixel_scale, pose);
+        let [tx, ty, tw, th] = g.track;
+        let [left, top, kw, kh] = g.thumb;
+        self.add(
+            rect(tx, ty, tw, th)
+                .rounded(px(th * 0.5))
+                .bg(rgb(pose.color(light)))
+                .opacity(alpha),
+        );
+        if pose.press.abs() < 0.001 {
             self.add(
-                rect(tx, ty, tw, th)
-                    .rounded(px(th * 0.5))
-                    .bg(rgb(pose.color(light)))
+                rect(left, top, kw, kh)
+                    .rounded(px(kh * 0.5))
+                    .bg(rgb(0xffffff))
                     .opacity(alpha),
             );
-
-            let kw = unit * 81. * pose.scale();
-            let kh = unit * 51. * pose.scale();
-            let left = tx + unit * (45. + SWITCH_TRAVEL * pose.position) - kw * 0.5;
-            let top = ty + (th - kh) * 0.5;
+        } else {
             self.optical_lens(left, top, kw, kh, pose, unit, alpha, "switchLens");
         }
         if !visible || locked {
@@ -395,7 +394,7 @@ impl Board<'_, '_, '_> {
                     &press,
                     on,
                     (e.position.x.into(), e.position.y.into()),
-                    unit * SWITCH_TRAVEL,
+                    g.travel,
                     Instant::now(),
                 );
                 w.prevent_default();

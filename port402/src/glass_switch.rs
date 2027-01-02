@@ -7,7 +7,34 @@ use std::{
 
 pub(crate) const TRACK: f32 = 137.;
 pub(crate) const HEIGHT: f32 = 60.;
-pub(crate) const TRAVEL: f32 = 47.;
+// Round the track once in device pixels. In both resting positions the
+// thumb shares a single integer inset on its three adjacent edges.
+pub(crate) struct TrackGeometry {
+    pub track: [f32; 4],
+    pub thumb: [f32; 4],
+    pub travel: f32,
+}
+pub(crate) fn geometry(bounds: [f32; 4], dpi: f32, pose: Pose) -> TrackGeometry {
+    let [x, y, w, h] = bounds;
+    let dpi = dpi.max(1.);
+    let unit = (w / TRACK).min(h / HEIGHT) * dpi;
+    let tw = (TRACK * unit).round();
+    let th = (HEIGHT * unit).round();
+    let tx = ((x + w * 0.5) * dpi - tw * 0.5).round();
+    let ty = ((y + h * 0.5) * dpi - th * 0.5).round();
+    let inset = (th * 0.095).round().max(1.);
+    let width = (81. * unit).round();
+    let travel = tw - width - 2. * inset;
+    let kw = width * pose.scale();
+    let kh = (th - 2. * inset) * pose.scale();
+    let left = tx + inset + travel * pose.position + (width - kw) * 0.5;
+    let top = ty + (th - kh) * 0.5;
+    TrackGeometry {
+        track: [tx, ty, tw, th].map(|v| v / dpi),
+        thumb: [left, top, kw, kh].map(|v| v / dpi),
+        travel: travel / dpi,
+    }
+}
 const LIMIT: usize = 96;
 const FLICK: Duration = Duration::from_millis(80);
 
@@ -379,6 +406,21 @@ fn volume_lens_keeps_the_same_mouse_and_keyboard_endpoints() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resting_thumb_has_equal_pixel_insets_at_windows_scales() {
+        for dpi in [1., 1.25, 1.5, 1.75, 2., 2.25, 2.5, 3.] {
+            for (w, h) in [(49., 29.), (44., 22.), (39., 20.), (54., 26.)] {
+                for on in [false, true] {
+                    let g = geometry([238.65, 26.5, w, h], dpi, Pose::rest(on));
+                    let [x, y, tw, th] = g.track.map(|v| (v * dpi).round());
+                    let [l, t, kw, kh] = g.thumb.map(|v| (v * dpi).round());
+                    assert!(t > y && g.travel > 0.);
+                    assert_eq!(t - y, y + th - t - kh);
+                    assert_eq!(t - y, if on { x + tw - l - kw } else { l - x });
+                }
+            }
+        }
+    }
     fn press(s: &mut Switches, t: Instant, on: bool) {
         s.begin("switch", "test", on, (0., 0.), 18., t);
     }
@@ -490,7 +532,8 @@ mod tests {
         assert!(s.cancel());
         let p = s.frame("switch", "test", false, t, true);
         assert_eq!((p.position, p.scale(), p.moving), (0., 1., false));
-        assert_eq!(TRACK - 2. * 4.5 - 81., TRAVEL);
-        assert_eq!(HEIGHT - 2. * 4.5, 51.);
+        let g = geometry([0., 0., TRACK, HEIGHT], 1., p);
+        assert_eq!(g.thumb, [6., 6., 81., 48.]);
+        assert_eq!(g.travel, 44.);
     }
 }

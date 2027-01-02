@@ -685,6 +685,14 @@ impl Vpn {
             };
             let mut worker = helper(name)?;
             worker.env("NESPAMFIX_RELAY_SLOT", crate::updates::runtime::slot()?);
+            worker.env_remove("NESPAMFIX_RELAY_PROFILE").env_remove("NESPAMFIX_CLASSIC_TG");
+            if let Some(root) = crate::classic::root() {
+                let id = root.parent().and_then(|p| p.file_name()).ok_or(APP)?;
+                worker.env("NESPAMFIX_RELAY_PROFILE", id);
+                if crate::tg::classic_listener() {
+                    worker.env("NESPAMFIX_CLASSIC_TG", "1");
+                }
+            }
             s.worker = Some(Worker::spawn(worker, WorkerKind::Relay, Some(input))?);
         } else {
             let index = route(ip, protected.as_ref().map(|(up, _)| up.index)).map_err(|why| {
@@ -1258,6 +1266,10 @@ mod tests {
             .unwrap()
             .remove(0);
         let sub=vpn::parse_routing(r#"{"DomainStrategy":"AsIs","GlobalProxy":true,"DirectSites":["regexp:\\.ru$"],"BlockSites":["blocked.test"]}"#).unwrap();
+        let mut sub = sub;
+        if relay && only && std::env::var("RUST409_GEO_TEST").as_deref() == Ok("local-cache") {
+            crate::geo::vm_fixture(sub.as_mut().unwrap());
+        }
         let mut prep = Prepared::new(p, &profile, sub.as_ref()).unwrap();
         // One documentation address only. Retain the guest default routes,
         // DNS and control channel. Both destinations are local fixtures.

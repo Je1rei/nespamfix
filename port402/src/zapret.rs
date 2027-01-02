@@ -1093,23 +1093,27 @@ impl Prepared {
 enum Owned {
     Process(LocalProcess),
     Service(boot::Instance),
+    Classic(boot::classic::Existing),
 }
 impl Owned {
     fn id(&self) -> u32 {
         match self {
             Self::Process(p) => p.child.id(),
             Self::Service(s) => s.pid,
+            Self::Classic(s) => s.pid,
         }
     }
     fn live(&mut self) -> bool {
         match self {
             Self::Process(p) => matches!(p.child.try_wait(), Ok(None)),
             Self::Service(s) => s.live(),
+            Self::Classic(s) => s.live(),
         }
     }
     fn stop_service(&self) -> Res<()> {
         match self {
             Self::Service(s) => s.stop(),
+            Self::Classic(s) => s.stop(),
             Self::Process(_) => Ok(()),
         }
     }
@@ -1170,6 +1174,20 @@ impl Controller {
         if let Some((owner, plan)) = boot::attach()? {
             self.0 = Some((Owned::Service(owner), plan));
             self.1 = true;
+        } else if let Some(owner) = boot::classic::Existing::attach() {
+            let root = store::root();
+            let conf = crate::selection::decode_settings(fs::read(root.join("settings.json")))?
+                .ok_or(UNKNOWN)?;
+            let mut choice = Choice::from(&conf);
+            if choice.v2 != owner.v2() {
+                let mut saved = conf;
+                generation(&mut saved, owner.v2());
+                choice = Choice::from(&saved);
+            }
+            let plan = Prepared::new(&verify(choice.v2)?, &root, choice)?;
+            if owner.live() {
+                self.0 = Some((Owned::Classic(owner), plan));
+            }
         }
         Ok(())
     }

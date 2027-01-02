@@ -72,7 +72,8 @@ enum Event {
     Status(((bool, bool, bool), diagnostics::Nearby), [bool; 3]),
     Connections(Vec<(String, usize, usize)>, Vec<String>),
     Port(Result<Option<u16>, String>),
-    Telegram(Result<Option<u32>, String>),
+    Telegram(Result<Option<u32>, String>, Option<u32>),
+    TelegramAttached(Option<u32>),
     Imported(Result<Account, String>),
     Refreshed(BatchRefresh),
     CheckProgress(usize, Option<(String, String, bool)>),
@@ -249,7 +250,7 @@ impl Ui {
         let observer = traffic::Observer::default();
         let map = observer.clone();
         let owners = Owners::default();
-        let telegram = proxy_worker(owners.clone(), feed.clone());
+        let telegram = proxy_worker(owners.clone(), feed.clone(), conf.clone());
         std::thread::spawn(move || {
             let mut session = Engine::default();
             let mut active = false;
@@ -305,7 +306,7 @@ impl Ui {
                     }
                     Ok(Cmd::HomeBarrier(epoch)) => {
                         if telegram.send(ProxyMessage::After(epoch)).is_err() {
-                            let _ = feed.send(Event::Telegram(Err("TgWsProxy недоступен".into())));
+                            let _ = feed.send(Event::Telegram(Err("TgWsProxy недоступен".into()), None));
                             let _ = feed.send(Event::ScenarioReady(epoch));
                         }
                         continue;
@@ -377,7 +378,7 @@ impl Ui {
                             .send(ProxyMessage::Tray(expected, restart))
                             .is_err()
                         {
-                            let _ = feed.send(Event::Telegram(Err("TgWsProxy недоступен".into())));
+                            let _ = feed.send(Event::Telegram(Err("TgWsProxy недоступен".into()), None));
                         }
                         continue;
                     }
@@ -390,7 +391,7 @@ impl Ui {
                             bind,
                         });
                         if telegram.send(ProxyMessage::Set(options)).is_err() {
-                            let _ = feed.send(Event::Telegram(Err("TgWsProxy недоступен".into())));
+                            let _ = feed.send(Event::Telegram(Err("TgWsProxy недоступен".into()), None));
                         }
                         continue;
                     }
@@ -525,7 +526,7 @@ impl Ui {
             vpn_message: String::new(),
             clock: None,
             busy: false,
-            tg_busy: false,
+            tg_busy: crate::classic::was_running().1,
             tg_owned: false,
             checks: vec![],
             check_total: 0,
@@ -734,18 +735,27 @@ impl Ui {
                         ),
                     )
                 }
-                Event::Telegram(r) => {
+                Event::TelegramAttached(pid) => {
+                    self.tg_busy = false;
+                    if let Some(pid) = pid {
+                        self.tg_pid = Some(pid);
+                        self.tg_owned = true;
+                        self.status.2 = true;
+                        self.log("Подключено управление работающим TgWsProxy из Classic");
+                    }
+                }
+                Event::Telegram(r, live) => {
                     if r.is_err() && self.scene.flow.stopping.as_ref().is_some_and(|s|matches!(s.wait,Some(StopStep::Telegram))) {
                         self.scene.flow.stopping=None;
                     }
                     if self.tg_owned && matches!(&r, Ok(None)) {self.status.2=false;}
                     self.tg_busy = false;
-                    self.tg_pid = r.as_ref().ok().copied().flatten();
+                    self.tg_pid = live;
                     self.tg_owned = self.tg_pid.is_some();
                     if r.is_err() || self.tg_owned {
                         self.scene.health.telegram_failed = r.is_err();
                     }
-                    if self.tg_owned && self.scene.flow.start.is_none() && !self.flag("noTelegramWindow") && !updates::isolated_guest()
+                    if r.is_ok() && self.tg_owned && self.scene.flow.start.is_none() && !self.flag("noTelegramWindow") && !updates::isolated_guest()
                     {
                         self.scene.open_telegram = true
                     }
@@ -2192,7 +2202,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 406".into()),
+                    title: Some("Nespamfix · Rust 409".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),

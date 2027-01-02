@@ -23,12 +23,18 @@ pub(crate) struct ProxyOwner {
     last: Option<ProxyOptions>,
 }
 impl ProxyOwner {
+    pub(crate) fn attach_classic(&mut self, conf: &serde_json::Value) -> Option<u32> {
+        let options = proxy_for_profile(conf);
+        let pid = self.task.attach_classic(options.port)?;
+        self.last = Some(options);
+        Some(pid)
+    }
     pub fn running(&mut self) -> Option<u32> {
         self.task.running().then(|| self.task.pid()).flatten()
     }
     pub fn change(&mut self, options: Option<ProxyOptions>) -> Res<Option<u32>> {
         let Some(options) = options else {
-            self.task.stop();
+            self.task.stop()?;
             self.last = None;
             return Ok(None);
         };
