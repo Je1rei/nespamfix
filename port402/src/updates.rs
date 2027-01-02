@@ -26,7 +26,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 type Res<T> = Result<T, String>;
-pub const VERSION: &str = "1.2.1.407";
+pub const VERSION: &str = "1.2.1.408";
 const APP_REPO: &str = "Je1rei/nespamfix";
 const Z_REPO: &str = "Flowseal/zapret-discord-youtube";
 const TG_REPO: &str = "Flowseal/tg-ws-proxy";
@@ -319,7 +319,7 @@ fn fetch(
         "--max-filesize",
         &limit.to_string(),
         "--user-agent",
-        "Nespamfix-Rust/1.2.1.407",
+        "Nespamfix-Rust/1.2.1.408",
     ]);
     if download {
         cmd.args(["--location", "--max-redirs", "4"]);

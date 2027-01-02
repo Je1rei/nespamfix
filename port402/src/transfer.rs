@@ -465,7 +465,9 @@ impl Bundle {
             if raw.len() > 128 * 1024 {
                 return Err(BAD.into());
             }
-            let meta = object(raw)?;
+            // Classic writes PascalCase. Use the same keys as .netfix-mod
+            // and the bundled mods, including TargetFile for list routing.
+            let meta = mods::package::canonical(object(raw)?).ok_or(BAD)?;
             if !meta["type"]
                 .as_str()
                 .is_some_and(|s| s.eq_ignore_ascii_case(KINDS[kind].2))
@@ -634,6 +636,42 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         dir
     }
+    #[test]
+    fn classic_mod_fields_accept_both_casings_and_reject_ambiguous_types() {
+        let root = new_root("mod-case");
+        let before = super::super::snapshot(&root, super::super::defaults(), None).unwrap();
+        let mut bundle = Bundle::default();
+        let dir = "mods/hosts/Fixture";
+        let key = format!("{dir}/mod.json");
+        bundle.files[2].insert(format!("{dir}/list.txt"), b"192.0.2.1 test.invalid".to_vec());
+        let classic = json!({
+            "Type":"hosts", "Name":"Fixture", "Author":"Classic", "Version":"1",
+            "Description":"Test", "Icon":"LucideGlobe", "RequiredBuild":null,
+            "SourceFileName":"list.txt", "TargetFile":null, "FutureField":{"Test":42}
+        });
+        let expected = json!({
+            "type":"hosts", "name":"Fixture", "author":"Classic", "version":"1",
+            "description":"Test", "icon":"LucideGlobe", "requiredBuild":null,
+            "sourceFileName":"list.txt", "targetFile":null, "FutureField":{"Test":42}
+        });
+        for meta in [&classic, &expected] {
+            bundle.files[2].insert(key.clone(), bytes(meta).unwrap());
+            let mut data = before.clone();
+            assert_eq!(bundle.append_mods(&mut data).unwrap(), 0);
+            assert_eq!(data.metadata, [expected.clone()]);
+            assert_eq!(data.files[0].0, 2);
+        }
+        for meta in [
+            json!({"Type":"list"}), json!({"Type":null}), json!({}),
+            json!({"type":"hosts","Type":"list"}),
+            json!({"type":"hosts","TargetFile":"a","targetFile":"b"}),
+        ] {
+            bundle.files[2].insert(key.clone(), bytes(&meta).unwrap());
+            assert!(bundle.append_mods(&mut before.clone()).is_err());
+        }
+        fs::remove_dir(&root).unwrap();
+    }
+
     #[test]
     fn selectable_transfer_rejects_bad_manifests_and_paths() {
         let root = new_root("checks");

@@ -32,7 +32,7 @@ pub fn icon(meta: &Value) -> Option<&'static str> {
     let key = meta["icon"].as_str()?.strip_prefix("Lucide")?;
     ICONS[1..].iter().copied().find(|k| *k == key)
 }
-pub(super) fn canonical(mut meta: Value) -> Option<Value> {
+pub(crate) fn canonical(mut meta: Value) -> Option<Value> {
     let fields = meta.as_object_mut()?;
     for key in [
         "name",

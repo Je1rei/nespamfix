@@ -266,7 +266,7 @@ impl Board<'_, '_, '_> {
             self.frost(style, false, true, 10.);
         }
         self.strong(18., 12., 94., "Nespamfix", 15., FG);
-        self.label(108., 15., 78., "1.2.1.407", 11., TEXT, false);
+        self.label(108., 15., 78., "1.2.1.408", 11., TEXT, false);
         self.icon(190., 13., 16., "Activity");
         let ping = u
             .meter_latency()
