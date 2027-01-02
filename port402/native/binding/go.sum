@@ -1,0 +1,4 @@
+github.com/asciimoth/mullvad-split-tunnel-go v0.1.0 h1:xFxy8gGM0PStEIUFsHNDpip8vkL+fYZaATDqseXH9vE=
+github.com/asciimoth/mullvad-split-tunnel-go v0.1.0/go.mod h1:kDSWGlobZCQT9XLCGDYuVdE6Cd5SccE9r2X6fjHWHQs=
+golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
+golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=

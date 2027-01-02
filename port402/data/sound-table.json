@@ -1,0 +1,1026 @@
+{
+  "SndSine": {
+    "presets": [
+      "tap_05",
+      "button",
+      "toggle_on",
+      "toggle_off",
+      "transition_up",
+      "transition_down",
+      "caution",
+      "notification",
+      "swipe_01",
+      "swipe_02",
+      "disabled",
+      "",
+      "celebration",
+      "caution"
+    ],
+    "files": {
+      "button": {
+        "label": "Кнопка",
+        "hash": "ae86332a20e5c61953acdadaaaf19c5045f11976810785d1c5962f4da47f5b93"
+      },
+      "caution": {
+        "label": "Внимание",
+        "hash": "a92244f3b3eabbda69085c7b9de277f19058de8a656888fd6f7cf999889ad01c"
+      },
+      "celebration": {
+        "label": "Праздник",
+        "hash": "f1a4e59332e61cbdccd2d42d60f582519bde4ab7795c07066638960afab72ad7"
+      },
+      "disabled": {
+        "label": "Недоступно",
+        "hash": "08b4302cb003dcebd55eeb76a5e9995eea172bc84dfe4a6328751f4bfd2deadf"
+      },
+      "notification": {
+        "label": "Уведомление",
+        "hash": "84c611e97462d7ea436ca91e6f5d4349b619dd6e5d4242f9e7311443c7d73848"
+      },
+      "select": {
+        "label": "Выбор",
+        "hash": "28a008f412f1a5b6d43304a98a44dbad9c0af0ecd55f21c3498a0a1a966f62dd"
+      },
+      "swipe": {
+        "label": "Свайп",
+        "hash": "bc807fb24b9d589c86fd07403c004e3fa74763f21c7711ff1dc7c3776a41bd34"
+      },
+      "swipe_01": {
+        "label": "Свайп 1",
+        "hash": "3790e737f9f50792d76fe2d955e8c1e989f50c63724e34ddb964906dbba841f0"
+      },
+      "swipe_02": {
+        "label": "Свайп 2",
+        "hash": "a47b4bebc86b21a8cfcd6d61a2fdf8891bedcb8b41bbecad58e2e8f3a622b5e6"
+      },
+      "swipe_03": {
+        "label": "Свайп 3",
+        "hash": "720534ad12f83fd329e7d31bf05c221dfe78e5de065d260d2f00723d35142e9c"
+      },
+      "swipe_04": {
+        "label": "Свайп 4",
+        "hash": "8ca5dbb2e0217a674b27fe0188390a312bae989258a4ad52e94e20322dc29ce2"
+      },
+      "swipe_05": {
+        "label": "Свайп 5",
+        "hash": "b8320ac5e4b090f0899c094b90ff0c4d9e6b560108fa38a4471b00ee4b896bf0"
+      },
+      "tap_01": {
+        "label": "Касание 1",
+        "hash": "046c7ec1037e30e53d61c8aad70b2df7eab7bf979bf0cc78989c6e18636bffad"
+      },
+      "tap_02": {
+        "label": "Касание 2",
+        "hash": "da06a3484bc22a2c3dd44cb021b9adc88e64ea9b69e37410cf80cba11f8aef74"
+      },
+      "tap_03": {
+        "label": "Касание 3",
+        "hash": "921e398580ab18b2e03becc2e37ba3d98d94672e3c1be12c9e4c546f753f96da"
+      },
+      "tap_04": {
+        "label": "Касание 4",
+        "hash": "bf652b6626de8810653128fab2099aa12a1fe2ed044fe48d0aed83dac98c4eba"
+      },
+      "tap_05": {
+        "label": "Касание 5",
+        "hash": "a7dadecd9cae16571340576e32004c466388bce85fc05437990ce214ad7c118d"
+      },
+      "toggle_off": {
+        "label": "Выключение",
+        "hash": "2521da13fa6fa469b08e94ef2b5d597909d0ffa74ab5dab30c8f28abc683cc29"
+      },
+      "toggle_on": {
+        "label": "Включение",
+        "hash": "bbe397528dc30b24867fdf1dd5be718fd846992bd9d5d6fdb3493b6ff52c3b45"
+      },
+      "transition_down": {
+        "label": "Переход вниз",
+        "hash": "1dcb469287cb8918c75a6d7aa7a2b099fb7f4bd4057931f0c43c958dbbf589c6"
+      },
+      "transition_up": {
+        "label": "Переход вверх",
+        "hash": "735fb48c4243f7ffed04300197183e01a405c16a2af76f4093860660697122d1"
+      },
+      "type_01": {
+        "label": "Печать 1",
+        "hash": "a61515cc9301cdbd61bba9e314c785e5e29a8310ee23b0e37e65b1b6e1308109"
+      },
+      "type_02": {
+        "label": "Печать 2",
+        "hash": "b23ce5ac9ff3926f5b365df637e8c515a55ffe551b80858031115c0c58389274"
+      },
+      "type_03": {
+        "label": "Печать 3",
+        "hash": "b0772cd987378e0f8fbd75d1967fd01b947e7626ac41bbd0be4bb6f13a767656"
+      },
+      "type_04": {
+        "label": "Печать 4",
+        "hash": "2943cb9692e1056a540ce7ffe2af0f978ef49058985fe13904d54bc143988a93"
+      },
+      "type_05": {
+        "label": "Печать 5",
+        "hash": "a8da70d5db8ec1d683c3e3aa464e660fc8196cb0b55477be75c8ef040c965a77"
+      }
+    }
+  },
+  "SndPiano": {
+    "presets": [
+      "",
+      "tap_01",
+      "toggle_on",
+      "toggle_off",
+      "transition_up",
+      "transition_down",
+      "caution",
+      "select",
+      "swipe_01",
+      "swipe_02",
+      "disabled",
+      "",
+      "celebration",
+      "caution"
+    ],
+    "files": {
+      "button": {
+        "label": "Кнопка",
+        "hash": "c989bcde639a82519c731007f67bb45258ca6e5034d81cf2bcc1cbc4b336c3cf"
+      },
+      "caution": {
+        "label": "Внимание",
+        "hash": "e77761e6aa0ee3dd81e6c7b027d1299c6b5cb26db05ba49c08065197c05e2971"
+      },
+      "celebration": {
+        "label": "Праздник",
+        "hash": "0edde8a10c76cf9e36196ac6565166a51b021e1a3fe597cf47fb9e7407fb6bf5"
+      },
+      "disabled": {
+        "label": "Недоступно",
+        "hash": "777f1c2e7ca1d2d93d66f438b49be4595e0f79a62bb77e4e992b691fa695992d"
+      },
+      "notification": {
+        "label": "Уведомление",
+        "hash": "5816d729af212a9cab9e11ff8f8988c56d290da87c0b95b006708ad3c6a0c112"
+      },
+      "select": {
+        "label": "Выбор",
+        "hash": "4a8715253c307cc464cfae6bb8e3fb5647603bc1bd6b8e1e5bbb42413df6de9d"
+      },
+      "swipe_01": {
+        "label": "Свайп 1",
+        "hash": "0d921b3bc1439d96cebb85dae03d28ef4b52fae31db80bdbd6b560a18c8a8007"
+      },
+      "swipe_02": {
+        "label": "Свайп 2",
+        "hash": "82a3fed290e4e91b32ed59e238eb94c2988b600d5072a58216086caa43071785"
+      },
+      "swipe_03": {
+        "label": "Свайп 3",
+        "hash": "8fb7e7abe0aaeb92ba4c6dcd48aaa1df2d6a540d737345d2f4e9435879716f44"
+      },
+      "swipe_04": {
+        "label": "Свайп 4",
+        "hash": "52ce1785fa81ac9d61d8d63ea03b8d139b59516ed5cf6165bfc11ebd13859e52"
+      },
+      "swipe_05": {
+        "label": "Свайп 5",
+        "hash": "c826187c13d43fa2c0af036cd510e0a340da812d0d8f63a364b58d370067d597"
+      },
+      "tap_01": {
+        "label": "Касание 1",
+        "hash": "ee7e450f1eaed46e5b3abd0cd2a60f1a198cf34df1e00254e4404e6d18d20a98"
+      },
+      "tap_02": {
+        "label": "Касание 2",
+        "hash": "01b1731dcc040c376ae23da2a9fd34202a53349acc19fe3e75e597453e6692a0"
+      },
+      "tap_03": {
+        "label": "Касание 3",
+        "hash": "735e34dc211b1d70c77488ff4a29df54f2df88a0a15af3387b5129f1478202e5"
+      },
+      "tap_04": {
+        "label": "Касание 4",
+        "hash": "5f26ed50af217bea20f6c82ecdf4861b533b592d664a70b89f478d9b53bb7040"
+      },
+      "tap_05": {
+        "label": "Касание 5",
+        "hash": "5ee553fef5ce0b4bcd0c15ff9aa527e3ae518a8de8b1ef8572de77ce01ee9f92"
+      },
+      "toggle_off": {
+        "label": "Выключение",
+        "hash": "2c8eaae3b6cc96027aa134fe34bb2ef65267f1d2220ff494d2ca126c0e58f3a6"
+      },
+      "toggle_on": {
+        "label": "Включение",
+        "hash": "dd7105972976b782d9deb5bb44b23bd42563d0ba56183ce9b488b57b191d65e3"
+      },
+      "transition_down": {
+        "label": "Переход вниз",
+        "hash": "11688143b1296b482c48db971d2acb7235a66fc76755ed64c2c667f0bba68d1a"
+      },
+      "transition_up": {
+        "label": "Переход вверх",
+        "hash": "8bfba78a16179e8edaaecbd540130a2536f48c28520f86baa81432b72426f594"
+      },
+      "type_01": {
+        "label": "Печать 1",
+        "hash": "bf0ea142ca81ee7085370ab17bf0492291b4b920f19e314ce32d5421bf036b41"
+      },
+      "type_02": {
+        "label": "Печать 2",
+        "hash": "95e5a40b56466e7324505633f481256e703533a9e347f2a7d8f2d34749a789e7"
+      },
+      "type_03": {
+        "label": "Печать 3",
+        "hash": "54796b8d852d1fd432478e9da797e5069b794018249bc0e8b6b4c3625f35e91f"
+      },
+      "type_04": {
+        "label": "Печать 4",
+        "hash": "797bd293d525e496b4b0b1d1d727513791ab4f74a402968cfb8e865d266f2c64"
+      },
+      "type_05": {
+        "label": "Печать 5",
+        "hash": "ebe6acc582056ffe936b4903b3862e7b3b7960749f1e49afc9877bbdb6562086"
+      }
+    }
+  },
+  "SndIndustrial": {
+    "presets": [
+      "tap_01",
+      "select",
+      "toggle_on",
+      "toggle_off",
+      "transition_up",
+      "transition_down",
+      "caution",
+      "notification",
+      "swipe_01",
+      "swipe_02",
+      "disabled",
+      "",
+      "celebration",
+      "caution"
+    ],
+    "files": {
+      "button": {
+        "label": "Кнопка",
+        "hash": "85305cd1c90f772365bcbae2f36638295b0ad718524b607ea0061ed59f73e911"
+      },
+      "caution": {
+        "label": "Внимание",
+        "hash": "0e258ea1196c7782addf3a4f2694e2320c02ce49cccfd15d083d9828380b68bc"
+      },
+      "celebration": {
+        "label": "Праздник",
+        "hash": "73909a114b6e3b01a2199ba072971ada6de06ccd766b388a3bb416b4b57b64b6"
+      },
+      "disabled": {
+        "label": "Недоступно",
+        "hash": "31386d534906be64de1c8de13c45f72a4cd2b1376609225ecb12b1b0fabbde35"
+      },
+      "notification": {
+        "label": "Уведомление",
+        "hash": "4d817d290f2c5f5b26742b1fb7c8d76096e93194be5a6e61827a511d80dcac8f"
+      },
+      "select": {
+        "label": "Выбор",
+        "hash": "6316430e179ba4adbb0657931cf77b95b43779dc83aeaabe3325cbb5e1b54752"
+      },
+      "swipe_01": {
+        "label": "Свайп 1",
+        "hash": "f81169059efd0cdc0b131b9814bf9e94744b0afd1ac914316f37501399e81938"
+      },
+      "swipe_02": {
+        "label": "Свайп 2",
+        "hash": "8caa66592ef014d13e2652effde7beb20a4faf6dd26fe189da83f2a56ddfdaa6"
+      },
+      "swipe_03": {
+        "label": "Свайп 3",
+        "hash": "610b8c1a700e9829f599748c90df60db9d19a60aa4af6d04f05e1e5d11d89bb6"
+      },
+      "swipe_04": {
+        "label": "Свайп 4",
+        "hash": "b5cd99341393e50f3f33fe08670b68f85afb4e39b42d46b943717b06cb35a440"
+      },
+      "swipe_05": {
+        "label": "Свайп 5",
+        "hash": "a34b15a45145c69088dc43480c8abeb2ef2888647830115e9845b718c17396e1"
+      },
+      "tap_01": {
+        "label": "Касание 1",
+        "hash": "635d83a9f91b49dc745f68d7558744f1b24194af1abb242514f7306fc62b319b"
+      },
+      "tap_02": {
+        "label": "Касание 2",
+        "hash": "00408adb071159770b5eababbc5f513b6809adc127f9542151e55882d065b955"
+      },
+      "tap_03": {
+        "label": "Касание 3",
+        "hash": "4914af9ffbe3fafd434621c312e7db0dc87b8797166493cd88b4d2d2f67e8391"
+      },
+      "tap_04": {
+        "label": "Касание 4",
+        "hash": "87df4b7cfdf99250f87ffe9958edc7683941179926c22dc1f37df4e94fa9b9de"
+      },
+      "tap_05": {
+        "label": "Касание 5",
+        "hash": "f08823b300824424a35e734b748011cda44dd6d299ec61c425f250d535715e4e"
+      },
+      "toggle_off": {
+        "label": "Выключение",
+        "hash": "a86b769db0a79deab97d5b8e0e4c51252523c51164469fbcec3879e1340c6480"
+      },
+      "toggle_on": {
+        "label": "Включение",
+        "hash": "9ec1d107c7dddb94c9f028f85f90bb9b4580105f4f6c824b6e614910d79e4155"
+      },
+      "transition_down": {
+        "label": "Переход вниз",
+        "hash": "97ee7250afb54c7852bb0a7eee51d2ac7748efc3eb23c2b805c83cfba82b3191"
+      },
+      "transition_up": {
+        "label": "Переход вверх",
+        "hash": "14bab0524701814b4f1cbb9a12dfbda3bdbebd66cbbb79a6ded2888a254cfbf8"
+      },
+      "type_01": {
+        "label": "Печать 1",
+        "hash": "afbf0ab0e89691e04400ab795aec9798371c92b7cc67383e9abb0520c69077a6"
+      },
+      "type_02": {
+        "label": "Печать 2",
+        "hash": "58fce53c1cfc9c4f6875456f938297421887a50f5bb4b9f6772612fb49dd993b"
+      },
+      "type_03": {
+        "label": "Печать 3",
+        "hash": "94b1192d197a88cd40bb7455d09ee58c04153f063874140840477bdb5863bbe1"
+      },
+      "type_04": {
+        "label": "Печать 4",
+        "hash": "856a127e93c72a31fbf31104325a2c22190a9917c23d91bfe88857342cf25880"
+      },
+      "type_05": {
+        "label": "Печать 5",
+        "hash": "ab2bff3e185d04a2c84e9eb0bceec4ad8efc98411394bfe2ef9f0c1ee22f9348"
+      }
+    }
+  },
+  "Kenney": {
+    "presets": [
+      "tick_001",
+      "click_004",
+      "toggle_001",
+      "toggle_002",
+      "open_001",
+      "close_001",
+      "error_004",
+      "confirmation_001",
+      "maximize_009",
+      "minimize_009",
+      "back_001",
+      "",
+      "confirmation_002",
+      "error_006"
+    ],
+    "files": {
+      "back_001": {
+        "label": "Назад 1",
+        "hash": "89d01b6bad187e9284abc167d0ef762d65dad5aa82df806e3e8caa222bfdba37"
+      },
+      "back_002": {
+        "label": "Назад 2",
+        "hash": "2638b60cb6265e2233d9aaeb2f2cf329adee03d22bf17f6190a79d11cce3401d"
+      },
+      "back_003": {
+        "label": "Назад 3",
+        "hash": "177bec0cb00c9f533122977d3d2561a1500469bcc6870e017080ae10f596c967"
+      },
+      "back_004": {
+        "label": "Назад 4",
+        "hash": "8489999c96d7681e9fc9bd502a018ca5ed0a6b5553a1788e161b44b66eb3cf50"
+      },
+      "bong_001": {
+        "label": "Бонг 1",
+        "hash": "490fefbb7fdaffebc7a822fd7a333c7b432dfda9b0969099fde30341de0a74fb"
+      },
+      "click_001": {
+        "label": "Клик 1",
+        "hash": "10b4ad4dd2043bff059ddc5e30a48fa82caa3b45d1b679a777cd66297ff4038d"
+      },
+      "click_002": {
+        "label": "Клик 2",
+        "hash": "7bbe5a9d1b45b99602b7549a8047ed2abc111ad6d1c65203ae478cf088531b22"
+      },
+      "click_003": {
+        "label": "Клик 3",
+        "hash": "a6df93a6eace76e7e59d27e2ada349f4baef2f7e64c282c3675bade38c9630ca"
+      },
+      "click_004": {
+        "label": "Клик 4",
+        "hash": "1486c5b30b1fb6a758f27c3c36aab05044901b3d717e1bb22ae9e4cd1ed6b91f"
+      },
+      "click_005": {
+        "label": "Клик 5",
+        "hash": "d468dc44a1233ef4f1595d6b1e1f664bcec325691a3c7b2a3959f2a7a26ee1ef"
+      },
+      "close_001": {
+        "label": "Закрытие 1",
+        "hash": "21fbce21e269e6fd28e273e383f31754f30c278a4ef87efb9e27f60b9263d2d6"
+      },
+      "close_002": {
+        "label": "Закрытие 2",
+        "hash": "915ca753e1279fea827cde25704207ca281efcf58c0056fd4c48c03420770d3e"
+      },
+      "close_003": {
+        "label": "Закрытие 3",
+        "hash": "40bb128b9ed5b54715d6d3684129b55b5a9b6744909a7ddd2a6578c49c4cb36a"
+      },
+      "close_004": {
+        "label": "Закрытие 4",
+        "hash": "7e33f03013199be4ed882ae2c65030e56a11f173a702aad1d9b04650ddff738f"
+      },
+      "confirmation_001": {
+        "label": "Подтверждение 1",
+        "hash": "e509eb6065a0a64d927c0326339b13e989de91ecf3f941b7188182097643dd8b"
+      },
+      "confirmation_002": {
+        "label": "Подтверждение 2",
+        "hash": "4b22a1138873c0c7983f8ccc58d7f95b712c80b6a973235e6b47b3cdb72c9538"
+      },
+      "confirmation_003": {
+        "label": "Подтверждение 3",
+        "hash": "36357bc6381d36587a3bd1607c7567120ad30f4d522388530467088e392d283b"
+      },
+      "confirmation_004": {
+        "label": "Подтверждение 4",
+        "hash": "82b3f020fc2a82cb50502c257c80e6f8e41b4675af35dd5506ec94e6af6d945e"
+      },
+      "drop_001": {
+        "label": "Капля 1",
+        "hash": "be46b8dc3e82ecb5236a2c889be29546e101af7fa965befd2419ef1ccd343e61"
+      },
+      "drop_002": {
+        "label": "Капля 2",
+        "hash": "130175abb4ad02330aecbda8ffd18e3ee45798f2be8ba4b320991ce800c8fd77"
+      },
+      "drop_003": {
+        "label": "Капля 3",
+        "hash": "5fc1b6c84a41197033e87d592b7e8a4fb86afedd9ee0f5c2a85adb9af03bbef6"
+      },
+      "drop_004": {
+        "label": "Капля 4",
+        "hash": "6f23682d58b1bf2e05a4fd677f598e5d916fc85e85bcedfcbd425acf697d97e9"
+      },
+      "error_001": {
+        "label": "Ошибка 1",
+        "hash": "b91f5f86586f6ab22f3e911573f1320c612576a555b8cd6fecbd5ef3078cc266"
+      },
+      "error_002": {
+        "label": "Ошибка 2",
+        "hash": "c303d68346b0366ff4cf45b93fb2b269e89da68da3bc625d32ad8421e1f10ccf"
+      },
+      "error_003": {
+        "label": "Ошибка 3",
+        "hash": "a20b06207f2088442fab4c8fd53148fe7ce264d93983f28d8b6e386eb91619a8"
+      },
+      "error_004": {
+        "label": "Ошибка 4",
+        "hash": "2d8052328844548a2715a2768fc31028ded15fcb06ef79775c36eb4aa8ec5c02"
+      },
+      "error_005": {
+        "label": "Ошибка 5",
+        "hash": "fc7666b9a718081249f041d3ab3cc97526edbda97e5aad3010cd09bfe804ddf4"
+      },
+      "error_006": {
+        "label": "Ошибка 6",
+        "hash": "662d3df4256c90f90450331325a8edc91db148671af4bb332a73370618127133"
+      },
+      "error_007": {
+        "label": "Ошибка 7",
+        "hash": "5599c3b45e1ef2fa666ff2a3826aa4ca62dd6fc25ea1d6bef19c714e5386a857"
+      },
+      "error_008": {
+        "label": "Ошибка 8",
+        "hash": "e34f3ddd88fedf9a9d762a8a9883bb656bc6edf9e235fa6ff99d1ab012db2c8c"
+      },
+      "glass_001": {
+        "label": "Стекло 1",
+        "hash": "dfaedb2797d927ad2ce73e05907cf6e90de19887b911450095a46035728473e0"
+      },
+      "glass_002": {
+        "label": "Стекло 2",
+        "hash": "4f26419daeee2c3e14480fd068bd037ca9ea1e0d96afbb2671946a1509f65a5f"
+      },
+      "glass_003": {
+        "label": "Стекло 3",
+        "hash": "04e6143da2ade71d25a184ddad5eb7956767f2fa1d04660142c5ad89f594010a"
+      },
+      "glass_004": {
+        "label": "Стекло 4",
+        "hash": "9722e6cca7b58ab50a7fe5b8394322cbbf77b277d52ae617032b382e29524632"
+      },
+      "glass_005": {
+        "label": "Стекло 5",
+        "hash": "4d148c6f7acae70fd792230872d42543adfd7ac7743ab4269452e8e34a702012"
+      },
+      "glass_006": {
+        "label": "Стекло 6",
+        "hash": "89fa96fba79002df7f1c1e5480602859ec99a1bb7090b78af4b14485a36b84c0"
+      },
+      "glitch_001": {
+        "label": "Глитч 1",
+        "hash": "f1e320f3aafb72ed61a19c53335202cdb9a2523cb8b63b71eec97e2d685c9ae3"
+      },
+      "glitch_002": {
+        "label": "Глитч 2",
+        "hash": "32fc0712b53a7856cb47c4a02d629ee17561c08bf378e59e254326ecaae1af2d"
+      },
+      "glitch_003": {
+        "label": "Глитч 3",
+        "hash": "ba5ff22560643724d7bed5b3cf9807d3b0016e25be74c37f46d4607f5ef2a6e1"
+      },
+      "glitch_004": {
+        "label": "Глитч 4",
+        "hash": "3c6fd937d68249b041b9dfcd58d3bcbcd53a36ce8b61a938ec1ae8bbe995fbd8"
+      },
+      "maximize_001": {
+        "label": "Разворот 1",
+        "hash": "079eb8038e1387252f9dfffc7a8583e1d1e8636f07153f4f6e7e75121859ace4"
+      },
+      "maximize_002": {
+        "label": "Разворот 2",
+        "hash": "36356bf8036e1ae69609725a32350023e7908fdee5ef767b55d773f47475b554"
+      },
+      "maximize_003": {
+        "label": "Разворот 3",
+        "hash": "55938240e6f9a3275e2d3931adef0bee79c5366830c48f92d93ced05d72f3d85"
+      },
+      "maximize_004": {
+        "label": "Разворот 4",
+        "hash": "a74f391c57a1780d41ed930d4ec9e493c271f6d13d53ab8bfc65a568d7d967a8"
+      },
+      "maximize_005": {
+        "label": "Разворот 5",
+        "hash": "a7c466583966388c8c5d3bd7d779c1208c75076fa1f1b82542c5c6d5c107985b"
+      },
+      "maximize_006": {
+        "label": "Разворот 6",
+        "hash": "ea3d82f5724afda269b341adbaff256aa4795acfd5d3d5fb5c84b2125b7202a9"
+      },
+      "maximize_007": {
+        "label": "Разворот 7",
+        "hash": "99614ee4f04601990a2606998aa92b12d5c78c55b30b12ee0d25104a4bf6a47f"
+      },
+      "maximize_008": {
+        "label": "Разворот 8",
+        "hash": "4961f93d6fca045a92cf9b960436d045474c222532b897c69c52169b1c65ebc4"
+      },
+      "maximize_009": {
+        "label": "Разворот 9",
+        "hash": "794d69b68bda6ea5b3a1d7c703940f8560b1d15fd8588c21ef7c8f9ab77e4b11"
+      },
+      "minimize_001": {
+        "label": "Сворачивание 1",
+        "hash": "3786e48f67ad5650fdc20f54e3572fa8d69d3d281bfff26ea92bbabec9d4d457"
+      },
+      "minimize_002": {
+        "label": "Сворачивание 2",
+        "hash": "4b082b07b24085579d453f10cf594359b0ec52f0570a1a318016b51c4feb9e0d"
+      },
+      "minimize_003": {
+        "label": "Сворачивание 3",
+        "hash": "7697fe1260e376206ac28c1d65dd88cb1e2d3f25b47cb8d56c14943d528ef574"
+      },
+      "minimize_004": {
+        "label": "Сворачивание 4",
+        "hash": "5503d0b214c62887447a69213cb09ba487dfcac12c5ef7ed89cef4d0707ebc53"
+      },
+      "minimize_005": {
+        "label": "Сворачивание 5",
+        "hash": "db58f33b892b5831f0645f644e37bc4f4f9377ddf9d6e408ffe011da8a9cb890"
+      },
+      "minimize_006": {
+        "label": "Сворачивание 6",
+        "hash": "e17618153d356d307bdbd63f20c4dcf1ba86d46b5f8b97dbe27121157669d7ab"
+      },
+      "minimize_007": {
+        "label": "Сворачивание 7",
+        "hash": "86426f3dc563c126897f758dac5c65d320d6571acc820ab32581e37b0c20f9f0"
+      },
+      "minimize_008": {
+        "label": "Сворачивание 8",
+        "hash": "0caf75e13b5bdf3aa0c9f13f32c88e6e94935204521f8a9b403218c99f538e86"
+      },
+      "minimize_009": {
+        "label": "Сворачивание 9",
+        "hash": "665441344a197aaa255d7ec8f96fdfe497181be10f50c44debd2e8a4e4333ae8"
+      },
+      "open_001": {
+        "label": "Открытие 1",
+        "hash": "02de7e6d3625cc11ea83d4348d5dbdecfda68a8249cd8f7a411857f6a96a9c47"
+      },
+      "open_002": {
+        "label": "Открытие 2",
+        "hash": "e83fe295e100564dcbc42692ff33f70bb2a5f48275ce46897da2a004f51d3db0"
+      },
+      "open_003": {
+        "label": "Открытие 3",
+        "hash": "0ab0a85ce47d794415e9506abffd831fce98db937f0a2ef4b36e14395f6abdb5"
+      },
+      "open_004": {
+        "label": "Открытие 4",
+        "hash": "ac6294587339a3e37685dc8484d9db1c25281fb8a0a39ffb06108108162b569e"
+      },
+      "pluck_001": {
+        "label": "Щипок 1",
+        "hash": "caab0d3c0ce7735499a09d21497557594565a6d2dacb4ba9db12d4427c6e1375"
+      },
+      "pluck_002": {
+        "label": "Щипок 2",
+        "hash": "8304f883c917600f77f74b02da50ab5fd324eaadc2bf089be6e3fed25ec923ea"
+      },
+      "question_001": {
+        "label": "Вопрос 1",
+        "hash": "de507ac5c4eccc5c6ffffa164f1af8720bc81f5b2488bd310d8994662ae81d37"
+      },
+      "question_002": {
+        "label": "Вопрос 2",
+        "hash": "d9d11dba5966fb948122b0e9ee23b53ea64dfec80e55a79a899afeaf2aed6133"
+      },
+      "question_003": {
+        "label": "Вопрос 3",
+        "hash": "d7a498e4c38a1d42a38f9b4feabef57890ab8e5bf373c7058ecf6dfd27d24682"
+      },
+      "question_004": {
+        "label": "Вопрос 4",
+        "hash": "8c61dc0c1199202843cc638d3eb0a71f9fc6258e373e1e9c96aab2f73abfee63"
+      },
+      "scratch_001": {
+        "label": "Скрежет 1",
+        "hash": "4ed218a18e5c871d6aadb0f52e2ce10b94ed3853e58c3d581b0ac9f3ce22f8ac"
+      },
+      "scratch_002": {
+        "label": "Скрежет 2",
+        "hash": "b4877db75ecbfabff7a7229e03fba3896ddc8c8c55a26bc58ed804dee31aaa11"
+      },
+      "scratch_003": {
+        "label": "Скрежет 3",
+        "hash": "2deac16940f9367595702d06584df7824aea2973f092bb234f89cc35c1efdd20"
+      },
+      "scratch_004": {
+        "label": "Скрежет 4",
+        "hash": "75cab5fda1cc508f271ea29100aa421bbb8ce45b21e49082ce269383ce88f73f"
+      },
+      "scratch_005": {
+        "label": "Скрежет 5",
+        "hash": "4fa93fe40077dde4eaff2465a388b9bb5988ef82cb15e84e181417dccef19871"
+      },
+      "scroll_001": {
+        "label": "Прокрутка 1",
+        "hash": "ff7ca5de6babe10184f95f1fbb2d2c06b248a70af6323a649433a3dbc3446519"
+      },
+      "scroll_002": {
+        "label": "Прокрутка 2",
+        "hash": "50efe503043fb5964c31a5aec780d3fef3ad94c1967488ffe2390922aed4be6e"
+      },
+      "scroll_003": {
+        "label": "Прокрутка 3",
+        "hash": "7364de9bacca81988c03bce4b98a95c2145d18deba54beb4520444301db17965"
+      },
+      "scroll_004": {
+        "label": "Прокрутка 4",
+        "hash": "1f6e8263b870dce0da92da3c8a85dd2810c3a87be213ea018723ec748abfb617"
+      },
+      "scroll_005": {
+        "label": "Прокрутка 5",
+        "hash": "0db14df769396d1878f94775c4b66bd2c77310bb5de8bd709cea394aff2c186e"
+      },
+      "select_001": {
+        "label": "Выбор 1",
+        "hash": "2349d036d470afc6451bae6eb08f24f3d0609348ceaf87f7f003bd6c706236f6"
+      },
+      "select_002": {
+        "label": "Выбор 2",
+        "hash": "98c61ab9426c9a8729e06073d5e56149ed5f56931002259067eb9d3b2efd9ad9"
+      },
+      "select_003": {
+        "label": "Выбор 3",
+        "hash": "8e2dd379d07dd4087db4fb30ee139e6d6c98c9264ba4855f6a616b89620b72bc"
+      },
+      "select_004": {
+        "label": "Выбор 4",
+        "hash": "21d4011fbb6c85718e119d0c1f7a25dcc69a9f82d96625f48ef8fa9932c3a94d"
+      },
+      "select_005": {
+        "label": "Выбор 5",
+        "hash": "b1358bda551c434e35ffd8505e42af2c4ecb09fad14ddbfdedb2cdf5f806e0d6"
+      },
+      "select_006": {
+        "label": "Выбор 6",
+        "hash": "47fe0dfc3a3a1e415e57ee57c7e248574859edbf93f8ed818664e8dbd5b7e95c"
+      },
+      "select_007": {
+        "label": "Выбор 7",
+        "hash": "2a95dc02264000e964dde00323208abb9cbcb40a405bd9d65ac421d36001430c"
+      },
+      "select_008": {
+        "label": "Выбор 8",
+        "hash": "8fc3dec7716d389185794c20bd1d8c295bff5953b8985f0959fdf77e727dd641"
+      },
+      "switch_001": {
+        "label": "Переключатель 1",
+        "hash": "1cda2daf075dcf9c2eeadfa74afa4a54d78bc5e6003a8dea5194c0f524453e25"
+      },
+      "switch_002": {
+        "label": "Переключатель 2",
+        "hash": "ab13a1cdf285683b0f88dbe417c63c90301f22d2eb32287f3a76cb5c50cba5ba"
+      },
+      "switch_003": {
+        "label": "Переключатель 3",
+        "hash": "285ec1acf802cb46e30e8a71c435a4db4d5408fffdc672096407338b7d2ab46b"
+      },
+      "switch_004": {
+        "label": "Переключатель 4",
+        "hash": "63c6fd34f94143cafa9aacf678dadc1e83ee7e98c6835682ed173f5289a3008b"
+      },
+      "switch_005": {
+        "label": "Переключатель 5",
+        "hash": "fd68c889a8d6c07c4b49f331917dfc3c6b17952ac5bbd4ab5acbc39a244fa047"
+      },
+      "switch_006": {
+        "label": "Переключатель 6",
+        "hash": "437a37226986fc95979a3f22195a02f43c0f77958f749b4802a1f6bedc28a70e"
+      },
+      "switch_007": {
+        "label": "Переключатель 7",
+        "hash": "f72725fb1896e46054016577d6f0997b977b6982f9bd9a2ee6f7ae3ef6769eba"
+      },
+      "tick_001": {
+        "label": "Тик 1",
+        "hash": "d3e1afac9723a8a31ab5feee34b02417e8a8bd19d36d07a5e7967cbaf6081371"
+      },
+      "tick_002": {
+        "label": "Тик 2",
+        "hash": "6a14a17a6db8638e8984fc325c545bbba2b44f124e2ddbcc3d1223192d8d1657"
+      },
+      "tick_004": {
+        "label": "Тик 4",
+        "hash": "312432ee3defb42940190188c800607a821092fcbb2bb000fd13cf82d4ff4e8c"
+      },
+      "toggle_001": {
+        "label": "Тумблер 1",
+        "hash": "9953fe7a817d6e068835c9bf601a5242eff49563f2df726ac9c9be4feee30359"
+      },
+      "toggle_002": {
+        "label": "Тумблер 2",
+        "hash": "0c97358feef2342cb427c67ab5a1237cd4bec2036385b42ec874dcb99f456f73"
+      },
+      "toggle_003": {
+        "label": "Тумблер 3",
+        "hash": "095c8364e23ef3851321afc1e6f6142602d8ab31b8573e4cf470fded8c6cee8c"
+      },
+      "toggle_004": {
+        "label": "Тумблер 4",
+        "hash": "4165bc2a287dad92d56864a6e0fd9b47a85b647e3fe7eaec356b1814b41ac987"
+      }
+    }
+  },
+  "UiMinimal": {
+    "presets": [
+      "hover",
+      "press",
+      "toggle_on",
+      "toggle_off",
+      "expand",
+      "collapse",
+      "error",
+      "success",
+      "open",
+      "close",
+      "blocked",
+      "",
+      "complete",
+      "disconnect"
+    ],
+    "files": {
+      "blocked": {
+        "label": "Блокировка",
+        "hash": "cff2caf71400d2317ff06611b0c0b41684f5c72bf3f83bc5488baea327abc8a5"
+      },
+      "close": {
+        "label": "Закрытие",
+        "hash": "27774612f48d6de5dbfd83326c49204e53ce6636629e517d989a8d70bb7a45fd"
+      },
+      "collapse": {
+        "label": "Свёртывание",
+        "hash": "bd54c02a8178e7d5b01f67aed2fc9d563efef61cd09c6a1e59e66106345cf503"
+      },
+      "complete": {
+        "label": "Завершение",
+        "hash": "06458523f096c21e50376cac1077f0a28cb467ede28feded5a130d037e0ec7da"
+      },
+      "disconnect": {
+        "label": "Отключение",
+        "hash": "035fbeb38aa63c896c7fada683a7c353619fcfd84966ce20f47a54799e6708af"
+      },
+      "error": {
+        "label": "Ошибка",
+        "hash": "90d5b28c9af22563225ce83c3bbc420612a76f53ebe362dcc44c5abfbf74de86"
+      },
+      "expand": {
+        "label": "Раскрытие",
+        "hash": "6e52dcb0ed7d1a1094aad2a7b5d14e15fc24aacf84039af65937f983eafcbf64"
+      },
+      "hover": {
+        "label": "Наведение",
+        "hash": "af1a08853415783d3ff52d95cf96e07466c69cd1f1a2b5d28821508c6430207f"
+      },
+      "open": {
+        "label": "Открытие",
+        "hash": "1af9cec1416403f6d24949296bd749688cf967d30bdda51917ce172124bf689b"
+      },
+      "press": {
+        "label": "Нажатие",
+        "hash": "c148a740297df98031eb276c4898afe3c1d25c59090784c774b11e4cf9fed27a"
+      },
+      "sleep": {
+        "label": "Засыпание",
+        "hash": "286b6732b803401148844429b31fc9d710ade821bd08867568af474f8d76b50e"
+      },
+      "success": {
+        "label": "Успех",
+        "hash": "0349cbc79826fb445014fbf1a7c65a133f28dc1b2f672239b3bf5113f7d2f557"
+      },
+      "toggle_off": {
+        "label": "Выключение",
+        "hash": "795b5ca01c7f44d87196afa690f1fec17892826b3b7dd3c8104213689abf4b7b"
+      },
+      "toggle_on": {
+        "label": "Включение",
+        "hash": "b038142e8b3ccf0a214fcfe8192763fa4c0c04c585546353eb6bb26cf2eb43c3"
+      },
+      "typing": {
+        "label": "Набор текста",
+        "hash": "1d08bb9ff341fdb22a18a5b0fe1fb611f34deb6ddf9c73e3772cda760ea257ec"
+      }
+    }
+  },
+  "UiSoft": {
+    "presets": [
+      "hover",
+      "press",
+      "toggle_on",
+      "toggle_off",
+      "expand",
+      "collapse",
+      "error",
+      "success",
+      "open",
+      "close",
+      "blocked",
+      "",
+      "complete",
+      "disconnect"
+    ],
+    "files": {
+      "blocked": {
+        "label": "Блокировка",
+        "hash": "70bc961cad3752a5d5016b139ea23c84a3783f0ef79b5697fb76691e350e6bd8"
+      },
+      "close": {
+        "label": "Закрытие",
+        "hash": "385c706726f29fe7a11f77a71479b705a3f934ebf091059dcf34f71c31964233"
+      },
+      "collapse": {
+        "label": "Свёртывание",
+        "hash": "cb1559bdfd1790dfd3513025d811a3d6d01e10a7a58370c01e0a9c6abbac1df7"
+      },
+      "complete": {
+        "label": "Завершение",
+        "hash": "7b00b9612b767c0634565d5973f44fabe8e3018b209ab3148b052a5631a2aa4f"
+      },
+      "disconnect": {
+        "label": "Отключение",
+        "hash": "701516c7dd361f428b67734e34e72008eed9ea311bea4c51265f06fdf9ca5a71"
+      },
+      "error": {
+        "label": "Ошибка",
+        "hash": "4455a733e7af76644b55659ae15a73d681d668f499fa064bc41b0fb65b3f13a4"
+      },
+      "expand": {
+        "label": "Раскрытие",
+        "hash": "2374a585fc83e1940a453853070864ec38f8b62b11a9a43469bf83e62f168449"
+      },
+      "hover": {
+        "label": "Наведение",
+        "hash": "452877e72a4b2d61c9278689f3f21812c523badf92e0e00aed276f4f1dd7a39d"
+      },
+      "open": {
+        "label": "Открытие",
+        "hash": "a47c35a19db8098489863f19550bc42986a4c60bbddc732da424a8d2eb92137c"
+      },
+      "press": {
+        "label": "Нажатие",
+        "hash": "cb889bb8b69ea2674755c2e09c98e5ed58b19f7b754c6efadb8781a584d244ab"
+      },
+      "sleep": {
+        "label": "Засыпание",
+        "hash": "08dc6cc12ac175f9db0d409dc4720e8cf848e294ae324380254175c3fe810e1a"
+      },
+      "success": {
+        "label": "Успех",
+        "hash": "65b2f4036442b73d40f74ae877bb51b3075b39eb43429e2512c03b40cfd391dc"
+      },
+      "toggle_off": {
+        "label": "Выключение",
+        "hash": "204ed604f437b12293de83952626e5a9b5bc33e109efe0162f7771ebcddf851c"
+      },
+      "toggle_on": {
+        "label": "Включение",
+        "hash": "215f3997161983cb98938a5c74d246dd134af2dd87e09e4e8418bd4a2a72abf7"
+      },
+      "typing": {
+        "label": "Набор текста",
+        "hash": "75f10221da4253bb47ae25bf63824ea0e5ef272c9c6911fe6a2c129062bfd39d"
+      }
+    }
+  },
+  "UiGlass": {
+    "presets": [
+      "hover",
+      "press",
+      "toggle_on",
+      "toggle_off",
+      "expand",
+      "collapse",
+      "error",
+      "success",
+      "open",
+      "close",
+      "blocked",
+      "",
+      "complete",
+      "disconnect"
+    ],
+    "files": {
+      "blocked": {
+        "label": "Блокировка",
+        "hash": "b7157841a4794e31c9eeea085fd5b0084c0d0cd7469d5ddc5e54f4ee8587ca0e"
+      },
+      "close": {
+        "label": "Закрытие",
+        "hash": "cc8edfd0d00afa867516c545aa69dcd9b1a49aed887dc40aec68e3bc3ad67a6c"
+      },
+      "collapse": {
+        "label": "Свёртывание",
+        "hash": "c6bcd31f8a263cc2677df07f5fdcb70045c52904697b9cd4ea16e55a86864d9a"
+      },
+      "complete": {
+        "label": "Завершение",
+        "hash": "f57bb48a84efce7fc18d0569c3599d9c3154a71b3fab83c5a8821eefc3d0c685"
+      },
+      "disconnect": {
+        "label": "Отключение",
+        "hash": "d62e6b4820d3affba60b47e794a4d857eab1320b602ab1d28cc3a38e36cfd79c"
+      },
+      "error": {
+        "label": "Ошибка",
+        "hash": "e331f6bad8e8139a8e8ea58e56a1816e3efcf88838719e51b79662e3159dab32"
+      },
+      "expand": {
+        "label": "Раскрытие",
+        "hash": "0560fc692ed54776c89993d5ea2f44fd5ad7f2dacd21a330589bf0c4cfb04448"
+      },
+      "hover": {
+        "label": "Наведение",
+        "hash": "858f7aeff6621ef1218a2547cf52c100fc5d2c4f101ddf383fa3080fa05e2d3c"
+      },
+      "open": {
+        "label": "Открытие",
+        "hash": "4032958fdedd926f37ef05287445c253bb4a32730b67b97d24b17753475f1f72"
+      },
+      "press": {
+        "label": "Нажатие",
+        "hash": "70907ffdf4dbf056d87d44aeb82d3a5216b857f465257e2972df2dfb67cec23b"
+      },
+      "sleep": {
+        "label": "Засыпание",
+        "hash": "be88dcc66c6b3c1d076aa3bd84ced6097ff25eda65274c3a4a05b60b7457d92c"
+      },
+      "success": {
+        "label": "Успех",
+        "hash": "a170361aef28e47ad531b91e8e8e38e8b66b6a3ec161ab8f44e62b481defbede"
+      },
+      "toggle_off": {
+        "label": "Выключение",
+        "hash": "2e0bf65909ce95ebf6087d30c8b92c9a334d119c36788a8c60167f7241c0fbde"
+      },
+      "toggle_on": {
+        "label": "Включение",
+        "hash": "5d953cae3eedd6401c18c8927668b93cd4ecb0c8149a087e59fe58ca65594c66"
+      },
+      "typing": {
+        "label": "Набор текста",
+        "hash": "0b8a67e056e41e7c71c5a28425d48ed3a36ab26110fdeca1f65e9c709d3ef08d"
+      }
+    }
+  }
+}

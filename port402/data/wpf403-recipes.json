@@ -1,0 +1,794 @@
+{
+  "domains": "www.youtube.com,discord.com,i.ytimg.com,cdn.discordapp.com",
+  "candidates": [
+    {
+      "batch": 0,
+      "Name": "multisplit \u00B7 SNI",
+      "slug": "multisplit-sni",
+      "profiles": [
+        "multisplit:pos=sniext\u002B1"
+      ]
+    },
+    {
+      "batch": 0,
+      "Name": "multidisorder \u00B7 \u0434\u043E\u043C\u0435\u043D",
+      "slug": "multidisorder-domen",
+      "profiles": [
+        "multidisorder:pos=1,midsld"
+      ]
+    },
+    {
+      "batch": 0,
+      "Name": "fake \u002B multisplit \u00B7 \u0434\u043E\u043C\u0435\u043D",
+      "slug": "fake-multisplit-domen",
+      "profiles": [
+        "fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid",
+        "multisplit:pos=1,midsld"
+      ]
+    },
+    {
+      "batch": 0,
+      "Name": "hostfakesplit \u00B7 \u0434\u043E\u043C\u0435\u043D",
+      "slug": "hostfakesplit-domen",
+      "profiles": [
+        "hostfakesplit:midhost=midsld:nofake2:tcp_md5"
+      ]
+    },
+    {
+      "batch": 0,
+      "Name": "fakedsplit \u00B7 \u043D\u0430\u0447\u0430\u043B\u043E TLS",
+      "slug": "fakedsplit-start-tls",
+      "profiles": [
+        "fakedsplit:pos=2:badsum"
+      ]
+    },
+    {
+      "batch": 0,
+      "Name": "fakeddisorder \u00B7 \u0434\u043E\u043C\u0435\u043D",
+      "slug": "fakeddisorder-domen",
+      "profiles": [
+        "fakeddisorder:pos=midsld:tcp_md5"
+      ]
+    },
+    {
+      "batch": 0,
+      "Name": "multisplit \u00B7 64 \u0431\u0430\u0439\u0442\u0430",
+      "slug": "multisplit-64",
+      "profiles": [
+        "multisplit:pos=64"
+      ]
+    },
+    {
+      "batch": 1,
+      "Name": "multisplit \u00B7 \u0438\u043C\u044F \u0445\u043E\u0441\u0442\u0430",
+      "slug": "multisplit-host",
+      "profiles": [
+        "multisplit:pos=host\u002B1"
+      ]
+    },
+    {
+      "batch": 1,
+      "Name": "multidisorder \u00B7 SNI",
+      "slug": "multidisorder-sni",
+      "profiles": [
+        "multidisorder:pos=sniext\u002B4"
+      ]
+    },
+    {
+      "batch": 1,
+      "Name": "fake \u002B multidisorder \u00B7 \u0438\u043C\u044F \u0445\u043E\u0441\u0442\u0430",
+      "slug": "fake-multidisorder-host",
+      "profiles": [
+        "fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid",
+        "multidisorder:pos=host\u002B1"
+      ]
+    },
+    {
+      "batch": 1,
+      "Name": "hostfakesplit \u00B7 \u043E\u0431\u0440\u0430\u0442\u043D\u044B\u0439 \u043F\u043E\u0440\u044F\u0434\u043E\u043A",
+      "slug": "hostfakesplit-reverse",
+      "profiles": [
+        "hostfakesplit:disorder_after:nofake1:midhost=midsld:badsum"
+      ]
+    },
+    {
+      "batch": 1,
+      "Name": "fakedsplit \u00B7 SNI",
+      "slug": "fakedsplit-sni",
+      "profiles": [
+        "fakedsplit:pos=sniext\u002B1:tcp_md5"
+      ]
+    },
+    {
+      "batch": 1,
+      "Name": "fakeddisorder \u00B7 \u043D\u0430\u0447\u0430\u043B\u043E TLS",
+      "slug": "fakeddisorder-start-tls",
+      "profiles": [
+        "fakeddisorder:pos=2:badsum"
+      ]
+    },
+    {
+      "batch": 1,
+      "Name": "multisplit \u00B7 128 \u0431\u0430\u0439\u0442",
+      "slug": "multisplit-128",
+      "profiles": [
+        "multisplit:pos=128"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "multisplit \u00B7 \u0442\u0440\u0438 \u0442\u043E\u0447\u043A\u0438",
+      "slug": "multisplit-three-points",
+      "profiles": [
+        "multisplit:pos=1,midsld,1220"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "multidisorder \u00B7 \u043D\u0430\u0447\u0430\u043B\u043E TLS",
+      "slug": "multidisorder-start-tls",
+      "profiles": [
+        "multidisorder:pos=2"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "fake \u002B multisplit \u00B7 SNI",
+      "slug": "fake-multisplit-sni",
+      "profiles": [
+        "fake:blob=fake_default_tls:badsum:tls_mod=rnd,dupsid",
+        "multisplit:pos=sniext\u002B4"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "hostfakesplit \u00B7 \u043E\u0434\u0438\u043D \u043B\u043E\u0436\u043D\u044B\u0439 \u0441\u0435\u0433\u043C\u0435\u043D\u0442",
+      "slug": "hostfakesplit-one-fake-segment",
+      "profiles": [
+        "hostfakesplit:nofake2:tcp_seq=-3000"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "multisplit \u00B7 256 \u0431\u0430\u0439\u0442",
+      "slug": "multisplit-256",
+      "profiles": [
+        "multisplit:pos=256"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "multisplit \u00B7 512 \u0431\u0430\u0439\u0442",
+      "slug": "multisplit-512",
+      "profiles": [
+        "multisplit:pos=512"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "multisplit \u00B7 64 / 128 \u0431\u0430\u0439\u0442",
+      "slug": "multisplit-64-128",
+      "profiles": [
+        "multisplit:pos=64,128"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "multisplit \u00B7 128 / 256 \u0431\u0430\u0439\u0442",
+      "slug": "multisplit-128-256",
+      "profiles": [
+        "multisplit:pos=128,256"
+      ]
+    },
+    {
+      "batch": 2,
+      "Name": "multisplit \u00B7 256 / 512 \u0431\u0430\u0439\u0442",
+      "slug": "multisplit-256-512",
+      "profiles": [
+        "multisplit:pos=256,512"
+      ]
+    }
+  ],
+  "variants": [
+    {
+      "mode": 0,
+      "alt": 0,
+      "n": 0,
+      "text": "",
+      "testing": "",
+      "launch": ""
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 0,
+      "text": "--name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 1,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 2,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 3,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 4,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 5,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 6,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 7,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 8,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 9,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 10,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 0,
+      "n": 11,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 0,
+      "text": "--name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 1,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 2,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 3,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 4,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 5,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 6,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 7,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 8,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 9,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 10,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 1,
+      "alt": 1,
+      "n": 11,
+      "text": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 2,
+      "alt": 0,
+      "n": 0,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new "
+    },
+    {
+      "mode": 2,
+      "alt": 2,
+      "n": 0,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 0,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 1,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 2,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 3,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 4,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 5,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 6,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 7,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 8,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 9,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 10,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 0,
+      "n": 11,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 0,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 1,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 2,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 3,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 4,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 5,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 6,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 7,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 8,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 9,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 10,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 1,
+      "n": 11,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4 --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 0,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 1,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 2,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 3,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 4,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 5,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 6,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 7,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 8,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 9,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 10,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 2,
+      "n": 11,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=2,sld\u002B2,midsld\u002B2,endhost-3 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 0,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 1,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 2,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=sniext\u002B4 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 3,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=64,128,256 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 4,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid --lua-desync=multisplit:pos=1,midsld --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 5,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=hostfakesplit:midhost=midsld:nofake2:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 6,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 7,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multidisorder:pos=2 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 8,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 9,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakedsplit:pos=sniext\u002B1:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 10,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    },
+    {
+      "mode": 3,
+      "alt": 3,
+      "n": 11,
+      "text": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "testing": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com,amazon-ssm-eu-west-1.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new ",
+      "launch": "--name=SteamCloudDUB --filter-tcp=443 --hostlist-domains=steamcloud-dub.s3.dualstack.eu-west-1.amazonaws.com --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld --new --name=SteamCommunityFastly --filter-tcp=443 --hostlist-domains=community.fastly.steamstatic.com --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000:tls_mod=rnd,dupsid --lua-desync=multidisorder:pos=host\u002B1 --new --name=SteamImages --filter-tcp=443 --hostlist-domains=steamstatic.com,steamusercontent.com,media.steampowered.com,steamcdn-a.akamaihd.net,steamuserimages-a.akamaihd.net --payload=tls_client_hello --lua-desync=multisplit:pos=sniext\u002B1 --new "
+    }
+  ]
+}

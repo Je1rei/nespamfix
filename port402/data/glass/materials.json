@@ -1,0 +1,245 @@
+{
+  "revision": "64e81488d06060c6e5d3a4625a25d8fcf31afc0b",
+  "images": {
+    "dark-field": {
+      "width": 990,
+      "height": 765,
+      "sha256": "cf2fdda376a84ce325f6401980c8e3ab39df601215aa560581726e841e49f13e"
+    },
+    "dark-swatch": {
+      "width": 110,
+      "height": 80,
+      "sha256": "9789926952a2b0d5606793c44113b0349f0ab925408228524ffa53b0c1148a22"
+    },
+    "dark-switchLens": {
+      "width": 1638,
+      "height": 410,
+      "sha256": "da990f407c47b5ec46dbe701703277452070edccd82e2b6ff5f5b5edf4adbb6f"
+    },
+    "dark-knob": {
+      "width": 1638,
+      "height": 410,
+      "sha256": "bc5e973dc81e14e39c633d1cd4ed47f3ba6c14e9d5baaec94ebe1e6180dd7977"
+    },
+    "dark-left": {
+      "width": 520,
+      "height": 164,
+      "sha256": "bfb42b56b107e0744b0af56a144314086fb1453b0d5927cfc8e1e224ff89b193"
+    },
+    "dark-center": {
+      "width": 520,
+      "height": 164,
+      "sha256": "76975428dd041c61830ebfe99c3ed1a9f126577bc5315e52bd6cd92ac4ee8d92"
+    },
+    "dark-right": {
+      "width": 520,
+      "height": 164,
+      "sha256": "9819aaddd3fdbdaaa662768caa71e6091b5b00c5c9b73e317e0008e7a1828856"
+    },
+    "dark-feed": {
+      "width": 1600,
+      "height": 84,
+      "sha256": "3a1dfc65a158cff7148e40f305c36639f016da586c8021cd747b07d540aeaf92"
+    },
+    "dark-stats": {
+      "width": 508,
+      "height": 112,
+      "sha256": "6724de8e08c7ffdd918c82a289850a8df2f581eb2fb23dd885456e6104a4c5de"
+    },
+    "dark-notice": {
+      "width": 564,
+      "height": 84,
+      "sha256": "8ace7b5af9aaa6d7fd91d9f1ee4dddd66e4108ecd3dae65d5f62932a754afcf2"
+    },
+    "dark-panel": {
+      "width": 470,
+      "height": 300,
+      "sha256": "e94b3c925987d7966c34161000fcf365400082d884a742dda2cbf192f0a2b479"
+    },
+    "dark-dot": {
+      "width": 80,
+      "height": 80,
+      "sha256": "115f1dd37b549ac8de57b2081ea23715ad0589f2f4a36b33bad40b6461b8a98f"
+    },
+    "dark-short": {
+      "width": 168,
+      "height": 80,
+      "sha256": "45a251d1e23e77ae1320a265c3e5e0b9fa4208b31e95f6271c8b1ca7c232bada"
+    },
+    "dark-control": {
+      "width": 290,
+      "height": 80,
+      "sha256": "ce61d452391d050e360d3e0a44a68d93ff96154d0b3fdda703ffdaccd752988f"
+    },
+    "dark-long": {
+      "width": 554,
+      "height": 80,
+      "sha256": "33fc81cacf4e0d5c538a7df541a5c0bcdef5d7036405c19034f1c4f8e01f5da3"
+    },
+    "dark-accentCompact": {
+      "width": 164,
+      "height": 80,
+      "sha256": "eda7debd5eab2d2a9c40ab225c9744b68e81f046125141d5e2a3cb6f700cb8be"
+    },
+    "dark-accent": {
+      "width": 292,
+      "height": 80,
+      "sha256": "98e88800473091b51854ed3d36eef6ca4a4d3a32f0f735eade21b1939f4f2666"
+    },
+    "dark-accentLong": {
+      "width": 554,
+      "height": 80,
+      "sha256": "c8daeb8681386e47888e1f4c031f3a14379c35ee4e91ba1da1848da62d48742c"
+    },
+    "dark-unchecked": {
+      "width": 56,
+      "height": 56,
+      "sha256": "c99a0f0118375a1de20d61093ae7634bebaf23f568681de715feb89d1fd9ac07"
+    },
+    "dark-checked": {
+      "width": 56,
+      "height": 56,
+      "sha256": "1304bd8c4b3ed29a296d515f565bcb6431f326d24d245e63f075e8e25e4d9a2d"
+    },
+    "dark-off": {
+      "width": 128,
+      "height": 56,
+      "sha256": "591608704df664ff5b19565188cabb83f441c2f27b0d67b1ee692b2fba12e176"
+    },
+    "dark-on": {
+      "width": 128,
+      "height": 56,
+      "sha256": "1f5db1bee88ee3b2c5eb31f64ee86e75652289f2abe360f5c0cf7d0d9522976c"
+    },
+    "dark-input": {
+      "width": 640,
+      "height": 80,
+      "sha256": "4438cae625c3d80dfbf124d4e8cef900fa1ca9bc4bdb23d968fc9ee71a9383ba"
+    },
+    "dark-tabs": {
+      "width": 584,
+      "height": 80,
+      "sha256": "6d8150d96aa33fe4059a83f0e8515424f10e687e904375ef4df957463bb1bf86"
+    },
+    "light-field": {
+      "width": 990,
+      "height": 765,
+      "sha256": "e5cd73422790806b8fddd803a0d1c67247a5df35e790b6bb8ce329f986751404"
+    },
+    "light-swatch": {
+      "width": 110,
+      "height": 80,
+      "sha256": "a3c094933e3fbf5573366d49021bb1166df13262f6f4491eb459dd0a08d2f81a"
+    },
+    "light-switchLens": {
+      "width": 1638,
+      "height": 410,
+      "sha256": "5a24aeb126f62f8a2c94673b03b37576238d8bf2975b2269d9c8486a090ed5f4"
+    },
+    "light-knob": {
+      "width": 1638,
+      "height": 410,
+      "sha256": "b2dfa3e76d0a172952e4551be50b62e900b09149dc24bdc05afec77e01c4f023"
+    },
+    "light-left": {
+      "width": 520,
+      "height": 164,
+      "sha256": "6ce352a6770c05fa9305335813fd03467dedec8c81a84b6a7a94c76bb94915d8"
+    },
+    "light-center": {
+      "width": 520,
+      "height": 164,
+      "sha256": "370a15189c9dccb802d5cabf9c8c07c04b7b9b4045b1ae033680a03c2bb556ff"
+    },
+    "light-right": {
+      "width": 520,
+      "height": 164,
+      "sha256": "4720fc9f5d18519601e22205a9631cba654a1ef8ed1ab8de4425294693de81c5"
+    },
+    "light-feed": {
+      "width": 1600,
+      "height": 84,
+      "sha256": "7a6116c1ae64506c6b48b93e6449cca3a40773aa13c4fe25c6e1a8bcc3992ac9"
+    },
+    "light-stats": {
+      "width": 508,
+      "height": 112,
+      "sha256": "f160b14e7dad6522f6f4ce918ab113b126dd250b7aaa347e907798166bc751e9"
+    },
+    "light-notice": {
+      "width": 564,
+      "height": 84,
+      "sha256": "b7bd2ecfc97aa40fcb178854cfedcd408547fb2bf72f4cad21a4a7f55e53e638"
+    },
+    "light-panel": {
+      "width": 470,
+      "height": 300,
+      "sha256": "43b42c83b990a46749aa7a33f46916bfbb103d78d34dfbb3aa0c532c290d42a3"
+    },
+    "light-dot": {
+      "width": 80,
+      "height": 80,
+      "sha256": "e58db882ee55cc5d060c78f7b39719f0a55636df10a938e462053b6c010d2193"
+    },
+    "light-short": {
+      "width": 168,
+      "height": 80,
+      "sha256": "660fe57a280711dc795760c3e61e0c260df06348b2b3d58773b8886d54ed20ff"
+    },
+    "light-control": {
+      "width": 290,
+      "height": 80,
+      "sha256": "1aa0236bc521c632ab41e120092263eeebb677d61f636ad38eea934fb5c83bf5"
+    },
+    "light-long": {
+      "width": 554,
+      "height": 80,
+      "sha256": "2b12426aebc8362fef00b6bb38625eff2df52a9d001a7a82ec449c052ba76d8e"
+    },
+    "light-accentCompact": {
+      "width": 164,
+      "height": 80,
+      "sha256": "b5538b68ecac6a2bc725b4c24f031359d22402eb7fb5b52450fa58240baeead9"
+    },
+    "light-accent": {
+      "width": 292,
+      "height": 80,
+      "sha256": "70b1afc89bc9f40588aa6c08563b311ca0aa38abb72617d168978c5de69aa50a"
+    },
+    "light-accentLong": {
+      "width": 554,
+      "height": 80,
+      "sha256": "d8576117e297e8f88cd3802f7d25c7feb5bb97373056b225074f2eb20618721b"
+    },
+    "light-unchecked": {
+      "width": 56,
+      "height": 56,
+      "sha256": "e820c10b3c042842a12d80984f0e9df286984745955288711abd037d3a8f5766"
+    },
+    "light-checked": {
+      "width": 56,
+      "height": 56,
+      "sha256": "93593365cf30a93057f9fd07f034da3cbd13af7e19606ff5d65ec6af3c9b34df"
+    },
+    "light-off": {
+      "width": 128,
+      "height": 56,
+      "sha256": "f8fbc468a92957ceeb2a94d20b46dc6477865d3884a8bcf5bc426ac3034e1307"
+    },
+    "light-on": {
+      "width": 128,
+      "height": 56,
+      "sha256": "b469658a00f96d8cd9ad238f861615be6bbd356ab9921dd651c6343a92a919c7"
+    },
+    "light-input": {
+      "width": 640,
+      "height": 80,
+      "sha256": "58c90bc0a3f93c3d6979c75ff0eb22214f9dc70fdf850edc18ca81a07704b0f3"
+    },
+    "light-tabs": {
+      "width": 584,
+      "height": 80,
+      "sha256": "8f7cb6dc91004c3c634c4c63cd491e652774ebf81ed7d5cd64ca2d3ac02e4538"
+    }
+  }
+}
