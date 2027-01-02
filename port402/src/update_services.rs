@@ -2,6 +2,9 @@
 //! retains the original Windows job and process handles throughout preparation.
 //! No lookup by executable name is used to stop or restart a component.
 use super::*;
+#[path = "update_resume.rs"]
+mod resume;
+pub(crate) use resume::Resume;
 use crate::tg;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
@@ -28,6 +31,9 @@ impl ProxyOwner {
         let pid = self.task.attach_classic(options.port)?;
         self.last = Some(options);
         Some(pid)
+    }
+    pub(crate) fn resume_local(&mut self,conf:&serde_json::Value)->Res<Option<u32>> {
+        self.change(Some(proxy_for_profile(conf)))
     }
     pub fn running(&mut self) -> Option<u32> {
         self.task.running().then(|| self.task.pid()).flatten()

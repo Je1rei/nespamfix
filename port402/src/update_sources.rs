@@ -1,8 +1,13 @@
 use super::*;
 pub(super) type Feed = (Res<Vec<Release>>, Option<String>);
 
+// Only transport failures qualify. A cancelled operation, rejected metadata,
+// an HTTP error or a size violation must never be retried through another stack.
+pub(super) fn try_alternate(exit: Option<i32>, http: u16) -> bool {
+    http < 400 && matches!(exit, Some(5 | 6 | 7 | 16 | 18 | 28 | 35 | 51 | 52 | 55 | 56 | 58 | 60 | 77 | 92))
+}
 pub(super) fn reason(exit: Option<i32>, http: u16) -> String {
-    if http >= 300 {
+    if http >= 400 || http >= 300 && exit == Some(0) {
         return match http {
             429 => "HTTP 429 · лимит запросов".into(),
             403 => "HTTP 403 · доступ ограничен".into(),
@@ -135,6 +140,16 @@ pub(super) fn check(repo: &str, stop: &AtomicBool) -> Feed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn asset_transport_fallback_is_bounded() {
+        for code in [6,7,28,35,60] {
+            assert!(try_alternate(Some(code),0));
+        }
+        assert!(try_alternate(Some(35),302));
+        for (code,http) in [(63,0),(22,429),(22,403),(35,429),(0,302),(47,301),(3,0)] {
+            assert!(!try_alternate(Some(code),http));
+        }
+    }
     #[test]
     fn atom_pins_only_and_distinct_errors() {
         let xml = |repo: &str, tags: &[&str]| {

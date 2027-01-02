@@ -284,7 +284,7 @@ fn https_detailed(
     protocol: Option<u32>,
     name_failure: &mut bool,
 ) -> Option<u32> {
-    https_request(host, path, protocol, name_failure, None)
+    https_request(host, path, protocol, name_failure, None, None)
 }
 
 /// Fixed public release metadata only, with the same TLS, cookie and
@@ -297,7 +297,7 @@ pub(crate) fn release_metadata(
     }
     let mut bytes = Vec::new();
     let mut dns = false;
-    let code = https_request(host, path, None, &mut dns, Some((&mut bytes, stop, limit, false)));
+    let code = https_request(host, path, None, &mut dns, Some((&mut bytes, stop, limit, false)),None);
     match code {
         Some(200) => Ok(bytes),
         Some(n) => Err(format!("HTTP {n}")),
@@ -311,13 +311,17 @@ pub(crate) fn report_image(url: &'static str, minimum: usize, stop: &std::sync::
     if ![".steamstatic.com", ".steampowered.com", ".akamaihd.net", ".steamusercontent.com"]
         .iter().any(|suffix|host.ends_with(suffix)) || host.contains([':', '@']) { return None; }
     let mut bytes=Vec::new();
-    let status=https_request(host,&format!("/{path}"),None,&mut false,Some((&mut bytes,stop,524288,true)))?;
+    let status=https_request(host,&format!("/{path}"),None,&mut false,Some((&mut bytes,stop,524288,true)),None)?;
     Some((status as u16, bytes.len(), status==200 && bytes.len()>minimum))
 }
+
+#[path = "release_download.rs"]
+pub(crate) mod release_download;
 
 fn https_request(
     host: &str, path: &str, protocol: Option<u32>, name_failure: &mut bool,
     body: Option<(&mut Vec<u8>, &std::sync::atomic::AtomicBool, u64, bool)>,
+    mut asset: Option<&mut release_download::Transfer<'_>>,
 ) -> Option<u32> {
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
     let (host, path) = (wide(host), wide(path));
@@ -329,7 +333,7 @@ fn https_request(
             null(),
             0,
         ))?;
-        if WinHttpSetTimeouts(http.0, 3000, 3000, 3000, 4000) == 0 {
+        if WinHttpSetTimeouts(http.0, 3000, 3000, 3000, if asset.is_some(){8500}else{4000}) == 0 {
             return None;
         }
         if let Some(version) = protocol
@@ -366,7 +370,9 @@ fn https_request(
         if WinHttpSendRequest(req.0, null(), 0, null(), 0, 0, 0) == 0
             || WinHttpReceiveResponse(req.0, null_mut()) == 0
         {
-            *name_failure = GetLastError() == ERROR_WINHTTP_NAME_NOT_RESOLVED;
+            let error=GetLastError();
+            *name_failure = error == ERROR_WINHTTP_NAME_NOT_RESOLVED;
+            if let Some(a)=asset.as_mut(){ a.error=Some(error); }
             return None;
         }
         let mut code = 0u32;
@@ -379,10 +385,18 @@ fn https_request(
             &mut len,
             null_mut(),
         ) == 0 { return None; }
+        if matches!(code,301|302|303|307|308) && let Some(a)=asset.as_mut() {
+            let mut field = [0u16;8192];
+            let mut len = size_of_val(&field) as u32;
+            if WinHttpQueryHeaders(req.0,WINHTTP_QUERY_LOCATION,null(),field.as_mut_ptr().cast(),&mut len,null_mut())==0 {
+                return None;
+            }
+            a.redirect=Some(String::from_utf16(field.get(..len as usize / 2)?).ok()?);
+        }
         if code == 200 && let Some((bytes, stop, limit, image)) = body {
             let mut size = 0u32;
             let mut length = size_of::<u32>() as u32;
-            let declared = image && WinHttpQueryHeaders(req.0, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+            let declared = (image || asset.is_some()) && WinHttpQueryHeaders(req.0, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
                 null(), std::ptr::from_mut(&mut size).cast(), &mut length, null_mut()) != 0;
             if declared && u64::from(size)>limit {return None;}
             if image {
@@ -397,7 +411,7 @@ fn https_request(
             let mut chunk = [0u8; 16384];
             loop {
                 if stop.load(std::sync::atomic::Ordering::Acquire)
-                    || start.elapsed() > std::time::Duration::from_secs(12) {
+                    || asset.as_ref().map_or_else(|| start.elapsed()>std::time::Duration::from_secs(12), |a| a.expired()) {
                     return None;
                 }
                 let mut n = 0u32;
@@ -407,6 +421,7 @@ fn https_request(
                 if n == 0 { break; }
                 if bytes.len() as u64 + n as u64 > limit { return None; }
                 bytes.extend_from_slice(&chunk[..n as usize]);
+                if let Some(a)=asset.as_mut(){(a.progress)(bytes.len() as u64);}
             }
             if declared && size as usize != bytes.len() {return None;}
         }

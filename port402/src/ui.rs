@@ -76,7 +76,7 @@ enum Event {
     Connections(Vec<(String, usize, usize)>, Vec<String>),
     Port(Result<Option<u16>, String>),
     Telegram(Result<Option<u32>, String>, Option<u32>),
-    TelegramAttached(Option<u32>),
+    TelegramAttached(Option<u32>,bool),
     Imported(Result<Account, String>),
     Refreshed(BatchRefresh),
     CheckProgress(usize, Option<(String, String, bool)>),
@@ -91,7 +91,7 @@ enum Cmd {
     Vpn(Account, Plan, bool),
     Review(review::Request, Option<StopIntent>),
     HomeBarrier(u64),
-    Connect(Account, bool),
+    Connect(Account, bool, u16),
     Telegram(bool, bool, u16, bool, Option<u8>, std::net::Ipv4Addr),
     TrayTelegram(u32, bool),
     Stop,
@@ -204,7 +204,7 @@ struct Ui {
     counts: [usize; 3],
 }
 impl Ui {
-    fn new(cx: &mut Context<Self>) -> Self {
+    fn new(cx: &mut Context<Self>,resume:updates::services::Resume) -> Self {
         let dir = store::root();
         let _ = fs::create_dir_all(&dir);
         crate::tg::recover_temp(&dir);
@@ -256,7 +256,9 @@ impl Ui {
         let observer = traffic::Observer::default();
         let map = observer.clone();
         let owners = Owners::default();
-        let telegram = proxy_worker(owners.clone(), feed.clone(), conf.clone());
+        let resume=if issue.is_none() && !first_run && Plan::read_settings(&conf).is_ok() {resume} else {Default::default()};
+        let restart_zap=resume.zap.then(||Choice::from(&conf));
+        let telegram = proxy_worker(owners.clone(), feed.clone(), conf.clone(),resume.telegram);
         std::thread::spawn(move || {
             let mut session = Engine::default();
             let mut active = false;
@@ -372,11 +374,11 @@ impl Ui {
                         }
                         continue;
                     }
-                    Ok(Cmd::Connect(a, r)) => {
+                    Ok(Cmd::Connect(a, r, port)) => {
                         meter.stop();
                         map.set(traffic::Network::Unconfirmed);
                         session
-                            .start(&a.sub.profiles[a.selected], a.rules().filter(|_| r))
+                            .start_on(&a.sub.profiles[a.selected], a.rules().filter(|_| r),port)
                             .map(Some)
                     }
                     Ok(Cmd::TrayTelegram(expected, restart)) => {
@@ -497,6 +499,10 @@ impl Ui {
             logs.push(e);
             None
         });
+        let resume_socks=resume.socks!=0 && account.as_ref().is_some_and(|a| {
+            a.selected<a.sub.profiles.len() && commands.send(Cmd::Connect(a.clone(),conf["useRouting"].as_bool().unwrap_or(true),resume.socks)).is_ok()
+        });
+        if resume.socks!=0 && !resume_socks {logs.push("Не удалось восстановить SOCKS5 после обновления".into());}
         logs.drain(..logs.len().saturating_sub(crate::journal::LIMIT));
         journal_status.flush(&store::root(), &logs);
         Self {
@@ -504,7 +510,7 @@ impl Ui {
             dialogs: [None; 6],
             tg_pid: None,
             scene,
-            extra: Extra::new(tx.clone(), owners),
+            extra: Extra::new(tx.clone(), owners,restart_zap),
             focus: cx.focus_handle(),
             tray_panel: TrayPanel::default(),
             tray: crate::tray::Tray::new(conf["trayDns"].as_bool().unwrap_or(false)),
@@ -542,8 +548,8 @@ impl Ui {
             guard: None,
             vpn_message: String::new(),
             clock: None,
-            busy: false,
-            tg_busy: crate::classic::was_running().1,
+            busy: resume_socks,
+            tg_busy: resume.telegram || crate::classic::was_running().1,
             tg_owned: false,
             checks: vec![],
             check_total: 0,
@@ -759,13 +765,13 @@ impl Ui {
                         ),
                     )
                 }
-                Event::TelegramAttached(pid) => {
+                Event::TelegramAttached(pid,resumed) => {
                     self.tg_busy = false;
                     if let Some(pid) = pid {
                         self.tg_pid = Some(pid);
                         self.tg_owned = true;
                         self.status.2 = true;
-                        self.log("Подключено управление работающим TgWsProxy из Classic");
+                        self.log(if resumed {"TgWsProxy восстановлен после обновления"} else {"Подключено управление работающим TgWsProxy из Classic"});
                     }
                 }
                 Event::Telegram(r, live) => {
@@ -912,6 +918,7 @@ impl Ui {
         );
         if self.side == Side::Tool(Tool::Versions) && self.side != s {
             self.scene.backups.cancel_preview();
+            self.scene.updates.inline_app=None;
         }
         if self.side == Side::Tool(Tool::Confirm)
             && s != self.side
@@ -1150,7 +1157,7 @@ impl Ui {
         let cmd = if self.port.is_some() {
             Cmd::Stop
         } else if let Some(a) = self.account.clone() {
-            Cmd::Connect(a, self.flag("useRouting"))
+            Cmd::Connect(a, self.flag("useRouting"),0)
         } else {
             return;
         };
@@ -2266,7 +2273,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 414".into()),
+                    title: Some("Nespamfix · Rust 415".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),
@@ -2274,8 +2281,8 @@ pub fn run() {
             },
             move |w, cx| {
                 cx.new(|cx| {
-                    if crate::classic::commit().is_err(){std::process::exit(2)}
-                    let mut view = Ui::new(cx);
+                    let Ok(resume)=crate::classic::commit() else {std::process::exit(2)};
+                    let mut view = Ui::new(cx,resume);
                     if let Some(boot) = incoming {
                         let valid =
                             !view.read_only_settings && Plan::read_settings(&view.conf).is_ok();
@@ -2391,8 +2398,10 @@ pub fn run() {
                                     }
                                     if let Some(pending) = v.scene.updates.switch.take() {
                                         v.scene.updates.finish();
-                                        if v.may_restore() && v.may_pass_to_new_client(cx) {
-                                            match pending.queue() {
+                                        if v.can_restart_client() && v.may_pass_to_new_client(cx) {
+                                            let result=v.extra.owners.client_resume(&v.conf,v.extra.active_pid,v.tg_pid,v.port)
+                                                .and_then(|resume|pending.queue(resume));
+                                            match result {
                                                 Ok(()) => cx.quit(),
                                                 Err(e) => v.update_switch_error(e),
                                             }

@@ -85,6 +85,7 @@ pub(super) fn stage(r:&Release,data:&[u8],stop:&AtomicBool)->Res<Candidate>{
 
 #[cfg(not(test))]
 pub struct Switch {
+    pub(crate) resume:services::Resume,
     old:Vec<u8>, next:Value, client:PathBuf, marker:PathBuf,
     _locks:Vec<fs::File>,
 }
@@ -112,7 +113,7 @@ pub(super) fn prepare(c:&Candidate,stop:&AtomicBool)->Res<Switch>{
     next["ClientId"]=json!(cid);
     next["Version"]=json!(format!("{}rust",c.version));
     next["TreeHash"]=json!(hash);
-    let switch=Switch{old,next,client:c.dir.clone(),marker,_locks:locks};
+    let switch=Switch{resume:Default::default(),old,next,client:c.dir.clone(),marker,_locks:locks};
     switch.check()?;
     Ok(switch)
 }
@@ -125,8 +126,11 @@ impl Switch {
         }
         Ok(())
     }
-    pub(super) fn activate(self) {
-        if self.launch().is_err() {
+    pub(super) fn activate(mut self) {
+        if self.launch(false).is_err() {
+            // If activation failed before the atomic marker replacement, the
+            // original verified slot can consume the same one-shot resume request.
+            if self.resume!=Default::default() && self.recover().is_ok(){return;}
             // Normal entry through the installation's unchanged shortcut. It
             // reads the original verified marker, never starts an update UI.
             if let Ok(host)=crate::classic::launcher() {
@@ -134,7 +138,16 @@ impl Switch {
             }
         }
     }
-    fn launch(&self)->Res<()>{
+    fn recover(&mut self)->Res<()>{
+        self.check()?;
+        self.next=serde_json::from_slice(&self.old).map_err(|_|BAD)?;
+        let current=self.next["ClientId"].as_str().or_else(||self.next["Id"].as_str()).ok_or(BAD)?.to_owned();
+        self.client=assets::base()?;
+        if self.client!=owner()?.join(&current).join("client"){return Err(BAD.into())}
+        self.next["ClientId"]=json!(current);
+        self.launch(true)
+    }
+    fn launch(&self,recovery:bool)->Res<()>{
         use std::{io::BufRead,process::{Command,Stdio}};
         self.check()?;
         let nonce=id()?;
@@ -165,12 +178,12 @@ impl Switch {
             let commit=(||->Res<()>{
                 expect(format!("READY {nonce} -"))?;
                 self.check()?;
-                if tree(&self.client)?.0!=self.next["TreeHash"].as_str().ok_or(BAD)? {return Err(BAD.into())}
-                writeln!(child.stdin.as_mut().ok_or(IO)?,"COMMIT {nonce}").map_err(|_|IO)?;
+                if !recovery && tree(&self.client)?.0!=self.next["TreeHash"].as_str().ok_or(BAD)? {return Err(BAD.into())}
+                writeln!(child.stdin.as_mut().ok_or(IO)?,"{}",self.resume.command(&nonce)).map_err(|_|IO)?;
                 expect(format!("ACCEPTED {nonce}"))?;
                 self.check()?;
                 if child.try_wait().map_err(|_|IO)?.is_some(){return Err(BAD.into())}
-                store::save(&self.marker,self.next.to_string().as_bytes())
+                if recovery {Ok(())} else {store::save(&self.marker,self.next.to_string().as_bytes())}
             })();
             if commit.is_err() {
                 // Only the child created above can be awaiting this parent.

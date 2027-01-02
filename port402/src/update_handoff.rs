@@ -256,7 +256,13 @@ impl Portable {
 }
 impl Transfer {
     /// Called by the original GUI thread after the worker's preflight.
-    pub fn queue(mut self) -> Res<()> {
+    pub fn queue(mut self,resume:super::services::Resume) -> Res<()> {
+        match &mut self {
+            #[cfg(not(test))]
+            Self::Edition(e)=>e.resume=resume,
+            Self::Portable(_) if resume!=Default::default()=>return Err(CHANGED.into()),
+            _=>{}
+        }
         match &mut self {
             Self::Portable(p)=>p.recheck()?,
             #[cfg(not(test))]

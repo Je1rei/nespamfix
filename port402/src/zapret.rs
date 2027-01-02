@@ -1155,6 +1155,9 @@ pub(crate) fn prepare_replacement(
 #[derive(Default)]
 pub struct Controller(Option<(Owned, Prepared)>, bool);
 impl Controller {
+    pub(crate) fn local_process(&self)->bool {
+        matches!(self.0,Some((Owned::Process(_),_)))
+    }
     pub(crate) fn pid(&self) -> Option<u32> {
         self.0.as_ref().map(|(p, _)| p.id())
     }

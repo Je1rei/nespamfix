@@ -150,6 +150,7 @@ mod ipc {
         Ok(())
     }
     struct Pending {
+        native: bool,
         parent: OwnedHandle,
         dir: PathBuf,
         ticket: Value,
@@ -277,6 +278,7 @@ mod ipc {
                 .map_err(|_| BAD)?;
         }
         Ok(Pending {
+            native,
             parent,
             dir,
             ticket: t,
@@ -370,9 +372,9 @@ mod ipc {
         }
         result
     }
-    pub(crate) fn commit() -> Res<()> {
+    pub(crate) fn commit() -> Res<crate::updates::services::Resume> {
         let Some(p) = PENDING.lock().map_err(|_| BAD)?.take() else {
-            return Ok(());
+            return Ok(Default::default());
         };
         let n = p.ticket["Nonce"].as_str().ok_or(BAD)?;
         let d = if p.ticket["Command"] == "import" {
@@ -387,14 +389,13 @@ mod ipc {
             .take(100)
             .read_line(&mut s)
             .map_err(|_| BAD)?;
-        if s.trim_end() != format!("COMMIT {n}") {
-            return Err(BAD.into());
-        }
+        let resume=crate::updates::services::Resume::parse(s.trim_end(),n,p.native).ok_or(BAD)?;
         reply(format!("ACCEPTED {n}"))?;
         if unsafe { WaitForSingleObject(p.parent.as_raw_handle(), 60000) } != 0 {
             return Err(BAD.into());
         }
-        active(&p.dir, &p.ticket)
+        active(&p.dir, &p.ticket)?;
+        Ok(resume)
     }
 }
 #[cfg(not(test))]

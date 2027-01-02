@@ -30,7 +30,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 type Res<T> = Result<T, String>;
-pub const VERSION: &str = "1.2.1.414";
+pub const VERSION: &str = "1.2.1.415";
 const APP_REPO: &str = "Je1rei/nespamfix";
 const Z_REPO: &str = "Flowseal/zapret-discord-youtube";
 const TG_REPO: &str = "Flowseal/tg-ws-proxy";
@@ -306,17 +306,61 @@ fn parse_for(repo:&str,bytes:&[u8],public:bool)->Res<Vec<Release>> {
     }
     Ok(items.into_values().rev().collect())
 }
+#[derive(Debug)]
+enum FetchError {
+    Transport(String),
+    Rejected(String),
+}
+impl FetchError {
+    fn message(self) -> String {
+        match self { Self::Transport(e) | Self::Rejected(e) => e }
+    }
+    fn status(exit: Option<i32>, http: u16) -> Self {
+        let message = sources::reason(exit, http);
+        if sources::try_alternate(exit, http) {
+            Self::Transport(message)
+        } else {
+            Self::Rejected(message)
+        }
+    }
+}
+impl From<&'static str> for FetchError {
+    fn from(error: &'static str) -> Self {
+        if error == FETCH { Self::Transport(error.into()) } else { Self::Rejected(error.into()) }
+    }
+}
 fn fetch(
+    url: &str, limit: u64, download: bool, cancel: &AtomicBool, mut progress: impl FnMut(u64),
+) -> Res<Vec<u8>> {
+    let first = curl_fetch(url, limit, download, cancel, &mut progress);
+    if !download { return first.map_err(FetchError::message); }
+    finish_download(first, url, limit, cancel, progress)
+}
+fn finish_download(
+    first: Result<Vec<u8>, FetchError>, url: &str, limit: u64,
+    cancel: &AtomicBool, mut progress: impl FnMut(u64),
+) -> Res<Vec<u8>> {
+    if cancel.load(Ordering::Acquire) { return Err(CANCEL.into()); }
+    match first {
+        Err(FetchError::Transport(e)) => {
+            progress(0);
+            crate::diagnostics::release_download::get(url, limit, cancel, progress)
+                .map_err(|why| if cancel.load(Ordering::Acquire) { CANCEL.into() } else { format!("{e} · {why}") })
+        }
+        result => result.map_err(FetchError::message),
+    }
+}
+fn curl_fetch(
     url: &str,
     limit: u64,
     download: bool,
     cancel: &AtomicBool,
     progress: impl FnMut(u64),
-) -> Res<Vec<u8>> {
+) -> Result<Vec<u8>, FetchError> {
     if cancel.load(Ordering::Acquire) {
         return Err(CANCEL.into());
     }
-    let mut cmd = crate::dns::system("curl.exe")?;
+    let mut cmd = crate::dns::system("curl.exe").map_err(FetchError::Transport)?;
     cmd.args([
         "-q",
         "--proto",
@@ -332,7 +376,7 @@ fn fetch(
         "--max-filesize",
         &limit.to_string(),
         "--user-agent",
-        "Nespamfix-Rust/1.2.1.414",
+        "Nespamfix-Rust/1.2.1.415",
     ]);
     if download {
         cmd.args(["--location", "--max-redirs", "4"]);
@@ -353,7 +397,7 @@ fn read_job(
     limit: u64,
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64),
-) -> Res<Vec<u8>> {
+) -> Result<Vec<u8>, FetchError> {
     use std::sync::atomic::AtomicU64;
     if cancel.load(Ordering::Acquire) {
         return Err(CANCEL.into());
@@ -372,7 +416,7 @@ fn read_job(
         let count = &bytes;
         let reader = thread::Builder::new()
             .name("release-body".into())
-            .spawn_scoped(scope, move || -> Res<Vec<u8>> {
+            .spawn_scoped(scope, move || -> Result<Vec<u8>, FetchError> {
                 let mut data = Vec::new();
                 let mut buf = [0; 65536];
                 loop {
@@ -412,7 +456,7 @@ fn read_job(
         if data.len() as u64 > last {
             progress(data.len() as u64)
         }
-        Ok::<_, String>(data)
+        Ok::<_, FetchError>(data)
     });
     if result.is_err() || cancel.load(Ordering::Acquire) {
         let _ = child.kill();
@@ -440,7 +484,7 @@ fn read_job(
     }
     let http = status_text.parse::<u16>().ok().unwrap_or(0);
     if !status.success() || (http != 0 && http != 200) {
-        return Err(sources::reason(status.code(), http));
+        return Err(FetchError::status(status.code(), http));
     }
     Ok(bytes)
 }
@@ -1382,6 +1426,11 @@ fn load_release(r: &Release, stop: &AtomicBool, mut notify: impl FnMut(Progress)
             )));
             let started = std::time::Instant::now();
             result = fetch(&r.url(), r.size, true, stop, |n| {
+                if n==0 {
+                    last=0;
+                    notify(Progress::Step(format!("Загрузка {} через WinHTTP",r.kind.name())));
+                    return;
+                }
                 let pct = n.saturating_mul(100) / r.size.max(1);
                 if pct >= last + 3 || (pct == 100 && last < 100) {
                     last = pct;
@@ -1575,6 +1624,30 @@ mod tests {
         assert!(!state.select_release(0));
     }
     #[test]
+    #[ignore = "Read-only public release download in isolated guest"]
+    fn vm_winhttp_archive() {
+        assert_eq!(
+            std::env::var("COMPUTERNAME").as_deref(),
+            Ok("DESKTOP-BEKIN16")
+        );
+        let mut last = None;
+        let data=finish_download(Err(FetchError::status(Some(35),302)), "https://github.com/Je1rei/nespamfix/releases/download/v1.2.1.414rust/Nespamfix-1.2.1.414rust-win-x64.zip",
+            69_860_993,&AtomicBool::new(false),|n|{assert!(last.map_or(n==0,|v|n>v));last=Some(n)}).unwrap();
+        assert_eq!(last, Some(69_860_993));
+        assert_eq!(
+            crate::updates::sha(&data),
+            "d578c46098ade0091f16f3e5110d3605eb5e45b475b6fcdc122af743f7209d60"
+        );
+    }
+    #[test]
+    fn rejected_download_never_uses_an_alternate_transport() {
+        for error in [FetchError::status(Some(63), 200), FetchError::status(Some(22), 403), BAD.into(), CANCEL.into()] {
+            let expected = match &error { FetchError::Rejected(s) => s.clone(), _ => panic!() };
+            assert_eq!(finish_download(Err(error), "", 1, &AtomicBool::new(false), |_| panic!()).unwrap_err(), expected);
+        }
+        assert_eq!(finish_download(Err(FetchError::status(Some(35), 302)), "", 1, &AtomicBool::new(true), |_| panic!()).unwrap_err(), CANCEL);
+    }
+    #[test]
     fn pre_cancel_avoids_process_start() {
         assert_eq!(
             read_job(
@@ -1583,7 +1656,7 @@ mod tests {
                 &AtomicBool::new(true),
                 |_| panic!()
             )
-            .unwrap_err(),
+            .unwrap_err().message(),
             CANCEL
         )
     }
@@ -1613,7 +1686,7 @@ mod tests {
                 thread::sleep(Duration::from_millis(350));
                 flag.store(true, Ordering::Release);
             });
-            read_job(make(), 4096, &flag, |_| {}).unwrap_err()
+            read_job(make(), 4096, &flag, |_| {}).unwrap_err().message()
         });
         println!(
             "cancelled stalled provider in {} ms",
@@ -1622,7 +1695,7 @@ mod tests {
         assert_eq!(err, CANCEL);
         assert!(start.elapsed() < Duration::from_secs(3));
         assert_eq!(
-            read_job(make(), 3, &AtomicBool::new(false), |_| {}).unwrap_err(),
+            read_job(make(), 3, &AtomicBool::new(false), |_| {}).unwrap_err().message(),
             BAD
         );
         assert!(start.elapsed() < Duration::from_secs(5))
@@ -1650,20 +1723,20 @@ mod tests {
         let row=|tag:&str,name:&str|serde_json::json!({"draft":false,"prerelease":true,"tag_name":tag,
             "assets":[{"state":"uploaded","size":345,"name":name,"digest":format!("sha256:{}","ab".repeat(32)),
             "browser_download_url":format!("https://github.com/{APP_REPO}/releases/download/{tag}/{name}")}]});
-        let good=row("v1.2.1.415rust","Nespamfix-1.2.1.415rust-win-x64.zip");
+        let good=row("v1.2.1.416rust","Nespamfix-1.2.1.416rust-win-x64.zip");
         let mut bad=good.clone();
         bad["assets"][0]["browser_download_url"]=serde_json::json!("https://example.invalid/other");
         let mut draft=good.clone(); draft["draft"]=serde_json::json!(true);
         let mut unsigned=good.clone(); unsigned["assets"][0]["digest"]=serde_json::Value::Null;
         let mut stable=row("v1.2.1.999","Nespamfix-1.2.1.999-win-x64.zip");
         stable["prerelease"]=serde_json::json!(false);
-        for b in [bad,draft,unsigned,stable,row("v1.2.1.415rust","Nespamfix-1.2.1.414rust-win-x64.zip")] {
+        for b in [bad,draft,unsigned,stable,row("v1.2.1.416rust","Nespamfix-1.2.1.415rust-win-x64.zip")] {
             assert!(parse_for(APP_REPO,serde_json::json!([b]).to_string().as_bytes(),true).unwrap().is_empty());
         }
         let bytes=serde_json::json!([good]).to_string();
         let list=parse_for(APP_REPO,bytes.as_bytes(),true).unwrap();
         assert_eq!(list.len(),1);
-        assert_eq!(list[0].version,"1.2.1.415");
+        assert_eq!(list[0].version,"1.2.1.416");
         assert!(parse_for(APP_REPO,bytes.as_bytes(),false).unwrap().is_empty());
     }
     #[test]

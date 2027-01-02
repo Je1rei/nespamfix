@@ -154,7 +154,7 @@ struct Extra {
     confirm: (String, String, Side),
 }
 impl Extra {
-    fn new(tx: Sender<Event>, owners: Owners) -> Self {
+    fn new(tx: Sender<Event>, owners: Owners,restart:Option<Choice>) -> Self {
         let shared = owners.zap.clone();
         let (zap, queue) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -164,7 +164,10 @@ impl Extra {
             let mut on = false;
             let mut last_classic_pid = None;
             if let Ok(mut agent) = shared.lock() {
-                let error = agent.attach_boot().err();
+                let mut error = agent.attach_boot().err();
+                if let Some(choice)=restart && error.is_none() && agent.state().is_none(){
+                    error=agent.apply(choice).err().map(|e|format!("Не удалось восстановить Zapret после обновления. {e}"));
+                }
                 let state = agent.state();
                 on = state.is_some();
                 if tx

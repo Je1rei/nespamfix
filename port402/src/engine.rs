@@ -138,8 +138,12 @@ pub struct Engine(Option<Session>);
 impl Engine {
     /// Call on the controller worker. No profile contents appear on the
     /// command line, in a temporary file, or in process diagnostics.
+    #[cfg(test)]
     pub fn start(&mut self, profile: &Profile, routing: Option<&Routing>) -> Result<u16, String> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| START_ERROR)?;
+        self.start_on(profile,routing,0)
+    }
+    pub(crate) fn start_on(&mut self,profile:&Profile,routing:Option<&Routing>,requested:u16)->Result<u16,String>{
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, requested)).map_err(|_| START_ERROR)?;
         let port = listener.local_addr().map_err(|_| START_ERROR)?.port();
         let cfg = config_with_routing(profile, port, routing)?;
         let image = crate::updates::xray::socks_image()?;

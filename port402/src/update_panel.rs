@@ -28,6 +28,7 @@ pub(crate) struct UpdatePanel {
     pub selected: Option<usize>,
     pub staged: Option<updates::Candidate>,
     pub switch: Option<Box<updates::handoff::Transfer>>,
+    pub inline_app: Option<updates::Release>,
     pub request: Option<updates::Job>,
     pub restart: updates::services::Restart,
     pub stop: Option<Arc<AtomicBool>>,
@@ -76,6 +77,7 @@ impl UpdatePanel {
     // Declining a confirmation must drop the job and the restart snapshot.
     // The user's choice is still visible when returning to the picker.
     pub fn cancel_confirmation(&mut self) {
+        self.inline_app=None;
         self.request = None;
         self.restart = Default::default();
         if let Some(group) = self.batch.as_mut() {

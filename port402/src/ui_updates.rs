@@ -133,7 +133,11 @@ impl Ui {
             UpdateEvent::Progress(updates::Progress::Running(report)) => {
                 self.update_owners(*report)
             }
-            UpdateEvent::Progress(event) => s.receive_progress(event),
+            UpdateEvent::Progress(event) => {
+                let step=match &event {updates::Progress::Step(msg)=>Some(msg.clone()),_=>None};
+                s.receive_progress(event);
+                if let Some(step)=step {self.record(step);}
+            }
             UpdateEvent::Prepared(result) => {
                 if s.stop.as_ref().is_some_and(|v| v.load(Ordering::Acquire)) {
                     self.update_switch_error("Перезапуск отменён".into())
@@ -163,7 +167,9 @@ impl Ui {
                     }
                     Ok(updates::Done::Client(build)) => {
                         s.staged = Some(build);
-                        s.note = "Версия проверена. Перезапустите Nespamfix.".into()
+                        self.record("Файлы Nespamfix проверены. Подготовка перезапуска.".to_owned());
+                        self.restart_checked_client();
+                        return;
                     }
                     Err(e) => s.note = e,
                 }
@@ -177,9 +183,17 @@ impl Ui {
         let row = &self.scene.updates.data[k as usize];
         let older = row.older(&r);
         let pin = older && matches!(k, Package::Z1 | Package::Z2);
-        let note = if k == Package::App {
-            "Сборка будет распакована рядом. Текущая версия останется доступна."
-        } else if pin {
+        if k==Package::App {
+            if !self.scene.updates.checking && self.scene.updates.stop.is_none() && self.scene.updates.batch.is_none()
+                && row.latest.as_ref()==Some(&r) && row.available() {
+                self.close_version_picker();
+                self.scene.updates.inline_app=Some(r);
+                self.scene.updates.failed=false;
+                self.scene.updates.note.clear();
+            }
+            return;
+        }
+        let note = if pin {
             "Эта версия будет закреплена. Обновить её можно вручную."
         } else if older {
             "Старая версия может повлиять на подключение Telegram."
@@ -204,7 +218,60 @@ impl Ui {
             .scroll("sideTool(Versions)")
             .set_offset(point(px(0.), px(0.)));
     }
+    fn can_restart_client(&mut self)->bool {
+        // App slots are immutable, so updating the client never replaces
+        // a running component. Do not apply the profile restore idle gate.
+        let problem=if self.vpn_active || self.guard==Some(true) || self.recovering {
+            Some("Отключите VPN и снимите блокировку в разделе VPN. Zapret и TgWsProxy можно оставить включёнными.")
+        } else if self.read_only_settings || self.extra.report.is_some() || self.refreshing
+            || self.scene.meter.busy() && !self.scene.meter.background()
+            || self.scene.transfer.visible || self.close_state().changing {
+            Some("Дождитесь завершения текущей операции и повторите обновление.")
+        } else if crate::classic::root().is_none() && (self.extra.active.is_some() || self.tg_owned || self.port.is_some()) {
+            Some("Для смены переносной сборки остановите её локальные процессы.")
+        } else {None};
+        if let Some(reason)=problem {
+            self.scene.updates.note=reason.into();
+            self.log(reason);
+            return false;
+        }
+        self.scene.meter.cancel_background();
+        true
+    }
+    fn restart_checked_client(&mut self) {
+        if self.scene.updates.stop.is_some() || !self.can_restart_client(){return;}
+        let Some(build) = self.scene.updates.staged.clone() else {
+            return;
+        };
+        let flag = Arc::new(AtomicBool::new(false));
+        self.scene
+            .updates
+            .begin(flag.clone(), "Проверяю запуск новой версии…");
+        let settings = self.conf.clone();
+        let account = self.account.clone();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let ready =
+                profile::checkpoint(&settings, account, profile::Reason::Client)
+                    .and_then(|_| build.prepare(&flag));
+            let _ = tx.send(Event::Extra(ExtraEvent::Updates(UpdateEvent::Prepared(
+                ready.map(Box::new),
+            ))));
+        });
+    }
     fn update_click(&mut self, key: &str, cx: &mut Context<Self>) {
+        let confirm=self.scene.updates.inline_app.take();
+        if key=="update-app-cancel" {return;}
+        if key=="update-app-confirm" {
+            let Some(release)=confirm else {return;};
+            let s=&mut self.scene.updates;
+            let row=&s.data[Package::App as usize];
+            if self.side!=Side::Tool(Tool::Versions) || s.checking || s.stop.is_some() || !s.checked
+                || s.batch.is_some() || s.staged.is_some() || !row.available() || row.latest.as_ref()!=Some(&release){return;}
+            s.restart=Default::default();
+            s.request=Some(updates::Job{release,pin:false});
+            return self.update_click("install-confirm",cx);
+        }
         if key.starts_with("update-batch") {
             self.group_click(key);
             return;
@@ -312,11 +379,9 @@ impl Ui {
                         || self.scene.backups.busy
                         || !self.scene.flow.steps.is_empty()
                         || self.scene.transfer.visible;
-                    if blocked || (k == Package::App && !self.may_restore()) {
-                        self.scene.updates.failed = true;
-                        self.scene.updates.note =
-                            "Завершите текущую операцию. Для смены клиента остановите его службы."
-                                .into();
+                    if k==Package::App && !self.can_restart_client(){return;}
+                    if blocked || self.scene.updates.stop.is_some() {
+                        self.update_switch_error("Дождитесь завершения текущей операции.".into());
                         return;
                     }
                     let s = &mut self.scene.updates;
@@ -347,32 +412,7 @@ impl Ui {
                     });
                 }
                 "update-cancel" => self.scene.updates.cancel(),
-                "update-restart" => {
-                    if self.scene.updates.stop.is_some()
-                        || self.read_only_settings
-                        || !self.may_restore()
-                    {
-                        return;
-                    }
-                    let Some(build) = self.scene.updates.staged.clone() else {
-                        return;
-                    };
-                    let flag = Arc::new(AtomicBool::new(false));
-                    self.scene
-                        .updates
-                        .begin(flag.clone(), "Проверяю запуск новой версии…");
-                    let settings = self.conf.clone();
-                    let account = self.account.clone();
-                    let tx = self.tx.clone();
-                    std::thread::spawn(move || {
-                        let ready =
-                            profile::checkpoint(&settings, account, profile::Reason::Client)
-                                .and_then(|_| build.prepare(&flag));
-                        let _ = tx.send(Event::Extra(ExtraEvent::Updates(UpdateEvent::Prepared(
-                            ready.map(Box::new),
-                        ))));
-                    });
-                }
+                "update-restart" => self.restart_checked_client(),
                 _ => {}
             }
         }
@@ -678,7 +718,8 @@ impl Board<'_, '_, '_> {
                 String::new()
             };
             let retry_proxy = k == Package::Tg && data.error.is_some();
-            let room = if k == Package::App && state.staged.is_some() {
+            let inline=k==Package::App && state.inline_app.is_some() && state.staged.is_none();
+            let room = if inline {115.} else if k == Package::App && state.staged.is_some() {
                 129.
             } else if (data.available() && k != Package::App) || retry_proxy {
                 116.
@@ -751,7 +792,10 @@ impl Board<'_, '_, '_> {
             if state.stop.is_some() || pending {
                 continue;
             }
-            if k == Package::App && state.staged.is_some() {
+            if inline {
+                self.solid(196.-gutter,y+17.,107.,28.,"Подтвердить","update-app-confirm");
+                self.icon_action(Face::new(305.-gutter,y+14.,33.,34.),16.,"X","update-app-cancel");
+            } else if k == Package::App && state.staged.is_some() {
                 self.solid(
                     212. - gutter,
                     y + 17.,
@@ -816,6 +860,10 @@ impl Board<'_, '_, '_> {
             y = self.version_choices(k, y);
         }
         let app_error = state.data[0].error.is_some();
+        if state.inline_app.is_some(){
+            self.body(23.,y,309.,46.,"После установки Nespamfix перезапустится и восстановит работающие компоненты.");
+            y+=52.;
+        }
         if (state.data[0].available() || app_error) && state.stop.is_none() && !state.failed {
             if app_error {
                 self.outline(17., y, 327., 32., "Релизы на GitHub", "update-releases");
@@ -1027,7 +1075,7 @@ impl Board<'_, '_, '_> {
             x + 93.,
             y + 109.,
             320.,
-            "Клиент проверит архив и распакует его рядом.",
+            "Nespamfix проверит архив и перезапустится.",
             12.7,
             TEXT,
             false,
@@ -1036,7 +1084,7 @@ impl Board<'_, '_, '_> {
             x + 93.,
             y + 127.,
             320.,
-            "Перезапуск можно отложить.",
+            "Включённые компоненты возобновят работу.",
             12.7,
             TEXT,
             false,

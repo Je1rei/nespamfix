@@ -6,12 +6,22 @@ enum ProxyMessage {
 }
 /// A slow proxy startup must never suspend tunnel supervision. The home
 /// barrier passes through both queues, after their preceding user commands.
-fn proxy_worker(owners: Owners, feed: Sender<Event>, conf: Value) -> Sender<ProxyMessage> {
+fn proxy_worker(owners: Owners, feed: Sender<Event>, conf: Value, resume:bool) -> Sender<ProxyMessage> {
     let (tx, queue) = mpsc::channel();
     std::thread::spawn(move || {
-        let attached = owners.proxy.lock().ok().and_then(|mut proxy| proxy.attach_classic(&conf));
-        let mut was_running = attached.is_some();
-        let _ = feed.send(Event::TelegramAttached(attached));
+        let mut was_running=false;
+        if let Ok(mut proxy)=owners.proxy.lock(){
+            let attached=proxy.attach_classic(&conf);
+            let restart=resume && attached.is_none();
+            let live=if restart {proxy.resume_local(&conf)} else {Ok(attached)};
+            match live {
+                Ok(pid)=>{
+                    was_running=pid.is_some();
+                    let _=feed.send(Event::TelegramAttached(pid,restart));
+                }
+                Err(e)=>{let _=feed.send(Event::Telegram(Err(format!("Не удалось восстановить TgWsProxy после обновления. {e}")),None));}
+            }
+        }
         loop {
             let cmd = queue.recv_timeout(Duration::from_secs(1));
             let Ok(mut proxy) = owners.proxy.lock() else {

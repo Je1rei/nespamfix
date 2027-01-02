@@ -325,7 +325,7 @@ impl Board<'_, '_, '_> {
                 );
             }
             let title = if r.action == "updates" && r.icon == "Info" {
-                "Nespamfix Rust 1.2.1.414"
+                "Nespamfix Rust 1.2.1.415"
             } else {
                 r.text
             };
@@ -674,7 +674,7 @@ impl Board<'_, '_, '_> {
             top,
             "О NESPAMFIX",
             &[
-                setting("Info", "Nespamfix Rust 1.2.1.414", "", "updates", 47.),
+                setting("Info", "Nespamfix Rust 1.2.1.415", "", "updates", 47.),
                 setting(
                     "ExternalLink",
                     "Nespamfix на GitHub",

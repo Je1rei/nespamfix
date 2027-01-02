@@ -439,6 +439,7 @@ impl Session {
 pub struct Proxy(Option<Session>, Option<classic::Existing>);
 
 impl Proxy {
+    pub(crate) fn local_process(&self)->bool { self.0.is_some() }
     pub(crate) fn attach_classic(&mut self, port: u16) -> Option<u32> {
         if self.0.is_some() || self.1.is_some() {
             return None;
