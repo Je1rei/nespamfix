@@ -29,6 +29,8 @@ use windows_sys::Win32::{
 };
 #[path = "tunnel_startup.rs"]
 mod startup;
+#[path = "vpn_diagnostic.rs"]
+pub(crate) mod diagnostic;
 use startup::Failure as StartupFailure;
 pub(crate) use startup::Memory as StartupMemory;
 #[path = "guard_policy.rs"]
@@ -399,19 +401,21 @@ fn route(ip: [u8; 4], physical: Option<u32>) -> Res<u32> {
     }
     Err(TUN.into())
 }
-fn verify_internet(port: u16, system: bool) -> Result<(), StartupFailure> {
+fn verify_internet(port: u16, system: bool, details: &mut Vec<String>) -> Result<(), StartupFailure> {
     let curl = std::env::var_os("SystemRoot")
         .map(PathBuf::from)
         .ok_or(APP)?
         .join("System32/curl.exe");
     let proxy = format!("socks5h://127.0.0.1:{port}");
     let checks = [
-        ("www.gstatic.com", "/generate_204", 204),
-        ("www.cloudflare.com", "/cdn-cgi/trace", 200),
+        ("Google", "www.gstatic.com", "/generate_204", 204),
+        ("Cloudflare", "www.cloudflare.com", "/cdn-cgi/trace", 200),
     ];
-    let through_core = || {
-        checks.iter().any(|(host, path, code)| {
-            Command::new(&curl)
+    let mut through_core = || {
+        let mut errors = Vec::new();
+        for (site, host, path, code) in checks {
+            let started = Instant::now();
+            let result = Command::new(&curl)
                 .creation_flags(CREATE_NO_WINDOW)
                 .args([
                     "-q",
@@ -420,6 +424,7 @@ fn verify_internet(port: u16, system: bool) -> Result<(), StartupFailure> {
                     "--proxy",
                     &proxy,
                     "--silent",
+                    "--show-error",
                     "--fail",
                     "--max-time",
                     "6",
@@ -429,17 +434,33 @@ fn verify_internet(port: u16, system: bool) -> Result<(), StartupFailure> {
                     "%{http_code}",
                     &format!("https://{host}{path}"),
                 ])
-                .output()
-                .is_ok_and(|o| o.status.success() && o.stdout == code.to_string().as_bytes())
-        })
+                .output();
+            let why = match result {
+                Ok(o) if o.status.success() && o.stdout == code.to_string().as_bytes() => return true,
+                Ok(o) => diagnostic::curl(o.status.code(), &o.stdout, &o.stderr),
+                Err(e) => format!("не удалось запустить curl ({:?})", e.kind()),
+            };
+            errors.push(diagnostic::entry("SOCKS Xray", site, &why, started.elapsed()));
+        }
+        details.extend(errors);
+        false
     };
+    let mut windows_errors = Vec::new();
     let through_windows = || {
         let mut failures = 0;
-        for (host, path, expected) in checks {
+        for (site, host, path, expected) in checks {
+            let started = Instant::now();
             let (response, dns_failed) = crate::diagnostics::windows_probe(host, path);
             if response == Some(expected) {
+                windows_errors.clear();
                 return Ok(());
             }
+            let why = match response {
+                Some(code) => format!("HTTP {code}"),
+                None if dns_failed => "ошибка DNS".into(),
+                None => "нет ответа HTTPS".into(),
+            };
+            windows_errors.push(diagnostic::entry("Windows", site, &why, started.elapsed()));
             failures += usize::from(dns_failed);
         }
         if failures == checks.len() {
@@ -454,7 +475,7 @@ fn verify_internet(port: u16, system: bool) -> Result<(), StartupFailure> {
     }
     // Both checks must pass. A DNS retry is meaningful only if the independent
     // loopback probe reached the remote service through the same Xray.
-    thread::scope(|scope| {
+    let result = thread::scope(|scope| {
         let task = thread::Builder::new()
             .spawn_scoped(scope, through_windows)
             .map_err(|_| "Не удалось запустить проверку сети Windows")?;
@@ -466,7 +487,9 @@ fn verify_internet(port: u16, system: bool) -> Result<(), StartupFailure> {
             return Err(StartupFailure::Proxy);
         }
         reply
-    })
+    });
+    details.extend(windows_errors);
+    result
 }
 use crate::updates::xray::SystemCore;
 struct Prepared {
@@ -1467,7 +1490,7 @@ pub struct Supervisor {
     delay: u64,
     failures: u8,
     previous_tick: std::time::SystemTime,
-    probe: Option<mpsc::Receiver<Option<u128>>>,
+    probe: Option<mpsc::Receiver<Result<u128, Vec<String>>>>,
 }
 #[cfg(not(test))]
 impl Supervisor {
@@ -1611,20 +1634,21 @@ impl Supervisor {
         if let Some(rx) = &self.probe {
             let answer = match rx.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => return None,
-                Err(mpsc::TryRecvError::Disconnected) => None,
+                Err(mpsc::TryRecvError::Disconnected) => Err(vec!["VPN · проверка прервана".into()]),
                 Ok(a) => a,
             };
             self.probe = None;
             self.next = Instant::now() + Duration::from_secs(5);
-            if answer.is_none() {
+            if answer.is_err() {
                 self.failures += 1
             } else {
                 self.failures = 0
             }
             if self.failures >= 3 {
+                if let Err(details) = answer { memory.diagnostics.extend(details); }
                 return Some(self.retry("Сервер VPN не отвечает".into()));
             }
-            return Some(Notice::Latency(answer));
+            return Some(Notice::Latency(answer.ok()));
         }
         if Instant::now() >= self.next {
             let Some(port) = v.core.port() else {
@@ -1634,9 +1658,10 @@ impl Supervisor {
             self.probe = Some(rx);
             thread::spawn(move || {
                 let started = Instant::now();
-                let ms = verify_internet(port, false)
-                    .ok()
-                    .map(|_| started.elapsed().as_millis());
+                let mut details = Vec::new();
+                let ms = verify_internet(port, false, &mut details)
+                    .map(|_| started.elapsed().as_millis())
+                    .map_err(|_| details);
                 let _ = tx.send(ms);
             });
         }

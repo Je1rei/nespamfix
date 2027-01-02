@@ -5,6 +5,24 @@ use serde_json::{Value, json};
 use std::net::IpAddr;
 
 pub use crate::selection::{Mode, Plan, app_name};
+// Only the VPN endpoint matches these rules. Serial DoH attempts share
+// the six-second HTTPS probe budget and stay with the selected provider.
+pub(crate) fn server_resolvers(host: &str, google: bool, bound: bool) -> Vec<Value> {
+    let ips = if google { ["8.8.8.8", "8.8.4.4"] } else { ["1.1.1.1", "1.0.0.1"] };
+    let scheme = if bound { "https" } else { "https+local" };
+    ips.into_iter().zip([1850, 3000]).map(|(ip, timeout)| {
+        let mut resolver = json!({
+            "address":format!("{scheme}://{ip}/dns-query"),
+            "domains":[format!("full:{host}")],
+            "skipFallback":true,
+            "timeoutMs":timeout
+        });
+        if bound {
+            resolver["tag"] = json!("relay-dns");
+        }
+        resolver
+    }).collect()
+}
 fn tcp_resolver(tag: &str, server: &str) -> Value {
     json!({
         "tag":tag, "protocol":"dns",
@@ -189,9 +207,9 @@ impl Plan {
             && !host.to_lowercase().ends_with(".local")
         {
             doc["outbounds"][0]["streamSettings"]["sockopt"] = json!({"domainStrategy":"ForceIP","happyEyeballs":{"tryDelayMs":250,"interleave":1,"maxConcurrentTry":2}});
-            doc["dns"] = json!({"useSystemHosts":true,"disableFallbackIfMatch":true,"servers":[
-                {"address":format!("https+local://{}/dns-query",dns[0]),"domains":[format!("full:{host}")],"skipFallback":true},"localhost"
-            ]});
+            let mut servers = server_resolvers(host, self.google_dns, false);
+            servers.push(json!("localhost"));
+            doc["dns"] = json!({"useSystemHosts":true,"disableFallbackIfMatch":true,"servers":servers});
         }
         Ok(doc)
     }
@@ -287,6 +305,29 @@ mod tests {
         assert_eq!(rules[rules.len() - 2]["outboundTag"], "proxy");
         assert_eq!(rules.last().unwrap()["outboundTag"], "block");
         validate(&cfg, &crate::geo::prepare(None).unwrap()).unwrap();
+    }
+    #[test]
+    fn endpoint_dns_retry_is_scoped_and_fits_the_probe_budget() {
+        let profile = crate::vpn::parse("vless://00000000-0000-4000-8000-000000000001@edge.example:443")
+            .unwrap().remove(0);
+        for (google, primary, backup) in [(false,"1.1.1.1","1.0.0.1"), (true,"8.8.8.8","8.8.4.4")] {
+            for kill_switch in [true, false] {
+                let plan = Plan { mode: Mode::OnlySelected, applications: vec!["demo.exe".into()],
+                    google_dns: google, kill_switch, ..Default::default() };
+                let cfg = plan.build(&profile, None, 10800, plan.relay().then_some(10801)).unwrap();
+                let servers = cfg["dns"]["servers"].as_array().unwrap();
+                assert_eq!(servers.len(), 3);
+                assert_eq!(servers[2], "localhost");
+                assert_eq!(cfg["dns"]["disableFallbackIfMatch"], true);
+                for (i, ip) in [primary, backup].into_iter().enumerate() {
+                    assert_eq!(servers[i]["address"], format!("https+local://{ip}/dns-query"));
+                    assert_eq!(servers[i]["domains"], json!(["full:edge.example"]));
+                    assert_eq!(servers[i]["skipFallback"], true);
+                }
+                assert!(servers[..2].iter().map(|r| r["timeoutMs"].as_u64().unwrap()).sum::<u64>() < 6000);
+                assert_eq!(cfg["routing"]["rules"][0]["outboundTag"], "proxy");
+            }
+        }
     }
     #[test]
     fn tcp_dns_recovery_stays_inside_the_requested_scope() {

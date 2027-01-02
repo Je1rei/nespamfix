@@ -30,6 +30,7 @@ fn decision(line:&str)->Option<Decision>{
 #[derive(Default)]
 struct Log {
     rows:HashMap<(SocketAddr,Option<SocketAddr>),(Decision,Instant)>,
+    hints: Vec<&'static str>,
 }
 impl Log {
     fn insert(&mut self,d:Decision,now:Instant){
@@ -64,11 +65,19 @@ impl Routes {
                 if n==0{break}
                 if !bytes.ends_with(b"\n"){overflow=true;continue}
                 if std::mem::take(&mut overflow){continue}
-                if let Ok(line)=std::str::from_utf8(&bytes) && let Some(d)=decision(line)
-                    && let Ok(mut rows)=writer.lock() {rows.insert(d,Instant::now())}
+                let Ok(line)=std::str::from_utf8(&bytes) else { continue };
+                if let Some(d)=decision(line) {
+                    if let Ok(mut rows)=writer.lock() {rows.insert(d,Instant::now())}
+                } else if let Some(hint)=crate::tunnel::diagnostic::core(line)
+                    && let Ok(mut log)=writer.lock() && !log.hints.contains(&hint) && log.hints.len()<4 {
+                    log.hints.push(hint);
+                }
             }
         }).ok()?;
         Some(Self{pid:child.id(),ports,log,bypass:Some((Mode::OnlySelected,vec![]))})
+    }
+    pub(crate) fn take_hints(&self) -> Vec<&'static str> {
+        self.log.lock().map(|mut log|std::mem::take(&mut log.hints)).unwrap_or_default()
     }
     pub(crate) fn vpn(mut self,plan:&Plan,children:&[String])->Self {
         self.bypass=plan.relay().then(||(plan.mode,plan.applications.iter().chain(children).cloned().collect()));

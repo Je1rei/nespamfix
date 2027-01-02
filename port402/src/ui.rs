@@ -52,6 +52,7 @@ struct Section {
 }
 type Checks = Vec<(String, String, bool)>;
 enum Event {
+    VpnDiagnostic(String),
     AppIcons(app_icons::Batch),
     Extra(ExtraEvent),
     ScenarioPackages(u64,Result<updates::home::Plan,String>),
@@ -301,6 +302,9 @@ impl Ui {
                                 &mut vpn_startup,
                             )
                         };
+                        for detail in vpn_startup.diagnostics.drain(..) {
+                            let _ = feed.send(Event::VpnDiagnostic(detail));
+                        }
                         match outcome {
                             Ok(v) => {
                                 vpn_epoch = vpn_epoch.wrapping_add(1);
@@ -438,6 +442,9 @@ impl Ui {
                     Err(_) => {
                         if let Some(notice) = vpn.as_mut().and_then(|v| v.tick(&mut vpn_startup)) {
                             use crate::tunnel::Notice;
+                            for detail in vpn_startup.diagnostics.drain(..) {
+                                let _ = feed.send(Event::VpnDiagnostic(detail));
+                            }
                             if matches!(&notice, Notice::Retry(_) | Notice::Restored) {
                                 meter.stop();
                                 vpn_epoch = vpn_epoch.wrapping_add(1)
@@ -720,6 +727,7 @@ impl Ui {
                     self.vpn_message = msg.clone();
                     self.log(msg);
                 }
+                Event::VpnDiagnostic(detail) => { self.record(detail); }
                 Event::Vpn(on, g, confirmed, msg) => {
                     self.scene.subscriptions.end();
                     self.scene.meter.route(confirmed);
@@ -2276,7 +2284,7 @@ pub fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Nespamfix · Rust 416".into()),
+                    title: Some("Nespamfix · Rust 417".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),

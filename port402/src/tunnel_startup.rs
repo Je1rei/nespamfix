@@ -72,6 +72,7 @@ impl Attempts {
 type Key = [u8; 32];
 #[derive(Default)]
 pub(crate) struct Memory {
+    pub(crate) diagnostics: Vec<String>,
     peer: Option<(Key, IpAddr, Instant)>,
     tcp: Option<(Key, bool, bool, Uplink)>,
 }
@@ -234,7 +235,16 @@ pub(super) fn open(
             let check = super::verify_internet(
                 vpn.core.port().ok_or(super::LOST)?,
                 plan.mode != Mode::OnlySelected,
+                &mut memo.diagnostics,
             );
+            if let Some(routes) = vpn.core.routes() {
+                let hints = routes.take_hints();
+                if check.is_err() && !hints.is_empty() {
+                    memo.diagnostics.push(format!("VPN · сообщения Xray при запуске · {}", hints.join(", ")));
+                } else if check.is_ok() && hints.iter().any(|h| h.contains("(DoH)")) {
+                    memo.diagnostics.push("VPN · после ошибки DNS по HTTPS проверка соединения прошла".into());
+                }
+            }
             if plan.guarded() {
                 crate::processes::keep(&mut plan.learned, vpn.children.clone());
                 if let Some(b) = &vpn.binding {
@@ -344,6 +354,7 @@ mod tests {
         let first = Uplink::parse("8 192.0.2.4").unwrap();
         let second = Uplink::parse("8 192.0.2.5").unwrap();
         let memo = Memory {
+            diagnostics: Vec::new(),
             peer: Some((key, ip, now + Duration::from_secs(600))),
             tcp: Some((key, false, false, first)),
         };

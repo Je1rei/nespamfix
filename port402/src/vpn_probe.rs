@@ -64,15 +64,8 @@ fn configuration(
             return Ok(cfg);
         }
         proxy["domainStrategy"] = json!("ForceIP");
-        let doh = if google { "8.8.8.8" } else { "1.1.1.1" };
-        let scheme = if uplink.is_some() {
-            "https"
-        } else {
-            "https+local"
-        };
-        cfg["dns"] = json!({"disableFallbackIfMatch":true,"servers":[
-           {"address":format!("{scheme}://{doh}/dns-query"),"domains":[format!("full:{host}")],"skipFallback":true,"tag":"relay-dns"}
-        ]});
+        let resolvers = crate::routing::server_resolvers(host, google, uplink.is_some());
+        cfg["dns"] = json!({"disableFallbackIfMatch":true,"servers":resolvers});
         if let Some(name) = uplink {
             cfg["outbounds"].as_array_mut().ok_or(ERROR)?.push(json!({
             "protocol":"freedom","tag":"direct-dns","streamSettings":{"sockopt":{"interface":name}}
@@ -305,6 +298,10 @@ mod tests {
             cfg["dns"]["servers"][0]["address"],
             "https://8.8.8.8/dns-query"
         );
+        assert_eq!(cfg["dns"]["servers"][1]["address"], "https://8.8.4.4/dns-query");
+        let resolvers = cfg["dns"]["servers"].as_array().unwrap();
+        assert_eq!(resolvers.len(), 2);
+        assert!(resolvers.iter().all(|r| r["tag"] == "relay-dns" && r["skipFallback"] == true));
         assert_eq!(cfg["routing"]["rules"][0]["outboundTag"], "direct-dns");
         assert_eq!(cfg["routing"]["rules"][1]["outboundTag"], "proxy");
         for i in [0, 3] {
